@@ -230,10 +230,21 @@ def _search_parts(item: Any) -> tuple[SearchCall, SearchResult | None]:
     For example, a completed search becomes a call carrying the query and a
     result carrying source URLs, linked by the call ID. Failed searches produce
     a result with error="unavailable"; unfinished searches and browsing actions
-    produce only a call. Missing sources stay None rather than becoming [].
-    The caller emits each returned part's start/end events.
+    produce only a call. Missing sources, or only non-URL sources, stay None
+    rather than becoming []. The caller emits each returned part's start/end events.
     """
-    data = item.model_dump()
+    # The SDK response models declare only URL sources, but OpenAI also returns `api`
+    # sources such as `oai-weather`. Dumping them through the item raises serializer
+    # warnings, so sources are dumped separately below.
+    data = item.model_dump(exclude={"action": {"sources"}})
+    # Interrupted searches may only have their initial snapshot, which lacks an action.
+    sources = getattr(getattr(item, "action", None), "sources", None)
+    if sources is not None:
+        # Source dumps suppress the expected warning for SDK-undeclared `api` sources.
+        # `exclude_unset` keeps the provider's wire shape instead of adding `url: None`.
+        data["action"]["sources"] = [
+            source.model_dump(exclude_unset=True, warnings=False) for source in sources
+        ]
     call = search_call_from_responses(data)
     result = None
     if call.action == "search" and call.status in {"completed", "failed"}:
@@ -328,8 +339,10 @@ def _merge_search_result(items: list[dict[str, Any]], result: SearchResult) -> N
 def responses_web_search_requests(response: OpenAIResponsesResponse) -> int | None:
     """Return the web search requests a Responses response reports, or None when absent."""
     # Dump the response so an SDK-typed `tool_usage` and today's untyped extra field
-    # read the same way.
-    tool_usage = response.model_dump().get("tool_usage") or {}
+    # read the same way. Only `tool_usage` is dumped: the full response would also
+    # serialize output `api` search sources, which the SDK does not declare and which
+    # would raise serializer warnings.
+    tool_usage = response.model_dump(include={"tool_usage"}).get("tool_usage") or {}
     return (tool_usage.get("web_search") or {}).get("num_requests")
 
 
