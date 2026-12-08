@@ -1145,9 +1145,7 @@ def test_client_prefers_content_for_complete_history() -> None:
         stream=True,
     )
 
-    body = AnthropicMessagesClient._native_request(
-        request, capabilities=PROVIDER_CAPABILITIES["anthropic"]
-    ).model_dump()
+    body = AnthropicMessagesClient._native_request(request).model_dump()
     assert body["messages"][0]["content"] == [
         {"type": "thinking", "thinking": "Raw", "signature": "opaque-state"}
     ]

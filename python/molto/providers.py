@@ -12,13 +12,12 @@ ReasoningRepresentation: TypeAlias = Literal["raw", "summary"]
 @dataclass(frozen=True)
 class ProviderCapabilities:
     thinking: ReasoningRepresentation
-    requires_search_history_state: bool = False
     chat_reasoning_field: ChatReasoningField | None = None
     chat_signature_namespace: str | None = None
 
 
 PROVIDER_CAPABILITIES: dict[Provider, ProviderCapabilities] = {
-    "anthropic": ProviderCapabilities(thinking="summary", requires_search_history_state=True),
+    "anthropic": ProviderCapabilities(thinking="summary"),
     "bedrock": ProviderCapabilities(thinking="summary"),
     "fireworks": ProviderCapabilities(thinking="raw"),
     "openai": ProviderCapabilities(thinking="summary"),

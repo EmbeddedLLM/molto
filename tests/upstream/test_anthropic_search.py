@@ -238,11 +238,14 @@ def test_request_search_options_and_history():
     assert text["citations"][0]["encrypted_index"] == "N/A"
 
 
-@pytest.mark.parametrize("provider", ["anthropic", "openai", "vllm"])
 @pytest.mark.parametrize("state", [None, "", "N/A", "original-opaque-state"])
 @pytest.mark.parametrize("part_kind", ["citation", "source", "nested_source"])
-def test_search_history_requires_state_only_for_anthropic(provider, state, part_kind):
-    """Ensures only Anthropic rejects missing state while preserving opaque values and compatible routes."""
+def test_search_history_forwards_state_for_provider_validation(state, part_kind):
+    """Ensures translated search history forwards state, using `"N/A"` only for missing values.
+
+    Anthropic rejects placeholder state itself, with an error that names the field,
+    so Molto leaves that validation to the provider instead of rejecting it locally.
+    """
     if part_kind == "citation":
         part = AssistantInput(
             content=[
@@ -269,19 +272,10 @@ def test_search_history_requires_state_only_for_anthropic(provider, state, part_
             part = AssistantInput(content=[part])
         field = "encrypted_content"
     request = NormalizedRequest(model="m", max_output_tokens=100, input=[part])
-    capabilities = PROVIDER_CAPABILITIES[provider]
-    if provider == "anthropic" and state in (None, "", "N/A"):
-        with pytest.raises(UnsupportedInput, match=field):
-            AnthropicMessagesClient._native_request(request, capabilities=capabilities)
-    else:
-        body = AnthropicMessagesClient._native_request(
-            request, capabilities=capabilities
-        ).model_dump()
-        block = body["messages"][0]["content"][0]
-        value = (
-            block["citations"][0][field] if part_kind == "citation" else block["content"][0][field]
-        )
-        assert value == ("N/A" if state is None else state)
+    body = AnthropicMessagesClient._native_request(request).model_dump()
+    block = body["messages"][0]["content"][0]
+    value = block["citations"][0][field] if part_kind == "citation" else block["content"][0][field]
+    assert value == ("N/A" if state is None else state)
 
 
 @pytest.mark.parametrize("sources,error", [(None, None), ([], None), (None, "unavailable")])
@@ -295,9 +289,7 @@ def test_anthropic_search_history_without_sources_needs_no_ciphertext(sources, e
             SearchResult(tool_call_id="ws_1", sources=sources, error=error),
         ],
     )
-    body = AnthropicMessagesClient._native_request(
-        request, capabilities=PROVIDER_CAPABILITIES["anthropic"]
-    ).model_dump()
+    body = AnthropicMessagesClient._native_request(request).model_dump()
     blocks = body["messages"][0]["content"]
     assert len(blocks) == (1 if sources is None and error is None else 2)
     if sources == []:

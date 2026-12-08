@@ -368,7 +368,7 @@ Declare `{"type":"web_search_20250305","name":"web_search"}` in `tools`. Transla
 
 With Responses upstream, Messages receives server-tool blocks. `Molto.messages(..., citation_policy="buffer")` also preserves URL citations with reduced source metadata by withholding every text part until completion, including uncited parts. `"auto"` buffers only when the normalized request declares hosted search or carries search or citation history; otherwise it streams text without citations. Opaque `extra_body` extensions do not select automatic buffering. The default `"drop"` always streams text without citations. All policies preserve request-history attribution; native Messages passthrough is unaffected. With Chat upstream, the policy is a no-op: text streams immediately with unchanged chunk boundaries. See [Hosted web search](../web-search.md) for mappings, placeholders, and continuation limits.
 
-When Messages is the translated upstream and the provider is Anthropic, missing, empty, or `"N/A"` encrypted search-source or citation state raises `UnsupportedInput` before transport. Preserve the original state through the Responses metadata extension or explicitly choose text-only history. Native Messages continues to forward history for provider validation; other provider profiles retain reduced-history support.
+When Messages is the translated upstream, Molto sends `"N/A"` for missing encrypted search-source or citation state and leaves validation to the provider. Anthropic rejects that placeholder with an `invalid_request_error`. Preserve the original state through the Responses metadata extension or explicitly choose text-only history.
 
 ## Current implementation limitations
 

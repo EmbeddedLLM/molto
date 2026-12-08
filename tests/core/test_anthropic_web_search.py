@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 from anthropic import AsyncAnthropic
+from anthropic import BadRequestError as AnthropicBadRequestError
 from httpx import AsyncClient, MockTransport, Request, Response
 from openai.types.responses import Response as OpenAIResponse
 
@@ -229,51 +230,94 @@ async def test_recorded_anthropic_search_preserves_ir_usage_and_citation_state()
     ]
 
 
+# Anthropic's response to the first field it rejected in a live request
+# (req_011Chp1rX95RTJReeKHvz1iq, 2026-12-08) that replayed a real search with `"N/A"` state.
+_PLACEHOLDER_STATE_ERROR = {
+    "type": "error",
+    "error": {
+        "type": "invalid_request_error",
+        "message": "messages.1.content.2.citations.0: Invalid `encrypted_index` in `text` block",
+    },
+}
+
+
 @pytest.mark.parametrize("stream", [True, False])
 @pytest.mark.parametrize("state", [None, "", "N/A"])
 @pytest.mark.parametrize("part_kind", ["source", "citation"])
-async def test_recorded_history_rejects_missing_search_state_before_transport(
+async def test_recorded_history_forwards_missing_search_state_to_provider(
     stream: bool, state: str | None, part_kind: str
 ):
-    """Ensures SDK-serialized history with lost provider state fails before an Anthropic followup."""
-    requests = []
+    """Ensures lost search state reaches Anthropic, which rejects it, instead of failing locally.
+
+    A missing value becomes the `"N/A"` placeholder that the Messages schema requires.
+    Explicit values are forwarded unchanged. The unrecognized provider 400 is re-raised unchanged.
+    """
     body = _responses_body(stream)
-    async with _get_http_client([SEARCH], "messages", requests=requests) as http_client:
-        molto = Molto(http_client=http_client)
-        result = await molto.responses(body=body, endpoint="messages", api_key="test-api-key")
+    async with _get_http_client([SEARCH], "messages") as http_client:
+        result = await Molto(http_client=http_client).responses(
+            body=body, endpoint="messages", api_key="test-api-key"
+        )
         if stream:
             result = collect_sdk_response("responses", [event async for event in result])
-        restored = OpenAIResponse.model_validate_json(result.model_dump_json(exclude_none=True))
-        history = [item.model_dump(exclude_none=True) for item in restored.output]
-        if part_kind == "source":
-            target = next(
-                source
-                for item in history
-                if item["type"] == "web_search_call"
-                for source in item["action"]["sources"]
+    restored = OpenAIResponse.model_validate_json(result.model_dump_json(exclude_none=True))
+    history = [item.model_dump(exclude_none=True) for item in restored.output]
+    if part_kind == "source":
+        target = next(
+            source
+            for item in history
+            if item["type"] == "web_search_call"
+            for source in item["action"]["sources"]
+        )
+        field = "encrypted_content"
+    else:
+        target = next(
+            citation
+            for item in history
+            if item["type"] == "message"
+            for part in item["content"]
+            for citation in part["annotations"]
+        )
+        field = "encrypted_index"
+    if state is None:
+        del target["extra_content"]
+    else:
+        target["extra_content"]["anthropic"][field] = state
+    body["input"].extend(history)
+    body["input"].append({"role": "user", "content": "Continue."})
+    for key in ("tools", "tool_choice", "max_tool_calls"):
+        body.pop(key)
+
+    requests: list[Request] = []
+
+    def reject(request: Request) -> Response:
+        requests.append(request)
+        return Response(400, json=_PLACEHOLDER_STATE_ERROR)
+
+    async with AsyncClient(transport=MockTransport(reject)) as http_client:
+        with pytest.raises(AnthropicBadRequestError, match="Invalid `encrypted_index`"):
+            await Molto(http_client=http_client).responses(
+                body=body, endpoint="messages", api_key="test-api-key"
             )
-            field = "encrypted_content"
-        else:
-            target = next(
-                citation
-                for item in history
-                if item["type"] == "message"
-                for part in item["content"]
-                for citation in part["annotations"]
-            )
-            field = "encrypted_index"
-        if state is None:
-            del target["extra_content"]
-        else:
-            target["extra_content"]["anthropic"][field] = state
-        body["input"].extend(history)
-        body["input"].append({"role": "user", "content": "Continue."})
-        # Continuation state is required even when no new search is declared.
-        for key in ("tools", "tool_choice", "max_tool_calls"):
-            body.pop(key)
-        with pytest.raises(UnsupportedInput, match=field):
-            await molto.responses(body=body, endpoint="messages", api_key="test-api-key")
     assert len(requests) == 1
+    assistant = json_loads(requests[0].content)["messages"][1]["content"]
+    if part_kind == "source":
+        values = [
+            source[field]
+            for block in assistant
+            if block["type"] == "web_search_tool_result"
+            for source in block["content"]
+            if source["url"] == target["url"]
+        ]
+    else:
+        values = [
+            citation[field]
+            for block in assistant
+            if block["type"] == "text"
+            for citation in block.get("citations") or []
+            if citation["url"] == target["url"]
+        ]
+    assert values
+    assert ("N/A" if state is None else state) in values
 
 
 @pytest.mark.parametrize("stream", [True, False])

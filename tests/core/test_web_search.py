@@ -1008,13 +1008,16 @@ def _history(protocol: Protocol, search: bool) -> list[dict[str, Any]]:
         (downstream, upstream, search)
         for downstream, upstream in SEARCH_ROUTES
         for search in (False, True)
+        # Responses search history without Anthropic state is forwarded for the provider
+        # to reject; test_recorded_history_forwards_missing_search_state_to_provider covers it.
         if not (search and downstream == "chat/completions")
+        and not (search and (downstream, upstream) == ("responses", "messages"))
     ],
 )
 async def test_fixed_route_followup_history(
     downstream: Protocol, upstream: Protocol, stream: bool, search: bool
 ):
-    """Ensures followups preserve history or reject missing Anthropic continuation state."""
+    """Ensures followups preserve history on every fixed search route."""
     body, expected = _request_pair(downstream, upstream, stream)
     body_key = "input" if downstream == "responses" else "messages"
     expected_key = "input" if upstream == "responses" else "messages"
@@ -1028,20 +1031,12 @@ async def test_fixed_route_followup_history(
         ]
     body[body_key].extend(_history(downstream, search))
     expected[expected_key].extend(_history(upstream, search))
-    requests = []
     async with _get_http_client(
         [_path(upstream, stream if downstream == upstream else True)],
         upstream,
         expected_body=expected,
-        requests=requests,
     ) as http_client:
-        if downstream == "responses" and upstream == "messages" and search:
-            with pytest.raises(UnsupportedInput, match="original encrypted_content"):
-                await Molto(http_client=http_client).responses(
-                    body=body, endpoint=upstream, api_key="test-api-key"
-                )
-            assert requests == []
-        elif downstream == "chat/completions":
+        if downstream == "chat/completions":
             with pytest.raises(
                 ValueError, match="Chat Completions cannot preserve reasoning signatures"
             ):
@@ -1661,9 +1656,6 @@ async def test_synthetic_citation_boundaries_match_sdk_and_history(
         requests=requests,
     ) as http_client:
         molto = Molto(http_client=http_client)
-        with pytest.raises(UnsupportedInput, match="original encrypted_index"):
-            await molto.responses(body=body, endpoint="messages", api_key="test-api-key")
-        assert requests == []
         # Synthetic opaque state exercises history projection, not provider acceptance.
         for index, citation in enumerate(history["content"][0]["annotations"]):
             projected = next(

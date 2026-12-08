@@ -25,7 +25,6 @@ from pydantic_ai.profiles.anthropic import (
 )
 from pydantic_core import from_json
 
-from molto.providers import ProviderCapabilities
 from molto.types.anthropic_messages import (
     AnthropicMessagesCreateRequest,
     AnthropicMessagesResponse,
@@ -402,12 +401,8 @@ class AnthropicMessagesClient(
     def _assistant_blocks(
         parts: list[Thinking | TextOutput | ToolCall | SearchCall | SearchResult],
         request: NormalizedRequest,
-        capabilities: ProviderCapabilities | None,
     ) -> list[dict[str, Any]]:
         blocks: list[dict[str, Any]] = []
-        requires_search_state = (
-            capabilities is not None and capabilities.requires_search_history_state
-        )
         for item in parts:
             if isinstance(item, Thinking):
                 block = {"type": "thinking", "thinking": item.content or item.summary}
@@ -423,13 +418,6 @@ class AnthropicMessagesClient(
                 ):
                     raise UnsupportedInput(
                         "Citation ranges must be within the associated answer text."
-                    )
-                if requires_search_state and any(
-                    citation.encrypted_index in (None, "", "N/A") for citation in item.citations
-                ):
-                    raise UnsupportedInput(
-                        "Anthropic cannot replay citations without their original encrypted_index; "
-                        "preserve provider metadata or send text-only history."
                     )
                 text_blocks = messages_text_blocks(item)
                 if item.cache_breakpoint is not None:
@@ -447,20 +435,6 @@ class AnthropicMessagesClient(
                         )
                     blocks.extend(search_calls_to_messages(item))
             elif isinstance(item, SearchResult):
-                # Anthropic decrypts original state on replay; the display placeholder
-                # cannot restore it. Compatible providers retain their own policy.
-                if (
-                    requires_search_state
-                    and item.error is None
-                    and any(
-                        source.encrypted_content in (None, "", "N/A")
-                        for source in item.sources or []
-                    )
-                ):
-                    raise UnsupportedInput(
-                        "Anthropic cannot replay search results without their original "
-                        "encrypted_content; preserve provider metadata or send text-only history."
-                    )
                 if item.sources is not None or item.error is not None:
                     blocks.append(search_result_to_messages(item))
             elif isinstance(item, ToolCall):
@@ -480,8 +454,6 @@ class AnthropicMessagesClient(
     @staticmethod
     def _request_parts(
         request: NormalizedRequest,
-        *,
-        capabilities: ProviderCapabilities | None = None,
     ) -> tuple[str | list[dict[str, Any]] | None, list[dict[str, Any]], bool]:
         system_parts: list[SystemPrompt] = []
         messages: list[dict[str, Any]] = []
@@ -534,7 +506,6 @@ class AnthropicMessagesClient(
                             )
                         ],
                         request,
-                        capabilities,
                     )
                 )
                 explicit_assistant = True
@@ -548,9 +519,7 @@ class AnthropicMessagesClient(
                 if isinstance(item, Thinking) and explicit_assistant:
                     flush_assistant()
                 has_thinking |= isinstance(item, Thinking)
-                assistant_blocks.extend(
-                    AnthropicMessagesClient._assistant_blocks([item], request, capabilities)
-                )
+                assistant_blocks.extend(AnthropicMessagesClient._assistant_blocks([item], request))
             elif isinstance(item, ToolReturn):
                 flush_assistant()
                 if item.outcome not in {"success", "failed"}:
@@ -580,11 +549,9 @@ class AnthropicMessagesClient(
     def _native_request(
         cls,
         request: NormalizedRequest,
-        *,
-        capabilities: ProviderCapabilities | None = None,
     ) -> AnthropicMessagesCreateRequest:
         cls._validate_request(request)
-        system, messages, has_thinking = cls._request_parts(request, capabilities=capabilities)
+        system, messages, has_thinking = cls._request_parts(request)
         body: dict[str, Any] = {
             "max_tokens": request.max_output_tokens,
             "messages": messages,
@@ -690,7 +657,7 @@ class AnthropicMessagesClient(
             part_indices[source_index] = len(part_indices)
             return PartStartEvent(index=part_indices[source_index], part=part)
 
-        native_request = self._native_request(request, capabilities=self._capabilities)
+        native_request = self._native_request(request)
         async with aclosing(self.native_events(native_request)) as native_events:
             async for event in native_events:
                 if isinstance(event, RawMessageStartEvent):
