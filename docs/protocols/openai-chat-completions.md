@@ -289,7 +289,7 @@ Recognized errors use the OpenAI SDK namespace and the [shared error contract](.
 - Projected Chat uses choice index `0`, target-default `service_tier="default"`, and `logprobs=None`. Streaming chunks use `object="chat.completion.chunk"`; the collected response uses `object="chat.completion"`.
 - A Messages upstream has no creation timestamp, so its normalized client captures local wall-clock time and that generated value becomes Chat `created`.
 - Responses has no Chat `system_fingerprint`; translated Chat output omits it.
-- Chat has no output-item IDs, content indices, item statuses, assistant `phase`, or exact response-completion timestamp. Opaque reasoning state requires a Chat extension namespace. A richer downstream protocol must generate, omit, or reject those values according to its own guide.
+- Chat has no output-item IDs, content indices, item statuses, assistant `phase`, or exact response-completion timestamp. Opaque reasoning state requires an `extra_content_namespace`. A richer downstream protocol must generate, omit, or reject those values according to its own guide.
 - Parsing and serialization can change key order, omitted versus explicit null, whitespace, SSE framing, and provider chunk placement. Cross-protocol parity is semantic, not byte-for-byte wire equality.
 
 ## Hosted web search
@@ -298,7 +298,7 @@ Native Chat routes forward `web_search_options` from the request or `extra_body`
 
 Use `web_search_options: {}` with a Responses or Messages upstream to require hosted search. Translated routes targeting a Chat upstream reject hosted search before transport.
 
-Chat projects signed search reasoning through the configured signature namespace. Without one, signed output raises a translation error.
+Chat projects signed search reasoning through the configured `extra_content_namespace`. Without one, signed output raises a translation error.
 
 For representable output, translated Chat retains answer text and inline links while omitting hosted activity and structured citations. See [Hosted web search](../web-search.md) for tool selection, option mappings, and continuation limits.
 
@@ -307,7 +307,7 @@ For representable output, translated Chat retains answer text and inline links w
 These are implementation gaps rather than inherent claims about the Chat protocol:
 
 - Translated Chat requests reject `n`, so Molto never requests multiple choices. An upstream Chat stream that still returns them, for example through `extra_body`, is read only from `choices[0]`; additional choices are not rejected and are lost.
-- Signed reasoning uses the configured Chat signature namespace. Each choice has one message-level signature field when the SDK collects a response.
+- Signed reasoning uses the configured `extra_content_namespace`. Each choice has one message-level signature field when the SDK collects a response.
 - Refusals, hosted tools other than basic web search, redacted thinking, structured output, moderation, non-web annotations, image output, audio, prediction output, and log probabilities are not carried through the normalized path. Hosted-search structured annotations are deliberately omitted from translated Chat output.
 - Chat text chunks therefore use `logprobs=None`, even when another protocol could theoretically represent compatible token log probabilities.
 - Chat has no normalized per-part status. Target lifecycle and status fields are synthesized where required, and pauses map to `finish_reason="length"`; other terminal reasons without an exact Chat mapping become `finish_reason="stop"`.

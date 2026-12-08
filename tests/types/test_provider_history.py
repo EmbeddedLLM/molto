@@ -7,7 +7,11 @@ from openai.types.chat import ChatCompletionMessage
 from openai.types.responses import ResponseReasoningItem
 from pydantic import ValidationError
 
-from molto.types.openai_chat_completions import OpenAIChatCompletionsCreateRequest
+from molto.types.exceptions import UnsupportedInput
+from molto.types.openai_chat_completions import (
+    OpenAIChatCompletionsCreateRequest,
+    chat_thought_state,
+)
 from molto.types.openai_responses import OpenAIResponsesCreateRequest
 
 
@@ -109,16 +113,56 @@ def test_google_parallel_calls_preserve_distinct_opaque_state():
     assert request.model_dump(warnings="error")["messages"] == [message]
 
 
-@pytest.mark.parametrize(
-    "extension", [{"other": {}}, {"google": {}, "other": {}}, {"google": "bad"}, None]
-)
-def test_google_extension_rejects_unknown_namespaces(extension):
-    """Ensures the extension is a narrow Google envelope rather than arbitrary request extras."""
+@pytest.mark.parametrize("extension", [{"google": "bad"}, {"acme": 1}, None])
+def test_extra_content_requires_namespaced_objects(extension):
+    """Ensures `extra_content` maps each provider namespace to an object, not arbitrary values."""
     with pytest.raises(ValidationError):
         OpenAIChatCompletionsCreateRequest(
             model="model",
             messages=[{"role": "user", "content": "Text", "extra_content": extension}],
         )
+
+
+def test_extra_content_accepts_any_provider_namespace():
+    """Ensures the schema does not fix the namespace; translation selects it per call."""
+    message = {"role": "user", "content": "Text", "extra_content": {"acme": {"thought": True}}}
+    request = OpenAIChatCompletionsCreateRequest(model="model", messages=[message])
+    assert request.model_dump()["messages"] == [message]
+
+
+@pytest.mark.parametrize(
+    ("extra", "namespace", "expected"),
+    [
+        ({"google": {"thought": True, "thought_signature": "sig"}}, "google", (True, "sig")),
+        ({"acme": {"thought": True, "thought_signature": "sig"}}, "acme", (True, "sig")),
+        ({"acme": {"thought": False}}, "acme", (False, None)),
+        # Output from another namespace stays visible text and keeps no signature.
+        ({"google": {"thought": True, "thought_signature": "sig"}}, "acme", (False, None)),
+        ({"google": {"thought": True}}, None, (False, None)),
+    ],
+)
+def test_thought_marker_and_signature_follow_the_configured_namespace(extra, namespace, expected):
+    """Ensures the thought marker and signature are read only under the configured namespace."""
+    assert chat_thought_state(extra, namespace) == expected
+
+
+@pytest.mark.parametrize(
+    ("extra", "namespace"),
+    [
+        ({"google": {"thought": True}}, None),
+        ({"google": {"thought": True}}, "acme"),
+        ({"acme": {"thought": True}, "other": {}}, "acme"),
+        ({"acme": {"thought": True, "unknown": 1}}, "acme"),
+    ],
+)
+def test_history_rejects_extra_content_outside_the_configured_namespace(extra, namespace):
+    """Ensures translated history rejects extensions that the target request cannot carry.
+
+    History from one provider's namespace is not reinterpreted under another, so
+    Gemini-marked history sent to a client without the `google` namespace fails.
+    """
+    with pytest.raises(UnsupportedInput, match="extra_content cannot be translated"):
+        chat_thought_state(extra, namespace, history=True)
 
 
 def test_openrouter_reasoning_format_round_trips_sdk_history():

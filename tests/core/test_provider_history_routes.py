@@ -1200,7 +1200,7 @@ async def test_chat_alias_preference_and_signed_actual_history(
         "endpoint": "chat/completions",
         "provider": provider,
         "api_key": "test-key",
-        "chat_signature_namespace": namespace,
+        "extra_content_namespace": namespace,
         "chat_reasoning_field": override,
     }
     body = {"model": "model", "input": [{"role": "user", "content": "Check."}], "stream": stream}
@@ -1360,7 +1360,7 @@ async def test_marked_chat_history_keeps_message_and_part_signatures_on_continua
                 endpoint="responses",
                 provider="openai",
                 api_key="test",
-                chat_signature_namespace="google",
+                extra_content_namespace="google",
             )
             returned = {
                 key: value

@@ -8,7 +8,7 @@ Molto preserves provider-hosted web search on native routes and translates basic
 | Messages         | Search, answer, and reduced URL attribution | Native passthrough                  | Rejected before transport |
 | Chat Completions | Mandatory search                            | Mandatory search                    | Native passthrough        |
 
-The OpenAI Responses search recording contains encrypted reasoning, and Anthropic Messages search turns can contain signed thinking. To receive this state through translated Chat, supply `chat_signature_namespace` for the continuation issuer. Without that option, signed output raises a translation error. See [Reasoning and signatures](reasoning.md).
+The OpenAI Responses search recording contains encrypted reasoning, and Anthropic Messages search turns can contain signed thinking. To receive this state through translated Chat, supply `extra_content_namespace` for the continuation issuer. Without that option, signed output raises a translation error. See [Reasoning and signatures](reasoning.md).
 
 Messages callers receive translated URL citations with `Molto.messages(..., citation_policy="buffer")`, or with `citation_policy="auto"` when the normalized request declares hosted search or carries search or citation history. The default `"drop"` streams text without citations; native Messages passthrough preserves citations under every policy.
 
@@ -33,7 +33,7 @@ Omitted options remain omitted; native options pass through unchanged. Without a
 
 `extra_body` and `extra_headers` are opaque upstream request extensions, merged by the provider SDK after Molto constructs its request. They never guide routing, normalization, request translation, or output projection. Headers are filtered once at the credential boundary before forwarding. Translation guarantees cover the normalized request; callers supplying `tools`, `input`, `include`, or `web_search_options` through `extra_body` opt out of those guarantees for the extensions. Normalized search declarations, selections, and history (search calls, results, and cited text) remain rejected on translated Chat upstreams. A caller can enable search through `extra_body.web_search_options` on a Chat upstream: Molto forwards it verbatim, transport proceeds, and the translated Chat projection drops any returned annotations.
 
-Tool overrides do not change the signature namespace used for Chat output.
+Tool overrides do not change the `extra_content_namespace` used for Chat output.
 
 Responses and Messages preserve automatic, disabled, required, and supported named selection. Translated Chat requests require hosted search specifically, using Responses required `allowed_tools` restricted to search or Messages named `web_search` selection. Conflicting explicit Chat tool choices are rejected on translated routes. A client function named `web_search` remains distinct from hosted search, but Messages cannot select between them by name; rename the function when using named selection.
 

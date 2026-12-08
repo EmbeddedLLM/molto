@@ -16,7 +16,7 @@ class GeminiChatCompletionsClient(ChatCompletionsClient):
     REQUIRED_API_KEY = "GEMINI_API_KEY"
     OMIT_NULL_MESSAGE_FIELDS = True
     OMIT_INCLUDE_OBFUSCATION = True
-    SIGNATURE_NAMESPACE = "google"
+    EXTRA_CONTENT_NAMESPACE = "google"
 
     @staticmethod
     def _termination_reason(finish_reason: str, *, has_tool_calls: bool) -> TerminationReason:

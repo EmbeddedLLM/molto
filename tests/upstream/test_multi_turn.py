@@ -1908,7 +1908,7 @@ async def test_provider_messages_translated_conversation(provider, scenario, dow
                 body if responses else _chat_input_body(body),
                 provider=provider,
                 endpoint="messages",
-                chat_signature_namespace="anthropic",
+                extra_content_namespace="anthropic",
                 api_key="test-key",
                 base_url=cassette["upstream_url"].removesuffix("/v1/messages"),
             )

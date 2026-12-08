@@ -1081,7 +1081,7 @@ class ChatCompletionsClient(
         cls, request: NormalizedRequest, *, capabilities: ClientCapabilities | None = None
     ) -> list[dict[str, Any]]:
         capabilities = capabilities or cls._build_capabilities()
-        namespace = capabilities.chat_signature_namespace
+        namespace = capabilities.extra_content_namespace
         reasoning_field = capabilities.chat_reasoning_field
 
         def is_prefix(part: Any) -> bool:
@@ -1332,7 +1332,7 @@ class ChatCompletionsClient(
                 raise UnsupportedInput("Chat Completions cannot represent tool return names.")
 
     def _thought_state(self, extra_content: Any) -> tuple[bool, str | None]:
-        return chat_thought_state(extra_content, self._capabilities.chat_signature_namespace)
+        return chat_thought_state(extra_content, self._capabilities.extra_content_namespace)
 
     @staticmethod
     def _termination_reason(finish_reason: str, *, has_tool_calls: bool) -> TerminationReason:
@@ -1636,5 +1636,5 @@ class OpenAIChatCompletionsClient(ChatCompletionsClient):
         # The OpenAI API has no opaque extensions. Accept explicitly configured
         # continuation state and reject fields translation cannot carry.
         return chat_thought_state(
-            extra_content, self._capabilities.chat_signature_namespace, history=True
+            extra_content, self._capabilities.extra_content_namespace, history=True
         )

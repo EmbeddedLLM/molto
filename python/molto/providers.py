@@ -37,7 +37,7 @@ class ClientCapabilities:
     # `None` classifies by model name, for hosts that serve mixed model families.
     thinking: ReasoningRepresentation | None
     chat_reasoning_field: ChatReasoningField = "reasoning_content"
-    chat_signature_namespace: str | None = None
+    extra_content_namespace: str | None = None
 
     def reasoning_representation(self, model: str | None) -> ReasoningRepresentation:
         """Classify unlabeled Chat or Messages reasoning text for `model`."""

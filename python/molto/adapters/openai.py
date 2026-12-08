@@ -1276,7 +1276,7 @@ class OpenAIChatCompletionsAdapter(
             return [UserInput(content=[TextInput(content=content)])]
         if role == "assistant":
             items: list[Thinking | TextOutput | ToolCall] = []
-            namespace = self._capabilities.chat_signature_namespace
+            namespace = self._capabilities.extra_content_namespace
             marked, signature = chat_thought_state(
                 message.get("extra_content"), namespace, history=True
             )
@@ -1301,9 +1301,7 @@ class OpenAIChatCompletionsAdapter(
                 items.append(self._classify_thinking(reasoning or "", signature=signature))
             for index, part in enumerate(text_parts):
                 extra = content[index].get("extra_content") if isinstance(content, list) else None
-                part_marked, part_signature = chat_thought_state(
-                    extra, namespace or ("google" if marked else None), history=True
-                )
+                part_marked, part_signature = chat_thought_state(extra, namespace, history=True)
                 if marked or part_marked:
                     if part.cache_breakpoint is not None:
                         raise UnsupportedInput(
@@ -1427,7 +1425,7 @@ class OpenAIChatCompletionsAdapter(
         initial_chunk_sent = False
         tool_indices: dict[int, int] = {}
         reasoning_field = self._capabilities.chat_reasoning_field
-        namespace = self._capabilities.chat_signature_namespace
+        namespace = self._capabilities.extra_content_namespace
         thinking_parts: dict[int, ReasoningTextStream] = {}
         message_signature: str | None = None
         prefix_signature: str | None = None
@@ -1440,7 +1438,7 @@ class OpenAIChatCompletionsAdapter(
             if signature and not namespace:
                 raise ValueError(
                     "Chat Completions cannot preserve reasoning signatures "
-                    "without chat_signature_namespace."
+                    "without extra_content_namespace."
                 )
             if selection.representation:
                 message_signature = signature or prefix_signature or message_signature

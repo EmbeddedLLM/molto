@@ -45,7 +45,7 @@ OpenRouter accepts `format="unknown"` on raw-only Responses reasoning. Translate
 
 Bedrock classifies reasoning by model name, so GPT-OSS 20B on Oregon Mantle is raw. Bedrock Chat uses the `reasoning` field. A runtime probe returned literal `<reasoning>` tags in ordinary content, which remains visible text. Signed Claude thinking on Bedrock Messages is classified as a summary. The selected model and endpoint determine which features are available.
 
-Gemini uses summary classification and the `google` Chat signature namespace. Its `extra_content.google.thought` marker identifies summary text. A streamed tool signature can accompany the first arguments. A message signature can arrive after the final text chunk. Continuation restores those attachments. Google describes the exposed text as a thought summary. [Google OpenAI compatibility](https://ai.google.dev/gemini-api/docs/openai)
+Gemini uses summary classification and the `google` `extra_content_namespace`. Its `extra_content.google.thought` marker identifies summary text. A streamed tool signature can accompany the first arguments. A message signature can arrive after the final text chunk. Continuation restores those attachments. Google describes the exposed text as a thought summary. [Google OpenAI compatibility](https://ai.google.dev/gemini-api/docs/openai)
 
 Gemini repairs missing streamed tool indices from first-seen call IDs or the sole known call. Repaired fragments omit repeated IDs so SDK accumulation retains the original call ID. Native chunks with indices pass through directly.
 

@@ -1648,7 +1648,7 @@ async def test_chat_reasoning_run_signatures_and_collection(raw_first):
     """Ensures reasoning streams immediately and signatures flush at their attachment boundaries."""
     adapter, request = _chat_adapter(
         ClientCapabilities(
-            thinking="raw", chat_reasoning_field="reasoning", chat_signature_namespace="issuer"
+            thinking="raw", chat_reasoning_field="reasoning", extra_content_namespace="issuer"
         )
     )
     empty = Thinking(content="", summary="")

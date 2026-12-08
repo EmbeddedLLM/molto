@@ -64,7 +64,7 @@ async def test_raw_history_preserves_signatures_on_the_wire(provider, endpoint, 
             body,
             provider=provider,
             endpoint=endpoint,
-            chat_signature_namespace="issuer",
+            extra_content_namespace="issuer",
             api_key="test-key",
             base_url="https://example.test",
         )

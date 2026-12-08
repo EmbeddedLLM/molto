@@ -199,7 +199,7 @@ class Molto:
         provider: Provider,
         *,
         chat_reasoning_field: ChatReasoningField | None = None,
-        chat_signature_namespace: str | None = None,
+        extra_content_namespace: str | None = None,
         api_key: str | None,
         base_url: str | None,
         extra_body: Mapping[str, Any] | None,
@@ -215,8 +215,8 @@ class Molto:
             ChatReasoningField
         ):
             raise ValueError("chat_reasoning_field must be 'reasoning' or 'reasoning_content'.")
-        if chat_signature_namespace is not None and not chat_signature_namespace.strip():
-            raise ValueError("chat_signature_namespace must be a nonempty namespace.")
+        if extra_content_namespace is not None and not extra_content_namespace.strip():
+            raise ValueError("extra_content_namespace must be a nonempty namespace.")
         upstream = client_type(
             self._http_client,
             api_key=self._resolve_api_key(client_type, provider, api_key),
@@ -224,7 +224,7 @@ class Molto:
             extra_body=extra_body,
             extra_headers=_upstream_headers(extra_headers),
             chat_reasoning_field=chat_reasoning_field,
-            chat_signature_namespace=chat_signature_namespace,
+            extra_content_namespace=extra_content_namespace,
         )
         return upstream, upstream.capabilities
 
@@ -239,7 +239,7 @@ class Molto:
         extra_headers: Mapping[str, str] | None = None,
         *,
         chat_reasoning_field: ChatReasoningField | None = None,
-        chat_signature_namespace: str | None = None,
+        extra_content_namespace: str | None = None,
     ) -> MoltoStream[OpenAIResponsesStreamEvent] | OpenAIResponsesResponse:
         """
         Consume OpenAI Responses request and return Responses output.
@@ -258,8 +258,8 @@ class Molto:
                 headers are removed before the provider request.
             chat_reasoning_field: Preferred Chat reasoning alias during translation.
                 Set to "reasoning_content" for older vLLM servers.
-            chat_signature_namespace: Chat extension namespace for opaque signatures,
-                such as "google" for Gemini.
+            extra_content_namespace: Chat `extra_content` key that carries the thought
+                marker and opaque signatures, such as "google" for Gemini.
         """
         resolved_provider = self._resolve_provider(endpoint, provider)
         if not isinstance(body, (dict, OpenAIResponsesCreateRequest)):
@@ -268,7 +268,7 @@ class Molto:
             endpoint,
             resolved_provider,
             chat_reasoning_field=chat_reasoning_field,
-            chat_signature_namespace=chat_signature_namespace,
+            extra_content_namespace=extra_content_namespace,
             api_key=api_key,
             base_url=base_url,
             extra_body=extra_body,
@@ -320,7 +320,7 @@ class Molto:
         extra_headers: Mapping[str, str] | None = None,
         *,
         chat_reasoning_field: ChatReasoningField | None = None,
-        chat_signature_namespace: str | None = None,
+        extra_content_namespace: str | None = None,
     ) -> MoltoStream[OpenAIChatCompletionsStreamChunk] | OpenAIChatCompletionsResponse:
         """Consume a Chat Completions request using any supported upstream protocol.
 
@@ -335,7 +335,7 @@ class Molto:
             endpoint,
             resolved_provider,
             chat_reasoning_field=chat_reasoning_field,
-            chat_signature_namespace=chat_signature_namespace,
+            extra_content_namespace=extra_content_namespace,
             api_key=api_key,
             base_url=base_url,
             extra_body=extra_body,
@@ -374,7 +374,7 @@ class Molto:
         citation_policy: CitationPolicy = "drop",
         *,
         chat_reasoning_field: ChatReasoningField | None = None,
-        chat_signature_namespace: str | None = None,
+        extra_content_namespace: str | None = None,
     ) -> MoltoStream[AnthropicMessagesStreamEvent] | AnthropicMessagesResponse:
         """Consume an Anthropic Messages request using any supported upstream protocol.
 
@@ -394,7 +394,7 @@ class Molto:
             endpoint,
             resolved_provider,
             chat_reasoning_field=chat_reasoning_field,
-            chat_signature_namespace=chat_signature_namespace,
+            extra_content_namespace=extra_content_namespace,
             api_key=api_key,
             base_url=base_url,
             extra_body=extra_body,

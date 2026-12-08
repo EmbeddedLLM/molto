@@ -85,20 +85,17 @@ def chat_reasoning_text(
 def chat_thought_state(
     extra: Any, namespace: str | None, *, history: bool = False
 ) -> tuple[bool, str | None]:
-    """Read the Google thought marker and the configured signature attachment."""
+    """Read the thought marker and signature under the configured `extra_content` namespace."""
     if not extra:
         return False, None
     if not isinstance(extra, dict):
         if not namespace and not history:
             return False, None
         raise UnsupportedInput("Chat Completions extra_content must be an object.")
-    google = extra.get("google", {})
-    marked = isinstance(google, dict) and google.get("thought") is True
-    if marked and namespace is None:
-        namespace = "google"
     extension = extra.get(namespace, {}) if namespace else {}
     if not isinstance(extension, dict):
         raise UnsupportedInput(f"Chat Completions extra_content.{namespace} must be an object.")
+    marked = extension.get("thought") is True
     signature = extension.get("thought_signature")
     if "thought_signature" in extension and (not isinstance(signature, str) or not signature):
         raise UnsupportedInput(
@@ -108,54 +105,55 @@ def chat_thought_state(
         # Output may introduce unknown extensions. Caller-supplied history must
         # retain every extension it accepts through the translated request.
         for name, values in extra.items():
-            allowed = {"thought"} if name == "google" else set()
-            if name == namespace:
-                allowed.add("thought_signature")
-            if not allowed or not isinstance(values, dict) or values.keys() - allowed:
+            if (
+                name != namespace
+                or not isinstance(values, dict)
+                or values.keys() - {"thought", "thought_signature"}
+            ):
                 raise UnsupportedInput("Chat Completions extra_content cannot be translated.")
     return marked, signature
 
 
-class GoogleExtraContent(TypedDict):
-    """Opaque Google continuation state, retained at its original attachment."""
-
-    google: Required[dict[str, JsonValue]]
+# Provider-namespaced continuation state, such as Gemini's `google` key,
+# retained at its original attachment. Translation reads only the namespace that
+# `extra_content_namespace` selects and rejects any other key.
+ExtraContent: TypeAlias = dict[str, dict[str, JsonValue]]
 
 
 class ChatCompletionTextPartParam(ChatCompletionContentPartTextParam):
-    """Text content with Google's per-part continuation extension."""
+    """Text content with a provider's per-part continuation extension."""
 
-    extra_content: NotRequired[GoogleExtraContent]
+    extra_content: NotRequired[ExtraContent]
 
 
 class ChatCompletionImagePartParam(ChatCompletionContentPartImageParam):
-    """Image content with Google's per-part continuation extension."""
+    """Image content with a provider's per-part continuation extension."""
 
-    extra_content: NotRequired[GoogleExtraContent]
+    extra_content: NotRequired[ExtraContent]
 
 
 class ChatCompletionAudioPartParam(ChatCompletionContentPartInputAudioParam):
-    """Audio content with Google's per-part continuation extension."""
+    """Audio content with a provider's per-part continuation extension."""
 
-    extra_content: NotRequired[GoogleExtraContent]
+    extra_content: NotRequired[ExtraContent]
 
 
 class ChatCompletionFilePartParam(ChatCompletionContentPartFileParam):
-    """File content with Google's per-part continuation extension."""
+    """File content with a provider's per-part continuation extension."""
 
-    extra_content: NotRequired[GoogleExtraContent]
+    extra_content: NotRequired[ExtraContent]
 
 
 class ChatCompletionRefusalPartParam(ChatCompletionContentPartRefusalParam):
-    """Refusal content with Google's per-part continuation extension."""
+    """Refusal content with a provider's per-part continuation extension."""
 
-    extra_content: NotRequired[GoogleExtraContent]
+    extra_content: NotRequired[ExtraContent]
 
 
 class ChatCompletionFunctionToolCallParam(ChatCompletionMessageFunctionToolCallParam):
     """A function call retaining provider continuation fields."""
 
-    extra_content: NotRequired[dict[str, dict[str, JsonValue]]]
+    extra_content: NotRequired[ExtraContent]
 
 
 OpenAIChatCompletionContentPartParam: TypeAlias = Union[
@@ -171,7 +169,7 @@ class ChatCompletionAssistantMessageWithReasoningParam(ChatCompletionAssistantMe
 
     reasoning_content: NotRequired[str]
     reasoning: NotRequired[str]
-    extra_content: NotRequired[dict[str, dict[str, JsonValue]]]
+    extra_content: NotRequired[ExtraContent]
     tool_calls: NotRequired[
         list[ChatCompletionFunctionToolCallParam | ChatCompletionMessageCustomToolCallParam]
     ]
@@ -186,7 +184,7 @@ class ChatCompletionUserMessageListParam(TypedDict):
     content: Required[str | list[OpenAIChatCompletionContentPartParam]]
     role: Required[Literal["user"]]
     name: NotRequired[str]
-    extra_content: NotRequired[GoogleExtraContent]
+    extra_content: NotRequired[ExtraContent]
 
 
 class ChatCompletionSystemMessageListParam(TypedDict):
@@ -195,7 +193,7 @@ class ChatCompletionSystemMessageListParam(TypedDict):
     content: Required[str | list[ChatCompletionTextPartParam]]
     role: Required[Literal["system"]]
     name: NotRequired[str]
-    extra_content: NotRequired[GoogleExtraContent]
+    extra_content: NotRequired[ExtraContent]
 
 
 class ChatCompletionDeveloperMessageListParam(TypedDict):
@@ -204,7 +202,7 @@ class ChatCompletionDeveloperMessageListParam(TypedDict):
     content: Required[str | list[ChatCompletionTextPartParam]]
     role: Required[Literal["developer"]]
     name: NotRequired[str]
-    extra_content: NotRequired[GoogleExtraContent]
+    extra_content: NotRequired[ExtraContent]
 
 
 class ChatCompletionToolMessageListParam(TypedDict):
@@ -213,7 +211,7 @@ class ChatCompletionToolMessageListParam(TypedDict):
     content: Required[str | list[ChatCompletionTextPartParam]]
     role: Required[Literal["tool"]]
     tool_call_id: Required[str]
-    extra_content: NotRequired[GoogleExtraContent]
+    extra_content: NotRequired[ExtraContent]
 
 
 _RETAINED_CHAT_MESSAGE_PARAMS = tuple(

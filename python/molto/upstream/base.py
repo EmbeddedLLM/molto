@@ -31,20 +31,20 @@ class BaseClient[
     # Chat wire defaults. They apply to a Chat upstream request and also to
     # translated Chat output, whichever client serves the call.
     REASONING_FIELD: ClassVar[ChatReasoningField] = "reasoning_content"
-    SIGNATURE_NAMESPACE: ClassVar[str | None] = None
+    EXTRA_CONTENT_NAMESPACE: ClassVar[str | None] = None
 
     @classmethod
     def _build_capabilities(
         cls,
         *,
         chat_reasoning_field: ChatReasoningField | None = None,
-        chat_signature_namespace: str | None = None,
+        extra_content_namespace: str | None = None,
     ) -> ClientCapabilities:
         """Combine this client's declared defaults with the caller's overrides."""
         return ClientCapabilities(
             thinking=cls.THINKING,
             chat_reasoning_field=chat_reasoning_field or cls.REASONING_FIELD,
-            chat_signature_namespace=chat_signature_namespace or cls.SIGNATURE_NAMESPACE,
+            extra_content_namespace=extra_content_namespace or cls.EXTRA_CONTENT_NAMESPACE,
         )
 
     def __init__(
@@ -56,7 +56,7 @@ class BaseClient[
         extra_body: Mapping[str, Any] | None = None,
         extra_headers: Mapping[str, str] | None = None,
         chat_reasoning_field: ChatReasoningField | None = None,
-        chat_signature_namespace: str | None = None,
+        extra_content_namespace: str | None = None,
     ) -> None:
         if self.REQUIRES_BASE_URL and not base_url:
             raise ValueError(f"{type(self).__name__} requires an explicit base_url.")
@@ -65,7 +65,7 @@ class BaseClient[
         self._base_url = base_url
         self._capabilities = self._build_capabilities(
             chat_reasoning_field=chat_reasoning_field,
-            chat_signature_namespace=chat_signature_namespace,
+            extra_content_namespace=extra_content_namespace,
         )
         self._extra_body = extra_body
         self._extra_headers = extra_headers

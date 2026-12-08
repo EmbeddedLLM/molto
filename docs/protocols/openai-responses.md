@@ -397,7 +397,7 @@ A Responses stream can fail after HTTP `200`: the SDK raises `APIError` on the c
 The following are implementation gaps, not general claims that the source data cannot exist:
 
 - multiple Chat Completions choices; the current translated client reads only `choices[0]`;
-- signed reasoning projection into Chat without a configured signature namespace;
+- signed reasoning projection into Chat without a configured `extra_content_namespace`;
 - refusals as content, hosted tools other than basic search, failed client-function result semantics, redacted thinking, structured output, non-web annotations, moderation, and image or other multimodal output;
 - log probability transport across the normalized representation;
 - Chat audio and accepted or rejected prediction-token details;

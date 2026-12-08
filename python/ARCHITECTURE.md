@@ -150,7 +150,7 @@ Each implemented coordinator performs the following work:
 5. Select the upstream path from `endpoint`.
 6. Return either an async iterator of downstream SDK event models or the downstream SDK response model.
 
-Each client declares its reasoning classification as the class variable `THINKING` and its Chat defaults as `REASONING_FIELD` and `SIGNATURE_NAMESPACE`. The shared protocol clients carry the canonical provider's values, and provider subclasses override only where they differ. `THINKING = None` classifies by model name, for OpenRouter and Bedrock, which serve closed and open-weight models on the same endpoints. The constructor combines these defaults with the caller's Chat overrides once and exposes the result as `capabilities`. The coordinator passes that same object to the adapter, and both classify with the request's model, so adapter and client always classify reasoning identically.
+Each client declares its reasoning classification as the class variable `THINKING` and its Chat defaults as `REASONING_FIELD` and `EXTRA_CONTENT_NAMESPACE`. The shared protocol clients carry the canonical provider's values, and provider subclasses override only where they differ. `THINKING = None` classifies by model name, for OpenRouter and Bedrock, which serve closed and open-weight models on the same endpoints. The constructor combines these defaults with the caller's Chat overrides once and exposes the result as `capabilities`. The coordinator passes that same object to the adapter, and both classify with the request's model, so adapter and client always classify reasoning identically.
 
 Every coordinator also accepts request-scoped `extra_body` and `extra_headers` as opaque request extensions sent to the upstream. The selected provider SDK merges them into the final upstream request only after Molto has built it. Molto must never consult these extensions when choosing a route, normalizing input, constructing or translating a request, or projecting output. They must not influence any other Molto logic except the header filtering at the credential boundary described below. Translation guarantees are defined over the normalized request; callers who supply `tools`, `input`, `include`, or `web_search_options` through `extra_body` opt out of those guarantees for those extensions.
 
@@ -259,7 +259,7 @@ OpenAIChatCompletionsAdapter.project_events()
 ChatCompletionChunk SDK stream
 ```
 
-Chat accepts `reasoning` and `reasoning_content`. Its selected field name, signature namespace, and raw/summary classification are independent settings. Responses always uses explicit wire labels. See [Reasoning and signatures](../docs/reasoning.md).
+Chat accepts `reasoning` and `reasoning_content`. Its selected field name, `extra_content_namespace`, and raw/summary classification are independent settings. The namespace selects where both the thought marker and signatures are read and written. Responses always uses explicit wire labels. See [Reasoning and signatures](../docs/reasoning.md).
 
 ## Normalized request model
 
@@ -351,7 +351,7 @@ The normalized termination reason maps shared semantics explicitly: normal compl
 
 `SearchCall` and `SearchResult` use the existing part lifecycle and link by call identity. They are assistant history/output parts. An unfinished call may have no result, and a search error does not determine overall termination. Responses folds a call and result into one item; Messages emits separate server-tool blocks.
 
-A Chat projection with signed reasoning requires a signature namespace, including during hosted search. Search declarations and transport overrides do not select this namespace.
+A Chat projection with signed reasoning requires an `extra_content_namespace`, including during hosted search. Search declarations and transport overrides do not select this namespace.
 
 `TextOutput.citations` holds `WebCitation` ranges local to each text part. `CitationDelta` adds attribution, and the final snapshot is authoritative. Citation buffering belongs to the Messages adapter, exposed by the `Molto.messages()` argument `citation_policy`, which accepts `"buffer"`, `"auto"`, or `"drop"`. With Responses upstream, the default `"drop"` streams text and discards attribution; `"buffer"` waits for every text part's completed snapshot, including uncited text, before splitting it at citation boundaries. `"auto"` buffers when the normalized request declares hosted search or carries search calls, search results, or text with citations in its history; otherwise text streams and unexpected citations are dropped. The coordinator selects `"drop"` for Chat upstream regardless of the requested policy, preserving immediate text streaming and chunk boundaries because Chat normalization discards annotations. The policy never changes request construction or native passthrough. The Responses normalizer and Messages projector buffer unresolved search parts in start order, allowing ordinary parts to stream when they reach the front. No upstream client predicts citation buffering, and opaque extensions cannot influence it. The `"auto"` policy inspects only the normalized request; callers supplying search context only through `extra_body` must explicitly select `"buffer"` for attribution. Projection assigns output indices because parts can expand or disappear.
 
