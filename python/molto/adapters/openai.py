@@ -344,11 +344,8 @@ class OpenAIResponsesAdapter(
     def __init__(
         self,
         capabilities: ClientCapabilities,
-        *,
-        preserve_anthropic_search_metadata: bool = False,
     ) -> None:
         super().__init__(capabilities)
-        self._preserve_anthropic_search_metadata = preserve_anthropic_search_metadata
 
     @staticmethod
     def _translate_tool(tool: dict[str, Any]) -> FunctionTool | WebSearchTool:
@@ -827,7 +824,7 @@ class OpenAIResponsesAdapter(
                             "annotation_index": count,
                             "annotation": citation_to_responses(
                                 normalized_event.delta.citation,
-                                include_anthropic_metadata=self._preserve_anthropic_search_metadata,
+                                include_anthropic_metadata=True,
                             ),
                         }
                     )
@@ -920,7 +917,7 @@ class OpenAIResponsesAdapter(
                         item["action"]["sources"] = [
                             search_source_to_responses(
                                 source,
-                                include_anthropic_metadata=self._preserve_anthropic_search_metadata,
+                                include_anthropic_metadata=True,
                             )
                             for source in part.sources
                         ]
@@ -1011,7 +1008,7 @@ class OpenAIResponsesAdapter(
                     annotations = [
                         citation_to_responses(
                             citation,
-                            include_anthropic_metadata=self._preserve_anthropic_search_metadata,
+                            include_anthropic_metadata=True,
                         )
                         for citation in part.citations
                     ]

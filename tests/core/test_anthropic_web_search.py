@@ -7,12 +7,12 @@ import pytest
 from anthropic import AsyncAnthropic
 from anthropic import BadRequestError as AnthropicBadRequestError
 from httpx import AsyncClient, MockTransport, Request, Response
+from openai import BadRequestError as OpenAIBadRequestError
 from openai.types.responses import Response as OpenAIResponse
 
 from molto import Molto
 from molto.adapters.openai import OpenAIResponsesAdapter
 from molto.providers import ClientCapabilities
-from molto.types.exceptions import UnsupportedInput
 from molto.types.normalized import PartEndEvent, ResponseEndEvent, SearchCall, TextOutput
 from molto.types.openai_responses import OpenAIResponsesCreateRequest
 from molto.upstream.anthropic import AnthropicMessagesClient
@@ -413,58 +413,68 @@ async def test_recorded_search_history_preserves_provider_state(stream: bool):
     ]
 
 
-@pytest.mark.parametrize("stream", [True, False])
-@pytest.mark.parametrize("history_type", ["web_search_call", "message"])
-@pytest.mark.parametrize("history_container", [list, tuple, iter])
 @pytest.mark.parametrize(
-    ("endpoint", "provider"),
-    [
-        ("responses", None),
-        ("responses", "vllm"),
-        ("chat/completions", None),
-        ("chat/completions", "vllm"),
-        ("messages", "vllm"),
-    ],
+    ("endpoint", "provider"), [("responses", None), ("responses", "vllm"), ("messages", "vllm")]
 )
-async def test_search_metadata_rejects_other_upstream_routes(
-    endpoint: str, provider: str | None, history_type: str, stream: bool, history_container
-):
-    """Ensures either source or citation state fails before transport when its Anthropic route changes."""
+async def test_search_metadata_reaches_other_upstream_routes(endpoint: str, provider: str | None):
+    """Ensures Anthropic search state reaches other routes for the provider to accept or reject.
+
+    Native Responses forwards the extension unchanged. Translated Messages restores the
+    encrypted source content and citation indices, as it does on the Anthropic route.
+    """
     body = _responses_body(False)
     async with _get_http_client([SEARCH], "messages") as http_client:
         result = await Molto(http_client=http_client).responses(
             body=body, endpoint="messages", api_key="test-api-key"
         )
-    body["stream"] = stream
-    body["input"].extend(
-        item.model_dump(exclude_none=True) for item in result.output if item.type == history_type
-    )
-    if endpoint == "responses":
-        # Native routing checks only Molto-owned metadata, even with provider extensions.
-        body["provider_option"] = True
-    for item in body["input"]:
-        if item.get("type") == "web_search_call":
-            item["action"]["sources"] = history_container(item["action"].get("sources", []))
-        elif item.get("type") == "message":
-            for part in item["content"]:
-                if part["type"] == "output_text":
-                    part["annotations"] = history_container(part["annotations"])
-            item["content"] = history_container(item["content"])
-    body["input"] = history_container(body["input"])
-    requests = []
+    history = [
+        item.model_dump(exclude_none=True)
+        for item in result.output
+        if item.type in {"web_search_call", "message"}
+    ]
+    body["input"].extend(history)
+    states = {
+        source["extra_content"]["anthropic"]["encrypted_content"]
+        for item in history
+        if item["type"] == "web_search_call"
+        for source in item["action"]["sources"]
+    } | {
+        annotation["extra_content"]["anthropic"]["encrypted_index"]
+        for item in history
+        if item["type"] == "message"
+        for part in item["content"]
+        for annotation in part.get("annotations", [])
+    }
+    assert states
+    requests: list[Request] = []
 
-    def handle(request: Request) -> Response:
+    def reject(request: Request) -> Response:
         requests.append(request)
-        raise AssertionError("Provider-specific search state must fail before HTTP")
+        error = {"type": "invalid_request_error", "message": "rejected"}
+        return Response(400, json={"type": "error", "error": error})
 
-    async with AsyncClient(transport=MockTransport(handle)) as http_client:
-        with pytest.raises(UnsupportedInput, match="extra_content"):
-            result = await Molto(http_client=http_client).responses(
+    async with AsyncClient(transport=MockTransport(reject)) as http_client:
+        with pytest.raises((OpenAIBadRequestError, AnthropicBadRequestError), match="rejected"):
+            await Molto(http_client=http_client).responses(
                 body=body, endpoint=endpoint, provider=provider, api_key="test-api-key"
             )
-            if stream:
-                _ = [event async for event in result]
-    assert requests == []
+    assert len(requests) == 1
+    sent = json_loads(requests[0].content)
+    if endpoint == "responses":
+        assert sent["input"] == body["input"]
+    else:
+        assistant = sent["messages"][1]["content"]
+        assert states == {
+            source["encrypted_content"]
+            for block in assistant
+            if block["type"] == "web_search_tool_result"
+            for source in block["content"]
+        } | {
+            citation["encrypted_index"]
+            for block in assistant
+            if block["type"] == "text"
+            for citation in block.get("citations") or []
+        }
 
 
 @pytest.mark.parametrize("stream", [True, False])

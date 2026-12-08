@@ -18,7 +18,6 @@ from molto.types.anthropic_messages import (
     AnthropicMessagesResponse,
     AnthropicMessagesStreamEvent,
 )
-from molto.types.exceptions import UnsupportedInput
 from molto.types.openai_chat_completions import (
     OpenAIChatCompletionsCreateRequest,
     OpenAIChatCompletionsResponse,
@@ -28,7 +27,6 @@ from molto.types.openai_responses import (
     OpenAIResponsesCreateRequest,
     OpenAIResponsesResponse,
     OpenAIResponsesStreamEvent,
-    has_anthropic_search_metadata,
 )
 from molto.upstream.base import BaseClient
 from molto.upstream.registry import CLIENTS
@@ -277,11 +275,6 @@ class Molto:
 
         if endpoint == "responses":
             body = request_to_dict(body)
-            if has_anthropic_search_metadata(body.get("input")):
-                raise UnsupportedInput(
-                    "Anthropic search extra_content requires endpoint='messages' "
-                    "and provider='anthropic'."
-                )
             adapter = OpenAIResponsesAdapter(capabilities)
             if body.get("stream") is True:
                 return await _prefetch_stream(
@@ -291,15 +284,7 @@ class Molto:
             return await adapter.project_native_response(upstream.native_response(body))
 
         request = OpenAIResponsesCreateRequest.model_validate(body)
-        preserve_search_metadata = endpoint == "messages" and resolved_provider == "anthropic"
-        if request.has_anthropic_search_metadata() and not preserve_search_metadata:
-            raise UnsupportedInput(
-                "Anthropic search extra_content requires endpoint='messages' "
-                "and provider='anthropic'."
-            )
-        adapter = OpenAIResponsesAdapter(
-            capabilities, preserve_anthropic_search_metadata=preserve_search_metadata
-        )
+        adapter = OpenAIResponsesAdapter(capabilities)
         normalized_request = adapter.normalize_request(request)
         projected_events = adapter.project_events(
             upstream.events(normalized_request.model_copy(update={"stream": True})),

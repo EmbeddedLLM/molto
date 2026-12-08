@@ -412,45 +412,6 @@ class OpenAIResponsesCreateRequest(ExcludeNoneModel):
             return [cls._materialize_input(item) for item in value]
         return value
 
-    def has_anthropic_search_metadata(self) -> bool:
-        """Report provider-owned search state for upstream route validation."""
-        return has_anthropic_search_metadata(self.input)
-
-
-def has_anthropic_search_metadata(input: Any) -> bool:
-    """Detect Molto-owned state without validating unrelated native request fields."""
-    if not isinstance(input, list):
-        return False
-    for item in input:
-        if isinstance(item, ResponseOutputMessageOptionalIDParam):
-            item = item.model_dump()
-        if not isinstance(item, dict):
-            continue
-        if item.get("type") == "web_search_call":
-            action = item.get("action")
-            sources = action.get("sources") if isinstance(action, dict) else None
-            if isinstance(sources, list) and any(_has_anthropic_metadata(s) for s in sources):
-                return True
-        content = item.get("content")
-        if not isinstance(content, list):
-            continue
-        for part in content:
-            if not isinstance(part, dict) or part.get("type") != "output_text":
-                continue
-            annotations = part.get("annotations")
-            if isinstance(annotations, list) and any(
-                _has_anthropic_metadata(annotation) for annotation in annotations
-            ):
-                return True
-    return False
-
-
-def _has_anthropic_metadata(value: Any) -> bool:
-    if not isinstance(value, dict):
-        return False
-    extra = value.get("extra_content")
-    return isinstance(extra, dict) and "anthropic" in extra
-
 
 class _InputTokensDetails(InputTokensDetails):
     cache_write_tokens: int | None = None

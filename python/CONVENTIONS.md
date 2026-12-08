@@ -153,7 +153,6 @@ When downstream and upstream use the same protocol, preserve the native protocol
 
 - Preserve the request dictionary, including unknown properties, nested extensions, and explicit nulls, without validating it against Molto's protocol model.
 - Accept dictionaries or the corresponding Molto request model as coordinator bodies. Callers must serialize custom Pydantic models themselves. On native routes, use Molto models' normal `model_dump()` and retain SDK serialization for SDK models nested in dictionaries.
-- Enforce the destination restriction on Molto's own Anthropic search-history extension before native transport.
 - Yield the SDK's native event or chunk models directly for streaming requests.
 - Return the SDK's native response model directly for non-streaming requests.
 - Do not route a native event or response through the normalized IR.

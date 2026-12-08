@@ -154,12 +154,10 @@ def test_search_history_metadata_survives_repeated_serialization(metadata_locati
 
     request = OpenAIResponsesCreateRequest(input=history, model="claude-sonnet-4-6")
 
-    assert request.has_anthropic_search_metadata() is (metadata_location != "none")
     assert request.model_dump()["input"] == history
     assert request.model_dump()["input"] == history
     restored = OpenAIResponsesCreateRequest.model_validate_json(request.model_dump_json())
     assert restored.model_dump()["input"] == history
-    assert restored.has_anthropic_search_metadata() is (metadata_location != "none")
 
 
 @pytest.mark.parametrize(
@@ -257,7 +255,6 @@ def test_search_extension_preserves_other_sdk_actions_and_annotations():
 
     request = OpenAIResponsesCreateRequest(input=history, model="gpt-4o-mini")
 
-    assert not request.has_anthropic_search_metadata()
     assert request.model_dump()["input"] == history
     assert request.model_dump()["input"] == history
 
