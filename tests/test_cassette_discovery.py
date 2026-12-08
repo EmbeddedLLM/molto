@@ -269,36 +269,31 @@ def test_reasoning_profile_must_match_the_scenario(
         public_conversations(tmp_path)
 
 
+@pytest.mark.parametrize("root", ["matched", "native"])
 @pytest.mark.parametrize(
-    ("scenario", "provider", "endpoint", "model", "compatible"),
+    ("scenario", "prefix"),
     [
-        ("reasoning_raw", "openrouter", "responses", "nvidia/nemotron-3.5-lightning:free", True),
-        ("reasoning_raw", "bedrock", "chat_completions", "openai.gpt-oss-20b", True),
-        ("reasoning_encrypted", "bedrock", "responses", "global.openai.gpt-5.6-luna", True),
-        ("reasoning_raw", "openrouter", "responses", "openai/o3:nitro", False),
-        ("reasoning_encrypted", "bedrock", "responses", "openai.gpt-oss-20b", False),
+        ("simple_text", "bedrock-responses-stream"),
+        ("reasoning_raw", "openrouter-responses-stream"),
+        ("reasoning_encrypted", "bedrock-responses-stream"),
+        ("reasoning_raw", "fireworks-chat_completions-stream"),
     ],
 )
-def test_mixed_model_host_profile_follows_the_recorded_model(
-    tmp_path: Path, scenario: str, provider: str, endpoint: str, model: str, compatible: bool
+def test_generic_discovery_rejects_providers_it_cannot_replay(
+    tmp_path: Path, root: str, scenario: str, prefix: str
 ) -> None:
-    """Ensures mixed-model hosts are validated by the recorded model, as the runtime classifies them.
+    """Ensures provider recordings fail discovery instead of failing inside the generic runners.
 
-    Guards against rejecting every OpenRouter and Bedrock Responses or Chat reasoning recording
-    because those clients declare no fixed classification.
+    The generic runners use each SDK's default URL and pass the recorded body unchanged.
+    Bedrock needs its recorded URL, and OpenRouter bodies carry a `provider` extension.
+    Only the `upstream_ir/` runner restores both.
     """
-    directory = tmp_path / "native" / scenario
-    directory.mkdir(parents=True)
-    (directory / f"{provider}-{endpoint}-stream-00.yaml").write_text(
-        f"request:\n  body:\n    model: {model}\n"
-    )
+    _recordings(tmp_path / root, scenario, prefix)
 
-    if compatible:
-        (conversation,) = public_conversations(tmp_path / "native")
-        assert conversation.provider == provider
-    else:
-        with pytest.raises(ValueError, match="Incompatible provider reasoning profile"):
-            public_conversations(tmp_path / "native")
+    with pytest.raises(
+        ValueError, match="Unsupported provider.*replay its recordings from upstream_ir/"
+    ):
+        public_conversations(tmp_path / root)
 
 
 @pytest.mark.parametrize(

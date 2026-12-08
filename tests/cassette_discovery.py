@@ -7,14 +7,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, cast, get_args
 
-from molto.providers import (
-    DEFAULT_PROVIDER_BY_ENDPOINT,
-    Endpoint,
-    Provider,
-    model_reasoning_representation,
-)
+from molto.providers import DEFAULT_PROVIDER_BY_ENDPOINT, Endpoint, Provider
 from molto.upstream.registry import CLIENTS
-from molto.utils.io import read_yaml
 
 CASSETTE_DIR = Path(__file__).parent / "cassettes"
 Mode = Literal["stream", "non_stream"]
@@ -71,22 +65,22 @@ class Cassette:
     turn: int
 
 
-def _recorded_thinking(conversation: "Conversation") -> str:
-    """Return the runtime reasoning classification for fixture validation.
+# The generic matched and native runners use each SDK's default URL and pass the
+# recorded body to the SDK unchanged. Other providers need a recorded URL or
+# request extensions that only the `upstream_ir/` runner restores.
+GENERIC_REPLAY_PROVIDERS: frozenset[Provider] = frozenset({"openai", "anthropic", "vllm"})
+
+
+def _provider_thinking(provider: Provider, endpoint: Endpoint) -> str | None:
+    """Return the declared reasoning classification for fixture validation.
 
     Matched fixtures may label a provider on a protocol without a registered client,
     such as `anthropic-responses`. Those fall back to any client of that provider.
-    Mixed-model hosts declare `None` and classify by the recorded request's model,
-    as the runtime does.
     """
-    provider, endpoint = conversation.provider, conversation.endpoint
     client = CLIENTS.get((provider, endpoint))
     if client is None:
         client = next(client for (name, _), client in CLIENTS.items() if name == provider)
-    if client.THINKING is not None:
-        return client.THINKING
-    model = read_yaml(conversation.cassettes[0].path)["request"]["body"]["model"]
-    return model_reasoning_representation(model)
+    return client.THINKING
 
 
 def parse_cassette(path: Path) -> Cassette:
@@ -249,7 +243,12 @@ def public_conversations(root: Path) -> tuple[Conversation, ...]:
             raise ValueError(f"Error scenario in {root}; use matched error assertions instead")
         if conversation.endpoint not in scenario_protocols[scenario]:
             raise ValueError(f"Unsupported endpoint in {conversation.id}")
-        thinking = _recorded_thinking(conversation)
+        if conversation.provider not in GENERIC_REPLAY_PROVIDERS:
+            raise ValueError(
+                f"Unsupported provider in {conversation.id}; "
+                "replay its recordings from upstream_ir/"
+            )
+        thinking = _provider_thinking(conversation.provider, conversation.endpoint)
         if (scenario == "reasoning_raw" and thinking != "raw") or (
             scenario in ENCRYPTED_SCENARIOS and thinking != "summary"
         ):
