@@ -1,8 +1,7 @@
 from collections.abc import AsyncIterator, Mapping
-from typing import Any, Self
+from typing import Any, Self, get_args
 
 from httpx import AsyncClient, Headers
-from pydantic import BaseModel
 
 from molto.adapters.anthropic import AnthropicMessagesAdapter, CitationPolicy
 from molto.adapters.openai import (
@@ -14,7 +13,8 @@ from molto.configs import ENV_CONFIG
 from molto.providers import (
     DEFAULT_EMBEDDING_PROVIDER,
     DEFAULT_PROVIDER_BY_ENDPOINT,
-    PROVIDER_CAPABILITIES,
+    ChatReasoningField,
+    ClientCapabilities,
     EmbeddingEndpoint,
     EmbeddingProvider,
     Endpoint,
@@ -41,9 +41,9 @@ from molto.types.openai_responses import (
     OpenAIResponsesResponse,
     OpenAIResponsesStreamEvent,
 )
-from molto.upstream.anthropic import AnthropicMessagesClient
-from molto.upstream.openai import OpenAIChatCompletionsClient, OpenAIResponsesClient
-from molto.upstream.registry import EMBEDDING_CLIENTS
+from molto.upstream.base import BaseClient, BaseHTTPClient
+from molto.upstream.registry import CLIENTS, EMBEDDING_CLIENTS
+from molto.utils.io import request_to_dict
 
 VLLM_DUMMY_API_KEY = "EMPTY"
 
@@ -179,7 +179,7 @@ class Molto:
 
     async def embeddings(
         self,
-        body: BaseModel | dict[str, Any],
+        body: OpenAIEmbeddingsCreateRequest | dict[str, Any],
         endpoint: EmbeddingEndpoint = "embeddings",
         provider: EmbeddingProvider | None = None,
         api_key: str | None = None,
@@ -208,7 +208,7 @@ class Molto:
         client_type = EMBEDDING_CLIENTS[resolved_provider, endpoint]
         upstream = client_type(
             self._http_client,
-            api_key=self._resolve_api_key(resolved_provider, api_key),
+            api_key=self._resolve_api_key(client_type, resolved_provider, api_key),
             base_url=base_url,
             extra_body=extra_body,
             extra_headers=_upstream_headers(extra_headers),
@@ -232,19 +232,25 @@ class Molto:
 
     @staticmethod
     def _resolve_api_key(
-        provider: Provider | EmbeddingProvider, api_key: str | None
+        client_type: type[BaseHTTPClient],
+        provider: Provider | EmbeddingProvider,
+        api_key: str | None,
     ) -> str | None:
-        if api_key is None and provider == "openai":
+        if api_key is not None:
+            return api_key
+        if client_type.REQUIRED_API_KEY:
+            return getattr(ENV_CONFIG, client_type.REQUIRED_API_KEY.lower()).get_secret_value()
+        if provider == "openai":
             return ENV_CONFIG.openai_api_key_plain
-        if api_key is None and provider == "anthropic":
+        if provider == "anthropic":
             return ENV_CONFIG.anthropic_api_key_plain
-        if api_key is None and provider == "cohere":
+        if provider == "cohere":
             return ENV_CONFIG.cohere_api_key_plain
-        if api_key is None and provider == "voyageai":
+        if provider == "voyageai":
             return ENV_CONFIG.voyage_api_key_plain
-        if api_key is None and provider in {"vllm", "infinity"}:
+        if provider in {"vllm", "infinity"}:
             return VLLM_DUMMY_API_KEY
-        return api_key
+        return None
 
     @staticmethod
     def _resolve_provider(endpoint: Endpoint, provider: Provider | None) -> Provider:
@@ -252,17 +258,58 @@ class Molto:
         # endpoint cannot surface as an unrelated translation error.
         if endpoint not in DEFAULT_PROVIDER_BY_ENDPOINT:
             raise ValueError(f"Unsupported endpoint: {endpoint!r}.")
-        return provider or DEFAULT_PROVIDER_BY_ENDPOINT[endpoint]
+        if provider is not None and provider not in get_args(Provider):
+            raise ValueError(f"Unsupported provider: {provider!r}.")
+        resolved_provider = provider or DEFAULT_PROVIDER_BY_ENDPOINT[endpoint]
+        return resolved_provider
+
+    def _upstream_client(
+        self,
+        endpoint: Endpoint,
+        provider: Provider,
+        *,
+        chat_reasoning_field: ChatReasoningField | None = None,
+        extra_content_namespace: str | None = None,
+        api_key: str | None,
+        base_url: str | None,
+        extra_body: Mapping[str, Any] | None,
+        extra_headers: Mapping[str, str] | None,
+    ) -> tuple[BaseClient, ClientCapabilities]:
+        """Select a registered client and resolve its translation capabilities."""
+        client_type = CLIENTS.get((provider, endpoint))
+        if client_type is None:
+            raise ValueError(
+                f"Unsupported upstream endpoint {endpoint!r} for provider {provider!r}."
+            )
+        if chat_reasoning_field is not None and chat_reasoning_field not in get_args(
+            ChatReasoningField
+        ):
+            raise ValueError("chat_reasoning_field must be 'reasoning' or 'reasoning_content'.")
+        if extra_content_namespace is not None and not extra_content_namespace.strip():
+            raise ValueError("extra_content_namespace must be a nonempty namespace.")
+        upstream = client_type(
+            self._http_client,
+            api_key=self._resolve_api_key(client_type, provider, api_key),
+            base_url=base_url,
+            extra_body=extra_body,
+            extra_headers=_upstream_headers(extra_headers),
+            chat_reasoning_field=chat_reasoning_field,
+            extra_content_namespace=extra_content_namespace,
+        )
+        return upstream, upstream.capabilities
 
     async def responses(
         self,
-        body: BaseModel | dict[str, Any],
+        body: OpenAIResponsesCreateRequest | dict[str, Any],
         endpoint: Endpoint = "responses",
         provider: Provider | None = None,
         api_key: str | None = None,
         base_url: str | None = None,
         extra_body: Mapping[str, Any] | None = None,
         extra_headers: Mapping[str, str] | None = None,
+        *,
+        chat_reasoning_field: ChatReasoningField | None = None,
+        extra_content_namespace: str | None = None,
     ) -> MoltoStream[OpenAIResponsesStreamEvent] | OpenAIResponsesResponse:
         """
         Consume OpenAI Responses request and return Responses output.
@@ -270,69 +317,47 @@ class Molto:
         or Anthropic Messages.
 
         Args:
-            body (BaseModel | dict[str, Any]): Request payload.
+            body: Request dictionary or OpenAIResponsesCreateRequest.
             endpoint: Upstream wire protocol. Defaults to "responses".
-            provider: Implementation serving the protocol and its capability profile.
+            provider: Implementation serving the protocol; with `endpoint`, selects the client.
                 Defaults to the canonical provider for the endpoint.
             api_key (str | None, optional): API key for the provider. Defaults to None (infer from provider).
             base_url (str | None, optional): HTTP destination. Defaults to the client's native URL.
             extra_body: Additional fields merged into the upstream request body.
             extra_headers: Additional upstream headers. Client credentials and transport
                 headers are removed before the provider request.
+            chat_reasoning_field: Preferred Chat reasoning alias during translation.
+                Set to "reasoning_content" for older vLLM servers.
+            extra_content_namespace: Chat `extra_content` key that carries the thought
+                marker and opaque signatures, such as "google" for Gemini.
         """
-        request = OpenAIResponsesCreateRequest.model_validate(body)
         resolved_provider = self._resolve_provider(endpoint, provider)
-        preserve_search_metadata = endpoint == "messages" and resolved_provider == "anthropic"
-        if request.has_anthropic_search_metadata() and not preserve_search_metadata:
-            raise UnsupportedInput(
-                "Anthropic search extra_content requires endpoint='messages' "
-                "and provider='anthropic'."
-            )
-        resolved_api_key = self._resolve_api_key(resolved_provider, api_key)
-        capabilities = PROVIDER_CAPABILITIES[resolved_provider]
-        upstream_headers = _upstream_headers(extra_headers)
+        if not isinstance(body, (dict, OpenAIResponsesCreateRequest)):
+            raise TypeError("body must be a dictionary or OpenAIResponsesCreateRequest.")
+        upstream, capabilities = self._upstream_client(
+            endpoint,
+            resolved_provider,
+            chat_reasoning_field=chat_reasoning_field,
+            extra_content_namespace=extra_content_namespace,
+            api_key=api_key,
+            base_url=base_url,
+            extra_body=extra_body,
+            extra_headers=extra_headers,
+        )
 
         if endpoint == "responses":
-            upstream = OpenAIResponsesClient(
-                self._http_client,
-                api_key=resolved_api_key,
-                base_url=base_url,
-                capabilities=capabilities,
-                extra_body=extra_body,
-                extra_headers=upstream_headers,
-            )
+            body = request_to_dict(body)
             adapter = OpenAIResponsesAdapter(capabilities)
-            if request.stream is True:
+            if body.get("stream") is True:
                 return await _prefetch_stream(
-                    adapter.project_native_events(upstream.native_events(request)),
+                    adapter.project_native_events(upstream.native_events(body)),
                     upstream.response_headers,
                 )
-            return await adapter.project_native_response(upstream.native_response(request))
+            return await adapter.project_native_response(upstream.native_response(body))
 
-        adapter = OpenAIResponsesAdapter(
-            capabilities, preserve_anthropic_search_metadata=preserve_search_metadata
-        )
+        request = OpenAIResponsesCreateRequest.model_validate(body)
+        adapter = OpenAIResponsesAdapter(capabilities)
         normalized_request = adapter.normalize_request(request)
-        if endpoint == "chat/completions":
-            upstream = OpenAIChatCompletionsClient(
-                self._http_client,
-                api_key=resolved_api_key,
-                base_url=base_url,
-                capabilities=capabilities,
-                extra_body=extra_body,
-                extra_headers=upstream_headers,
-            )
-        elif endpoint == "messages":
-            upstream = AnthropicMessagesClient(
-                self._http_client,
-                api_key=resolved_api_key,
-                base_url=base_url,
-                capabilities=capabilities,
-                extra_body=extra_body,
-                extra_headers=upstream_headers,
-            )
-        else:
-            raise ValueError(f"Unsupported endpoint: {endpoint!r}.")
         projected_events = adapter.project_events(
             upstream.events(normalized_request.model_copy(update={"stream": True})),
             normalized_request,
@@ -343,13 +368,16 @@ class Molto:
 
     async def chat_completions(
         self,
-        body: BaseModel | dict[str, Any],
+        body: OpenAIChatCompletionsCreateRequest | dict[str, Any],
         endpoint: Endpoint = "chat/completions",
         provider: Provider | None = None,
         api_key: str | None = None,
         base_url: str | None = None,
         extra_body: Mapping[str, Any] | None = None,
         extra_headers: Mapping[str, str] | None = None,
+        *,
+        chat_reasoning_field: ChatReasoningField | None = None,
+        extra_content_namespace: str | None = None,
     ) -> MoltoStream[OpenAIChatCompletionsStreamChunk] | OpenAIChatCompletionsResponse:
         """Consume a Chat Completions request using any supported upstream protocol.
 
@@ -357,50 +385,32 @@ class Molto:
         implementation and its capabilities, and `base_url` selects only the
         HTTP destination.
         """
-        request = OpenAIChatCompletionsCreateRequest.model_validate(body)
         resolved_provider = self._resolve_provider(endpoint, provider)
-        resolved_api_key = self._resolve_api_key(resolved_provider, api_key)
-        capabilities = PROVIDER_CAPABILITIES[resolved_provider]
-        upstream_headers = _upstream_headers(extra_headers)
+        if not isinstance(body, (dict, OpenAIChatCompletionsCreateRequest)):
+            raise TypeError("body must be a dictionary or OpenAIChatCompletionsCreateRequest.")
+        upstream, capabilities = self._upstream_client(
+            endpoint,
+            resolved_provider,
+            chat_reasoning_field=chat_reasoning_field,
+            extra_content_namespace=extra_content_namespace,
+            api_key=api_key,
+            base_url=base_url,
+            extra_body=extra_body,
+            extra_headers=extra_headers,
+        )
         if endpoint == "chat/completions":
-            upstream = OpenAIChatCompletionsClient(
-                self._http_client,
-                api_key=resolved_api_key,
-                base_url=base_url,
-                capabilities=capabilities,
-                extra_body=extra_body,
-                extra_headers=upstream_headers,
-            )
+            body = request_to_dict(body)
             adapter = OpenAIChatCompletionsAdapter(capabilities)
-            if request.stream is True:
+            if body.get("stream") is True:
                 return await _prefetch_stream(
-                    adapter.project_native_events(upstream.native_events(request)),
+                    adapter.project_native_events(upstream.native_events(body)),
                     upstream.response_headers,
                 )
-            return await adapter.project_native_response(upstream.native_response(request))
+            return await adapter.project_native_response(upstream.native_response(body))
 
+        request = OpenAIChatCompletionsCreateRequest.model_validate(body)
         adapter = OpenAIChatCompletionsAdapter(capabilities)
         normalized_request = adapter.normalize_request(request)
-        if endpoint == "responses":
-            upstream = OpenAIResponsesClient(
-                self._http_client,
-                api_key=resolved_api_key,
-                base_url=base_url,
-                capabilities=capabilities,
-                extra_body=extra_body,
-                extra_headers=upstream_headers,
-            )
-        elif endpoint == "messages":
-            upstream = AnthropicMessagesClient(
-                self._http_client,
-                api_key=resolved_api_key,
-                base_url=base_url,
-                capabilities=capabilities,
-                extra_body=extra_body,
-                extra_headers=upstream_headers,
-            )
-        else:
-            raise ValueError(f"Unsupported endpoint: {endpoint!r}.")
         projected_events = adapter.project_events(
             upstream.events(normalized_request.model_copy(update={"stream": True})),
             normalized_request,
@@ -411,7 +421,7 @@ class Molto:
 
     async def messages(
         self,
-        body: BaseModel | dict[str, Any],
+        body: AnthropicMessagesCreateRequest | dict[str, Any],
         endpoint: Endpoint = "messages",
         provider: Provider | None = None,
         api_key: str | None = None,
@@ -419,6 +429,9 @@ class Molto:
         extra_body: Mapping[str, Any] | None = None,
         extra_headers: Mapping[str, str] | None = None,
         citation_policy: CitationPolicy = "drop",
+        *,
+        chat_reasoning_field: ChatReasoningField | None = None,
+        extra_content_namespace: str | None = None,
     ) -> MoltoStream[AnthropicMessagesStreamEvent] | AnthropicMessagesResponse:
         """Consume an Anthropic Messages request using any supported upstream protocol.
 
@@ -431,54 +444,36 @@ class Molto:
         always streams text without citations. Transport extensions do not inform
         `"auto"`. The policy has no effect with Chat upstream or native Messages.
         """
-        request = AnthropicMessagesCreateRequest.model_validate(body)
         resolved_provider = self._resolve_provider(endpoint, provider)
-        resolved_api_key = self._resolve_api_key(resolved_provider, api_key)
-        capabilities = PROVIDER_CAPABILITIES[resolved_provider]
-        upstream_headers = _upstream_headers(extra_headers)
+        if not isinstance(body, (dict, AnthropicMessagesCreateRequest)):
+            raise TypeError("body must be a dictionary or AnthropicMessagesCreateRequest.")
+        upstream, capabilities = self._upstream_client(
+            endpoint,
+            resolved_provider,
+            chat_reasoning_field=chat_reasoning_field,
+            extra_content_namespace=extra_content_namespace,
+            api_key=api_key,
+            base_url=base_url,
+            extra_body=extra_body,
+            extra_headers=extra_headers,
+        )
         if endpoint == "messages":
-            upstream = AnthropicMessagesClient(
-                self._http_client,
-                api_key=resolved_api_key,
-                base_url=base_url,
-                capabilities=capabilities,
-                extra_body=extra_body,
-                extra_headers=upstream_headers,
-            )
+            body = request_to_dict(body)
             adapter = AnthropicMessagesAdapter(capabilities, citation_policy=citation_policy)
-            if request.stream is True:
+            if body.get("stream") is True:
                 return await _prefetch_stream(
-                    adapter.project_native_events(upstream.native_events(request)),
+                    adapter.project_native_events(upstream.native_events(body)),
                     upstream.response_headers,
                 )
-            return await adapter.project_native_response(upstream.native_response(request))
+            return await adapter.project_native_response(upstream.native_response(body))
 
+        request = AnthropicMessagesCreateRequest.model_validate(body)
         # Chat normalization drops annotations, so buffering cannot recover citations.
         adapter = AnthropicMessagesAdapter(
             capabilities,
             citation_policy="drop" if endpoint == "chat/completions" else citation_policy,
         )
         normalized_request = adapter.normalize_request(request)
-        if endpoint == "responses":
-            upstream = OpenAIResponsesClient(
-                self._http_client,
-                api_key=resolved_api_key,
-                base_url=base_url,
-                capabilities=capabilities,
-                extra_body=extra_body,
-                extra_headers=upstream_headers,
-            )
-        elif endpoint == "chat/completions":
-            upstream = OpenAIChatCompletionsClient(
-                self._http_client,
-                api_key=resolved_api_key,
-                base_url=base_url,
-                capabilities=capabilities,
-                extra_body=extra_body,
-                extra_headers=upstream_headers,
-            )
-        else:
-            raise ValueError(f"Unsupported endpoint: {endpoint!r}.")
         projected_events = adapter.project_events(
             upstream.events(normalized_request.model_copy(update={"stream": True})),
             normalized_request,

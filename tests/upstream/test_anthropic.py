@@ -10,7 +10,6 @@ from anthropic import NotFoundError as AnthropicNotFoundError
 from pydantic import ValidationError
 
 from molto.adapters.anthropic import AnthropicMessagesAdapter
-from molto.providers import PROVIDER_CAPABILITIES, ProviderCapabilities
 from molto.types.anthropic_messages import (
     AnthropicMessagesCreateRequest,
     AnthropicMessagesResponse,
@@ -52,8 +51,11 @@ from molto.types.normalized import (
     UserInput,
 )
 from molto.upstream.anthropic import AnthropicMessagesClient
+from molto.upstream.openai import OpenAIResponsesClient
+from molto.upstream.registry import CLIENTS
+from molto.upstream.vllm import VLLMMessagesClient, VLLMResponsesClient
 
-VLLM_CAPABILITIES = PROVIDER_CAPABILITIES["vllm"]
+VLLM_CAPABILITIES = VLLMResponsesClient._build_capabilities()
 
 
 async def test_native_response_uses_anthropic_sdk_model():
@@ -75,7 +77,6 @@ async def test_native_response_uses_anthropic_sdk_model():
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http_client:
         client = AnthropicMessagesClient(
             http_client,
-            capabilities=PROVIDER_CAPABILITIES["anthropic"],
             api_key="test-api-key",
         )
         request = AnthropicMessagesCreateRequest(
@@ -125,9 +126,9 @@ def test_adapter_classifies_ambiguous_thinking_history(
         stream=True,
     )
 
-    normalized = AnthropicMessagesAdapter(PROVIDER_CAPABILITIES[provider]).normalize_request(
-        request
-    )
+    normalized = AnthropicMessagesAdapter(
+        CLIENTS[provider, "messages"]._build_capabilities()
+    ).normalize_request(request)
 
     assert normalized.input == [AssistantInput(content=[expected, TextOutput(content="Answer")])]
 
@@ -182,7 +183,7 @@ async def test_events_merge_start_usage_without_mutating_started_parts(
 
     before = int(time())
     async with httpx.AsyncClient() as http_client:
-        client = AnthropicMessagesClient(http_client, capabilities=VLLM_CAPABILITIES)
+        client = VLLMMessagesClient(http_client)
         monkeypatch.setattr(client, "native_events", stub_native_events)
         events = [
             event
@@ -215,29 +216,27 @@ async def test_events_merge_start_usage_without_mutating_started_parts(
 
 
 @pytest.mark.parametrize(
-    ("capabilities", "thinking_delta", "thinking", "preserves_signature"),
+    ("client_type", "thinking_delta", "thinking"),
     [
         (
-            VLLM_CAPABILITIES,
+            VLLMMessagesClient,
             ThinkingDelta(content_delta="Thought"),
-            Thinking(content="Thought", summary=""),
-            False,
+            Thinking(content="Thought", summary="", signature="replacement-state"),
         ),
         (
-            PROVIDER_CAPABILITIES["anthropic"],
+            AnthropicMessagesClient,
             ThinkingDelta(summary_delta="Thought"),
             Thinking(content="", summary="Thought", signature="replacement-state"),
-            True,
         ),
     ],
 )
 async def test_client_maps_streamed_signatures_to_ir(
     monkeypatch: pytest.MonkeyPatch,
-    capabilities: ProviderCapabilities,
+    client_type: type[AnthropicMessagesClient],
     thinking_delta: ThinkingDelta,
     thinking: Thinking,
-    preserves_signature: bool,
 ):
+    """Ensures both raw and summarized thinking retain the latest signature."""
     native_events = [
         {
             "type": "message_start",
@@ -287,7 +286,7 @@ async def test_client_maps_streamed_signatures_to_ir(
             yield AnthropicMessagesStreamEventAdapter.validate_python(event)
 
     async with httpx.AsyncClient() as http_client:
-        client = AnthropicMessagesClient(http_client, capabilities=capabilities)
+        client = client_type(http_client)
         monkeypatch.setattr(client, "native_events", stub_native_events)
         events = [
             event
@@ -318,11 +317,9 @@ async def test_client_maps_streamed_signatures_to_ir(
     ]
     part_end = next(event for event in events if isinstance(event, PartEndEvent))
     assert isinstance(part_start.part, Thinking)
-    assert part_start.part.signature == ("initial-state" if preserves_signature else None)
+    assert part_start.part.signature == "initial-state"
     assert text_delta.delta == thinking_delta
-    assert [event.delta.signature_delta for event in signature_deltas] == (
-        ["replacement-state"] if preserves_signature else []
-    )
+    assert [event.delta.signature_delta for event in signature_deltas] == ["replacement-state"]
     assert isinstance(part_end.part, Thinking)
     assert part_end.part == thinking
 
@@ -353,7 +350,7 @@ _MESSAGE_END_EVENTS = [
 async def _collect_client_events(
     monkeypatch: pytest.MonkeyPatch,
     native_events: list[dict],
-    capabilities: ProviderCapabilities = VLLM_CAPABILITIES,
+    client_type: type[AnthropicMessagesClient] = VLLMMessagesClient,
 ) -> list:
     async def stub_native_events(
         native_request: AnthropicMessagesCreateRequest,
@@ -362,7 +359,7 @@ async def _collect_client_events(
             yield AnthropicMessagesStreamEventAdapter.validate_python(event)
 
     async with httpx.AsyncClient() as http_client:
-        client = AnthropicMessagesClient(http_client, capabilities=capabilities)
+        client = client_type(http_client)
         monkeypatch.setattr(client, "native_events", stub_native_events)
         return [
             event
@@ -378,15 +375,15 @@ async def _collect_client_events(
 
 
 @pytest.mark.parametrize(
-    ("capabilities", "content_block", "expected_part"),
+    ("client_type", "content_block", "expected_part"),
     [
         (
-            PROVIDER_CAPABILITIES["anthropic"],
+            AnthropicMessagesClient,
             {"type": "thinking", "thinking": "", "signature": "initial-state"},
             Thinking(content="", summary="", signature="initial-state"),
         ),
         (
-            VLLM_CAPABILITIES,
+            VLLMMessagesClient,
             {"type": "thinking", "thinking": "Preface", "signature": ""},
             Thinking(content="Preface", summary=""),
         ),
@@ -394,7 +391,7 @@ async def _collect_client_events(
 )
 async def test_client_starts_non_empty_thinking_block_immediately(
     monkeypatch: pytest.MonkeyPatch,
-    capabilities: ProviderCapabilities,
+    client_type: type[AnthropicMessagesClient],
     content_block: dict,
     expected_part: Thinking,
 ) -> None:
@@ -412,7 +409,7 @@ async def test_client_starts_non_empty_thinking_block_immediately(
         )
 
     async with httpx.AsyncClient() as http_client:
-        client = AnthropicMessagesClient(http_client, capabilities=capabilities)
+        client = client_type(http_client)
         monkeypatch.setattr(client, "native_events", stub_native_events)
         stream = client.events(
             NormalizedRequest(
@@ -445,7 +442,7 @@ async def test_client_defers_completely_empty_thinking_block_start(
         )
 
     async with httpx.AsyncClient() as http_client:
-        client = AnthropicMessagesClient(http_client, capabilities=VLLM_CAPABILITIES)
+        client = VLLMMessagesClient(http_client)
         monkeypatch.setattr(client, "native_events", stub_native_events)
         stream = client.events(
             NormalizedRequest(
@@ -485,9 +482,7 @@ async def test_client_omits_thinking_block_after_empty_deltas(
         *_MESSAGE_END_EVENTS,
     ]
 
-    events = await _collect_client_events(
-        monkeypatch, native_events, PROVIDER_CAPABILITIES["anthropic"]
-    )
+    events = await _collect_client_events(monkeypatch, native_events, AnthropicMessagesClient)
 
     assert [
         event
@@ -535,9 +530,7 @@ async def test_client_omits_completely_empty_thinking_block(
         *_MESSAGE_END_EVENTS,
     ]
 
-    events = await _collect_client_events(
-        monkeypatch, native_events, PROVIDER_CAPABILITIES["anthropic"]
-    )
+    events = await _collect_client_events(monkeypatch, native_events, AnthropicMessagesClient)
 
     part_events = [
         event
@@ -578,9 +571,7 @@ async def test_client_preserves_signature_only_thinking_block(
         *_MESSAGE_END_EVENTS,
     ]
 
-    events = await _collect_client_events(
-        monkeypatch, native_events, PROVIDER_CAPABILITIES["anthropic"]
-    )
+    events = await _collect_client_events(monkeypatch, native_events, AnthropicMessagesClient)
 
     part_events = [
         event
@@ -613,9 +604,7 @@ async def test_client_preserves_unsigned_summary_completion(
         {"type": "content_block_stop", "index": 0},
     ]
 
-    events = await _collect_client_events(
-        monkeypatch, native_events, PROVIDER_CAPABILITIES["anthropic"]
-    )
+    events = await _collect_client_events(monkeypatch, native_events, AnthropicMessagesClient)
 
     assert events[1:] == [
         PartStartEvent(index=0, part=Thinking(content="", summary="")),
@@ -627,8 +616,7 @@ async def test_client_preserves_unsigned_summary_completion(
 async def test_client_completes_thinking_block_without_deltas(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # A thinking block whose text is complete at block start still gets a
-    # balanced part lifecycle: the deferred start is flushed at block stop.
+    """Ensures a raw block complete at start retains its text and signature through block stop."""
     native_events = [
         _MESSAGE_START,
         {
@@ -652,8 +640,12 @@ async def test_client_completes_thinking_block_without_deltas(
         if isinstance(event, (PartStartEvent, PartDeltaEvent, PartEndEvent))
     ]
     assert part_events == [
-        PartStartEvent(index=0, part=Thinking(content="Settled thought", summary="")),
-        PartEndEvent(index=0, part=Thinking(content="Settled thought", summary="")),
+        PartStartEvent(
+            index=0, part=Thinking(content="Settled thought", summary="", signature="sig-1")
+        ),
+        PartEndEvent(
+            index=0, part=Thinking(content="Settled thought", summary="", signature="sig-1")
+        ),
     ]
 
 
@@ -716,7 +708,7 @@ def test_adapter_maps_thinking_configuration_to_reasoning_effort(
     )
 
     normalized_request = AnthropicMessagesAdapter(
-        PROVIDER_CAPABILITIES["anthropic"]
+        OpenAIResponsesClient._build_capabilities()
     ).normalize_request(request)
 
     assert normalized_request.reasoning is not None
@@ -762,15 +754,36 @@ def test_adapter_maps_thinking_configuration_to_reasoning_effort(
             {"type": "enabled", "budget_tokens": 10_000, "display": "summarized"},
             None,
         ),
+        (
+            "anthropic.claude-sonnet-4-5-20250929-v1:0",
+            "medium",
+            {"type": "enabled", "budget_tokens": 10_000, "display": "summarized"},
+            None,
+        ),
+        (
+            "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+            "medium",
+            {"type": "enabled", "budget_tokens": 10_000, "display": "summarized"},
+            None,
+        ),
+        (
+            "global.anthropic.claude-sonnet-5",
+            "xhigh",
+            {"type": "adaptive", "display": "summarized"},
+            {"effort": "xhigh"},
+        ),
     ],
 )
+@pytest.mark.parametrize("prefix", ["", "vendor/", "custom.route."])
 def test_client_selects_model_supported_thinking_configuration(
     model: str,
     effort: str,
     thinking: dict,
     output_config: dict | None,
+    prefix: str,
 ):
-    """Ensures thinking mode and effort follow the target model capabilities."""
+    """Ensures thinking follows Claude capabilities regardless of provider/model prefixes."""
+    model = prefix + model
     body = AnthropicMessagesClient._native_request(
         NormalizedRequest(
             input=[UserInput(content=[TextInput(content="Hello")])],
@@ -783,6 +796,7 @@ def test_client_selects_model_supported_thinking_configuration(
 
     assert body["thinking"] == thinking
     assert body.get("output_config") == output_config
+    assert body["model"] == model
 
 
 def test_client_projects_user_text_as_content_block_list():
@@ -1115,17 +1129,19 @@ def test_client_uses_summary_when_reasoning_history_omits_raw_content():
     }
 
 
-def test_client_rejects_reasoning_history_outside_capability() -> None:
-    """Ensures reasoning history respects the selected provider capability."""
+def test_client_prefers_content_for_complete_history() -> None:
+    """Ensures complete Messages history prefers raw text and preserves its signature."""
     request = NormalizedRequest(
-        input=[Thinking(content="", summary="Summary", signature="opaque-state")],
+        input=[Thinking(content="Raw", summary="Summary", signature="opaque-state")],
         max_output_tokens=100,
         model="model",
         stream=True,
     )
 
-    with pytest.raises(UnsupportedInput, match="does not match the provider"):
-        AnthropicMessagesClient._native_request(request, capabilities=VLLM_CAPABILITIES)
+    body = AnthropicMessagesClient._native_request(request).model_dump()
+    assert body["messages"][0]["content"] == [
+        {"type": "thinking", "thinking": "Raw", "signature": "opaque-state"}
+    ]
 
 
 def test_client_disables_thinking_without_output_effort():
@@ -1182,7 +1198,7 @@ def test_adapter_maps_request_signatures_to_ir():
     )
 
     normalized_request = AnthropicMessagesAdapter(
-        PROVIDER_CAPABILITIES["anthropic"]
+        OpenAIResponsesClient._build_capabilities()
     ).normalize_request(request)
 
     assert isinstance(normalized_request.input, list)
@@ -1201,7 +1217,7 @@ async def test_adapter_maps_same_provider_opaque_reasoning_state():
         model="model",
         stream=True,
     )
-    adapter = AnthropicMessagesAdapter(PROVIDER_CAPABILITIES["openai"])
+    adapter = AnthropicMessagesAdapter(OpenAIResponsesClient._build_capabilities())
     normalized_request = adapter.normalize_request(request)
 
     async def normalized_events():
@@ -1260,7 +1276,7 @@ async def test_client_forwards_same_provider_opaque_reasoning_state(
             yield
 
     async with httpx.AsyncClient() as http_client:
-        client = AnthropicMessagesClient(http_client, capabilities=VLLM_CAPABILITIES)
+        client = VLLMMessagesClient(http_client)
         monkeypatch.setattr(client, "native_events", stub_native_events)
         events = [
             event
@@ -1756,7 +1772,7 @@ async def test_client_normalizes_streamed_tool_call(monkeypatch: pytest.MonkeyPa
             yield AnthropicMessagesStreamEventAdapter.validate_python(event)
 
     async with httpx.AsyncClient() as http_client:
-        client = AnthropicMessagesClient(http_client, capabilities=VLLM_CAPABILITIES)
+        client = VLLMMessagesClient(http_client)
         monkeypatch.setattr(client, "native_events", stub_native_events)
         events = [
             event
@@ -1847,7 +1863,6 @@ async def test_native_events_normalize_known_sdk_errors():
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http_client:
         client = AnthropicMessagesClient(
             http_client,
-            capabilities=PROVIDER_CAPABILITIES["anthropic"],
             api_key="test-api-key",
         )
         request = AnthropicMessagesCreateRequest(
@@ -1877,9 +1892,7 @@ async def test_error_recognition_requires_sdk_class_and_message(sdk_error_type, 
     response = httpx.Response(status, request=httpx.Request("POST", "https://example.test"))
     error = sdk_error_type(message, response=response, body=None)
     async with httpx.AsyncClient() as http_client:
-        client = AnthropicMessagesClient(
-            http_client, capabilities=PROVIDER_CAPABILITIES["anthropic"]
-        )
+        client = AnthropicMessagesClient(http_client)
         with pytest.raises(AnthropicAPIStatusError) as exc_info:
             client._handle_error(error)
     assert exc_info.value is error
@@ -1902,9 +1915,7 @@ async def test_error_recognition_uses_sdk_class(sdk_error_type, status, message,
     response = httpx.Response(status, request=httpx.Request("POST", "https://example.test"))
     error = ProviderError(message, response=response, body=None)
     async with httpx.AsyncClient() as http_client:
-        client = AnthropicMessagesClient(
-            http_client, capabilities=PROVIDER_CAPABILITIES["anthropic"]
-        )
+        client = AnthropicMessagesClient(http_client)
         with pytest.raises(normalized_type) as exc_info:
             client._handle_error(error)
     assert exc_info.value.__cause__ is error
@@ -1922,9 +1933,7 @@ async def test_error_recognition_uses_sdk_class(sdk_error_type, status, message,
 )
 async def test_missing_credentials_recognition_requires_type_and_message(error):
     async with httpx.AsyncClient() as http_client:
-        client = AnthropicMessagesClient(
-            http_client, capabilities=PROVIDER_CAPABILITIES["anthropic"]
-        )
+        client = AnthropicMessagesClient(http_client)
         with pytest.raises(type(error)) as exc_info:
             client._handle_error(error)
     assert exc_info.value is error
@@ -1936,9 +1945,7 @@ async def test_missing_credentials_recognizes_type_error_subclasses():
 
     error = CredentialsError('"Could not resolve authentication method.')
     async with httpx.AsyncClient() as http_client:
-        client = AnthropicMessagesClient(
-            http_client, capabilities=PROVIDER_CAPABILITIES["anthropic"]
-        )
+        client = AnthropicMessagesClient(http_client)
         with pytest.raises(AuthenticationError) as exc_info:
             client._handle_error(error)
     assert exc_info.value.__cause__ is error

@@ -7,7 +7,6 @@ import pytest
 from openai.types.responses import Response
 from pydantic import BaseModel
 
-from molto.providers import PROVIDER_CAPABILITIES
 from molto.types.exceptions import UnsupportedInput
 from molto.types.normalized import (
     AssistantInput,
@@ -26,7 +25,7 @@ from molto.types.normalized import (
 from molto.upstream.openai import OpenAIChatCompletionsClient, OpenAIResponsesClient
 from tests.core.test_interface import _get_http_client, _matched_cassette_path, _read_cassette
 
-CAPABILITIES = PROVIDER_CAPABILITIES["openai"]
+CAPABILITIES = OpenAIResponsesClient._build_capabilities()
 
 
 def _response(output=None, **extra):
@@ -58,9 +57,7 @@ async def _normalize(wire, normalized_request=None, extra_body=None, expected_in
         )
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(replay)) as http_client:
-        client = OpenAIResponsesClient(
-            http_client, capabilities=CAPABILITIES, api_key="test", extra_body=extra_body
-        )
+        client = OpenAIResponsesClient(http_client, api_key="test", extra_body=extra_body)
         return [
             event
             async for event in client.events(
@@ -87,7 +84,7 @@ async def test_recorded_search_citation_ir_has_nonblank_text():
         "input": [{"role": "user", "content": [{"type": "input_text", "text": native["input"]}]}],
     }
     async with _get_http_client([path], expected_body=expected_body) as http_client:
-        client = OpenAIResponsesClient(http_client, capabilities=CAPABILITIES, api_key="test")
+        client = OpenAIResponsesClient(http_client, api_key="test")
         events = [event async for event in client.events(request)]
 
     cited_parts = [
@@ -358,7 +355,7 @@ async def test_typed_search_usage_retains_reported_count(monkeypatch):
     response = _response(
         usage={
             "input_tokens": 1,
-            "input_tokens_details": {"cached_tokens": 0},
+            "input_tokens_details": {"cached_tokens": 0, "cache_write_tokens": 0},
             "output_tokens": 2,
             "output_tokens_details": {"reasoning_tokens": 0},
             "total_tokens": 3,

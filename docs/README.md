@@ -21,9 +21,15 @@ Three rules make this principle concrete:
 - Normalized outputs are open to provider extensions.
 - Retaining unknown output data does not authorize projecting it into another protocol.
 
-“Closed” applies recursively to nested request models. “Lossless-or-rejected” means each populated input field must affect the normalized request or target request, or Molto must reject it. Documented omission exceptions are optional Responses output-item IDs on Chat Completions and Messages, caller-defined prompt-cache keys on Messages, and the behavior-neutral Responses settings `include=["reasoning.encrypted_content"]` and `store=false` on translated routes. Native passthrough forwards these fields unchanged, while `store=true` remains unsupported for translation. Portable call identities such as `tool_call_id` are not part of these exceptions.
+“Closed” applies recursively to nested request models. “Lossless-or-rejected” means each populated input field must affect the normalized request or target request, or Molto must reject it. Documented omission exceptions are optional Responses output-item IDs on Chat Completions and Messages, caller-defined prompt-cache keys on Messages, the `format="unknown"` label on raw-only Responses reasoning history, and the behavior-neutral Responses settings `include=["reasoning.encrypted_content"]`, `include=["web_search_call.action.sources"]`, and `store=false` on translated routes. Native passthrough forwards these fields unchanged, while `store=true` remains unsupported for translation. Named reasoning formats and formatted summary/signature state remain rejected. Portable call identities such as `tool_call_id` are not part of these exceptions. Shared Chat history groups text and tool calls into separate fields, preserving order within each kind while losing their interleaving; it retains explicit assistant-message boundaries.
 
-Cross-protocol semantic input rejections raise `molto.types.exceptions.UnsupportedInput`, a `ValueError` subclass. Schema validation at the public protocol boundary continues to use the validation errors provided by its Pydantic request model. Molto's local public request models always reject unknown top-level fields; this behavior is not configurable through environment settings.
+Cross-protocol semantic input rejections raise `molto.types.exceptions.UnsupportedInput`, a `ValueError` subclass. Schema validation on translated routes uses the validation errors provided by the protocol's Pydantic request model. Molto's local public request models reject unknown top-level fields; nested fields follow their declared schemas.
+
+Native same-protocol routes preserve request dictionaries, including unknown properties, nested extensions, and explicit nulls, without validating them against Molto's protocol models. The SDK and upstream provider own request validation. Explicit `extra_body` overrides take precedence over fields supplied in `body`. This includes Molto's own [Anthropic search metadata extension](web-search.md#preserving-anthropic-search-history).
+
+Native coordinators select streaming only when `body["stream"]` is the boolean `True`. Other values are forwarded unchanged for SDK and provider validation; values such as `1` or `"false"` do not select Molto's streaming path.
+
+Each coordinator accepts a dictionary or its corresponding Molto request model. Serialize caller-defined Pydantic models to dictionaries before passing them to Molto. On native routes, Molto request models use their normal `model_dump()` behavior, which omits unset and `None`-valued fields. Model serialization can discard unknown fields, including extras accepted through `extra="allow"`; use a dictionary to preserve unknown fields and explicit nulls. SDK models nested in native request dictionaries retain their SDK serialization behavior.
 
 ## Choose a protocol
 
@@ -71,10 +77,6 @@ Use the same protocol for the method and `endpoint` to select native passthrough
 
 `Molto` owns its shared `httpx.AsyncClient`. A returned stream releases its response when its context exits, including after early termination. Closing `Molto`, either with `async with` or `await molto.aclose()`, closes the shared HTTP client.
 
-## Planned server mode
-
-A future `python -m molto.server` entry point will expose Molto as an OpenAI Responses-compatible FastAPI upstream for Codex CLI. The implementation, model-catalog contract, compatibility settings, and remaining tests are specified in the [Codex server handoff](../codex-server.md). The server module is not implemented yet.
-
 ## Routing
 
 Four independent choices define a route:
@@ -83,12 +85,18 @@ Four independent choices define a route:
 | ------------- | --------------------------------------------------------------------------------------------- |
 | Public method | Selects the downstream request and SDK event or response contract exposed to the application. |
 | `endpoint`    | Selects the upstream wire protocol and upstream client.                                       |
-| `provider`    | Selects the serving implementation and its immutable capability profile.                      |
+| `provider`    | Selects the serving implementation and its registered clients.                                |
 | `base_url`    | Selects only the HTTP destination.                                                            |
 
-Molto never infers provider behavior from a hostname. When `provider` is omitted, the endpoint supplies a convenience default: OpenAI for Responses and Chat Completions, and Anthropic for Messages. An explicit provider overrides that default without changing the endpoint or base URL.
+See [hosted provider compatibility](provider-compatibility.md) for provider keys, exact destinations, history constraints, and the recorded/matched/synthetic evidence matrix.
 
-Provider capabilities matter even when two implementations expose the same schema. For example, Chat Completions `reasoning_content` and Messages `thinking_delta` do not label their text as raw reasoning or a summary. The provider profile supplies that interpretation: OpenAI and Anthropic profiles classify it as a summary, while vLLM classifies it as raw reasoning.
+Molto never infers provider behavior from a hostname. When `provider` is omitted, the endpoint supplies a convenience default: OpenAI for Responses and Chat Completions, and Anthropic for Messages. An explicit provider overrides that default without changing the endpoint or base URL. Both native and translated routes require an explicit registration in `CLIENTS` for the selected pair; an explicit `base_url` does not bypass this requirement.
+
+The selected client classifies unlabeled Chat and Messages reasoning, by model name on hosts that serve mixed model families. Responses labels raw text and summaries explicitly.
+
+## Reasoning
+
+See [Reasoning and signatures](reasoning.md) for field selection, signature attachments, continuation, and SDK stream collection.
 
 ## How translation works
 
@@ -124,9 +132,9 @@ downstream protocol adapter
 application protocol events
 ```
 
-The public `Molto` facade validates the downstream body, resolves routing and transport configuration, and composes the adapter and client. Adapters own downstream request normalization, downstream event projection, and collection of projected native events into native responses. Upstream clients own provider request construction, SDK transport, and upstream event normalization. Protocol-specific field transformations do not belong in the facade.
+The public `Molto` facade resolves routing and transport configuration, validates the downstream body when translation is required, and composes the adapter and client. Adapters own downstream request normalization, downstream event projection, and collection of projected native events into native responses. Upstream clients own provider request construction, SDK transport, and upstream event normalization. Protocol-specific field transformations do not belong in the facade.
 
-When the application and provider protocols match, Molto skips the normalized representation. This native passthrough validates requests and returns the SDK-native event stream or non-streaming response without losing protocol-only structure. Errors follow the [shared policy](errors.md).
+When the application and provider protocols match, Molto skips the normalized representation and local request-schema validation. Native passthrough retains the request's properties and returns the SDK-native event stream or non-streaming response. Errors follow the [shared policy](errors.md).
 
 Streaming is the execution primitive. The normalized event grammar is:
 
@@ -182,7 +190,7 @@ Normalized requests reject unknown fields, including unknown fields nested in re
 
 Normalized output models retain unknown values in `extra_fields` so output from any accepted input set remains tolerable. Request constructors and event projectors still map supported fields explicitly; retained output data is not evidence that another protocol can represent it.
 
-Parsed event parity is also different from raw transport parity. Parsing and serialization may change JSON key order, omitted fields versus explicit null, number spelling, whitespace, SSE framing, and chunk placement. Request models that serialize with `exclude_none=True` cannot preserve omitted-versus-null distinctions unless they retain the original field set separately.
+Parsed event parity is also different from raw transport parity. Parsing and serialization may change JSON key order, number spelling, whitespace, SSE framing, and chunk placement. Native request dictionaries preserve omitted fields versus explicit nulls; translated requests still use request-model serialization that excludes unset and `None` values.
 
 ## Boundaries and ordering
 
@@ -210,9 +218,9 @@ The translated path currently supports:
 - string input and ordered text messages;
 - ordered mixed text and image user input using remote URLs or base64 data URLs;
 - system prompts and supported assistant history;
-- raw reasoning across all three protocols, reasoning summaries between Responses and Messages, and unsigned summary output and history through Chat;
+- raw reasoning, summaries, and provider-specific continuation state across the three protocols;
 - client-defined function tools, selection, parallel-call control, calls, successful results, history, and streamed argument deltas;
-- basic [hosted web search](web-search.md), URL attribution between Responses and Messages, and mandatory search with text output for downstream Chat when reasoning is absent or unsigned; signed or encrypted reasoning is rejected;
+- basic [hosted web search](web-search.md), URL attribution between Responses and Messages, and mandatory search with text output for downstream Chat; signed Chat projections require an `extra_content_namespace`;
 - model, output-token limit, reasoning effort, temperature, and `top_p`;
 - prompt-cache settings and supported text/image breakpoints under the [shared mapping policy](#prompt-caching), including silent omission of caller-defined keys on Messages;
 - response identity, model, lifecycle metadata, termination, and semantic token usage; and
@@ -226,16 +234,7 @@ Protocol guides distinguish these current implementation gaps from information t
 
 ### Reasoning
 
-The normalized representation distinguishes raw reasoning from reasoning summaries:
-
-- `Thinking.content` and `ThinkingDelta.content_delta` contain raw reasoning.
-- `Thinking.summary` and `ThinkingDelta.summary_delta` contain a summary.
-
-Responses events label those representations explicitly and must agree with the configured provider capability. Chat Completions `reasoning_content` and Messages `thinking_delta` are ambiguous, so the capability profile classifies them before normalization.
-
-A Responses reasoning output lifecycle contains raw reasoning without a summary or signature, a summary with an optional signature and no raw reasoning, or a signature without reasoning text. A Messages thinking output lifecycle follows the same rule. A completely empty start may be deferred until its representation is known, and a lifecycle must not switch representations.
-
-Output processing preserves unsigned summaries rather than rejecting a response because its signature is missing. Chat can carry unsigned raw reasoning or summaries according to the provider profile, but rejects present signatures because it has no signature field. Request normalization preserves unsigned summary history. Upstream Chat request construction accepts that summary text; upstream Responses and Messages request construction still requires its original signature. Receiving unsigned reasoning output does not establish opaque continuation state. Native passthrough is unchanged.
+Responses preserves raw content, summaries, and opaque state independently. Chat and Messages each project one text representation. The selected client classifies returned text again when it enters continuation history. See [Reasoning and signatures](reasoning.md).
 
 ### Opaque continuation state
 
@@ -354,7 +353,7 @@ For open-weight models, the selected renderer or chat template is the most autho
 
 ## Compatibility and maintenance
 
-OpenAI request wrappers track the exact SDK version pinned in `pyproject.toml`. OpenAI result and event types are SDK aliases rather than duplicated Molto models, except two narrow Responses event replacements: `OpenAIResponseCompletedEvent` (sets a `null` `cache_write_tokens` to `0`) and `OpenAIResponseFunctionCallArgumentsDoneEvent` (relaxes the required `name`). Compatible-provider extensions are modeled narrowly; accepting an extension must not weaken every message or event to an untyped dictionary.
+OpenAI request wrappers track the exact SDK version pinned in `pyproject.toml`. Narrow Responses schema extensions accept an omitted cache-write count as `None` and an omitted function name on argument completion. Native Responses transport preserves the SDK result.
 
 Responses is the canonical behavioral reference for matched cross-protocol cassettes. OpenAI Embeddings is the canonical reference for matched embedding cassettes. Same-protocol tests compare native request bodies and parsed SDK events. Translated tests compare reconstructable semantics and separately validate lifecycle ordering, generated identifiers, target defaults, and exact upstream request construction. Normal test runs replay committed cassettes and never record or rewrite them.
 
@@ -373,7 +372,7 @@ The protocol-specific contracts are:
 
 ## Future work
 
-The [Codex server roadmap](roadmap/codex-server.md) describes a proposed stateless HTTP Responses server, its library prerequisites, and the milestones required for Codex CLI compatibility. The server is not yet implemented.
+The [Codex server roadmap](roadmap/codex-server.md) describes a proposed stateless `python -m molto.server` entry point that would expose Molto as an OpenAI Responses-compatible HTTP server for Codex CLI, its library prerequisites, and the milestones required for Codex CLI compatibility. The server is not yet implemented.
 
 ## Primary references
 

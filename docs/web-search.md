@@ -2,13 +2,13 @@
 
 Molto preserves provider-hosted web search on native routes and translates basic search through Responses and Messages upstreams. Searches run at the provider, separately from client functions.
 
-| Caller protocol  | Responses upstream                          | Messages upstream                           | Chat upstream             |
-| ---------------- | ------------------------------------------- | ------------------------------------------- | ------------------------- |
-| Responses        | Native passthrough                          | Search, answer, and URL attribution         | Rejected before transport |
-| Messages         | Search, answer, and reduced URL attribution | Native passthrough                          | Rejected before transport |
-| Chat Completions | Mandatory search; signed reasoning rejected | Mandatory search; signed reasoning rejected | Native passthrough        |
+| Caller protocol  | Responses upstream                          | Messages upstream                   | Chat upstream             |
+| ---------------- | ------------------------------------------- | ----------------------------------- | ------------------------- |
+| Responses        | Native passthrough                          | Search, answer, and URL attribution | Rejected before transport |
+| Messages         | Search, answer, and reduced URL attribution | Native passthrough                  | Rejected before transport |
+| Chat Completions | Mandatory search                            | Mandatory search                    | Native passthrough        |
 
-Translated Chat cannot preserve reasoning signatures or encrypted reasoning. The OpenAI Responses streaming search recording contains encrypted reasoning, and Anthropic Messages search turns can contain signed thinking; these turns raise `ValueError("Chat Completions cannot preserve reasoning signatures.")`. Use Responses or Messages downstream to retain that output. Search without reasoning or with unsigned raw reasoning remains representable. The `vllm` profile supports unsigned raw reasoning; provider support for hosted search is separate. Rejection depends on the returned reasoning data, not whether search was requested. Native Chat passthrough is unaffected.
+The OpenAI Responses search recording contains encrypted reasoning, and Anthropic Messages search turns can contain signed thinking. To receive this state through translated Chat, supply `extra_content_namespace` for the continuation issuer. Without that option, signed output raises a translation error. See [Reasoning and signatures](reasoning.md).
 
 Messages callers receive translated URL citations with `Molto.messages(..., citation_policy="buffer")`, or with `citation_policy="auto"` when the normalized request declares hosted search or carries search or citation history. The default `"drop"` streams text without citations; native Messages passthrough preserves citations under every policy.
 
@@ -29,11 +29,11 @@ Responses declares `{"type":"web_search"}` in `tools`. Messages declares `{"type
 | Blocked domains | Native Messages preserves `blocked_domains`; translation to Responses rejects an explicit blocklist |
 | Source inclusion | Normalized search declarations request `web_search_call.action.sources` from Responses; opaque `extra_body.include` overrides it verbatim |
 
-Omitted options remain omitted; native options pass through unchanged. Native Chat forwards `web_search_options` supplied in either the request or `extra_body`.
+Omitted options remain omitted; native options pass through unchanged. Without a hosted search tool, a Messages upstream rejects `max_tool_calls`; a Chat upstream rejects it in every case. Native Chat forwards `web_search_options` supplied in either the request or `extra_body`.
 
-`extra_body` and `extra_headers` are opaque upstream request extensions, merged by the provider SDK after Molto constructs its request. They never guide routing, normalization, request translation, or output projection. Headers are filtered once at the credential boundary before forwarding. Translation guarantees cover the normalized request; callers supplying `tools`, `input`, `include`, or `web_search_options` through `extra_body` opt out of those guarantees for the extensions. Normalized search remains rejected on translated Chat upstreams. A caller can enable search through `extra_body.web_search_options` on a Chat upstream: Molto forwards it verbatim, transport proceeds, and the translated Chat projection drops any returned annotations.
+`extra_body` and `extra_headers` are opaque upstream request extensions, merged by the provider SDK after Molto constructs its request. They never guide routing, normalization, request translation, or output projection. Headers are filtered once at the credential boundary before forwarding. Translation guarantees cover the normalized request; callers supplying `tools`, `input`, `include`, or `web_search_options` through `extra_body` opt out of those guarantees for the extensions. Normalized search declarations, selections, and history (search calls, results, and cited text) remain rejected on translated Chat upstreams. A caller can enable search through `extra_body.web_search_options` on a Chat upstream: Molto forwards it verbatim, transport proceeds, and the translated Chat projection drops any returned annotations.
 
-Replacing tools does not change reasoning projection: Chat rejects signed or encrypted reasoning whether search was declared, injected, disabled, or absent.
+Tool overrides do not change the `extra_content_namespace` used for Chat output.
 
 Responses and Messages preserve automatic, disabled, required, and supported named selection. Translated Chat requests require hosted search specifically, using Responses required `allowed_tools` restricted to search or Messages named `web_search` selection. Conflicting explicit Chat tool choices are rejected on translated routes. A client function named `web_search` remains distinct from hosted search, but Messages cannot select between them by name; rename the function when using named selection.
 
@@ -100,7 +100,7 @@ Buffering increases text latency and changes chunk boundaries. All policies reta
 
 Each buffered Messages text block starts with empty text and its citations, then emits the full block text in one `text_delta` before stopping. This preserves compatibility with the Anthropic SDK's `text_stream` iterator.
 
-Translated Chat omits structured annotations in both modes. It preserves actual answer text and existing inline links, without inserting replacement citations or narration. Signed or encrypted reasoning raises the error described above, including signature-only parts without visible reasoning text. Unsigned reasoning follows the existing protocol restrictions.
+Translated Chat omits structured annotations in both modes. It preserves the answer text and existing inline links.
 
 ## Search activity and results
 
@@ -129,6 +129,14 @@ Observed Responses sources become result entries. A URL-only source produces thi
 ```
 
 Available titles and `page_age` are preserved; unavailable age is omitted or null. The result placeholder supplies neither retrieved content nor valid continuation state. Native Messages retains original encrypted content. An explicitly empty source list becomes an empty result list. Missing sources remain unknown and are never reconstructed from answer citations. An unfinished invocation gets no invented successful result.
+
+### Non-URL sources
+
+OpenAI can also return sources that are not web pages, such as `{"type": "api", "name": "oai-weather"}` for a weather lookup, and accepts them back as history. The OpenAI SDK declares only `url` sources. Native request dictionaries are forwarded unchanged, and `OpenAIResponsesCreateRequest` also accepts `api` sources.
+
+Neither Messages nor Chat can represent a source without a URL, so translated output projects only URL sources. A search answered solely by non-URL sources has an unknown result: Messages keeps the `server_tool_use` block but omits its result, rather than reporting an empty result list as if nothing were found. A mixed result lists only its URL sources, classified by URL presence because compatible providers may omit `type`. Translated input is lossless-or-rejected, so Responses search history that carries an `api` source raises `UnsupportedInput` before transport.
+
+If a caller sends a translated Messages response back as history after a search backed only by non-URL sources, the history contains the search call without a result block. Molto sends that call to Responses with status `in_progress`. OpenAI's acceptance of that translated continuation has yet to be verified live.
 
 Translated Messages omits Responses `open_page` and `find_in_page` operations, retaining the answer and citations.
 
@@ -160,7 +168,7 @@ Native usage is preserved. Token translation is unchanged. Reported search count
 
 ## Preserving Anthropic search history
 
-`Molto.responses(endpoint="messages", provider="anthropic")` retains observed Anthropic search state in a typed `extra_content.anthropic` extension. Omitting `provider` selects Anthropic by default for this endpoint. This is a Molto extension to Responses, not a standard OpenAI field. It follows the provider-namespaced `extra_content` convention illustrated by [Google](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/migrate/openai/examples#extra-content-examples). The earlier unmerged `provider_metadata` envelope is replaced by `extra_content`; clients must retain the new name in saved history.
+`Molto.responses(endpoint="messages")` retains observed Anthropic search state in a typed `extra_content.anthropic` extension whenever the Messages upstream returns it. Anthropic, the default provider for this endpoint, returns it. This is a Molto extension to Responses, not a standard OpenAI field. It follows the provider-namespaced `extra_content` convention illustrated by [Google](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/migrate/openai/examples#extra-content-examples).
 
 | Responses location                 | Fields in `extra_content.anthropic`                                     |
 | ---------------------------------- | ----------------------------------------------------------------------- |
@@ -188,7 +196,7 @@ Streaming annotation events, completed search items, and the terminal response p
 history.extend(item.model_dump(exclude_none=True) for item in response.output)
 ```
 
-On the next request, Molto restores the original Messages source and citation fields without forwarding `extra_content` itself. Keep the upstream destination and provider fixed. History containing this extension is accepted only with `endpoint="messages"` and `provider="anthropic"`; other routes raise `UnsupportedInput` before transport. Unknown metadata keys and malformed values fail request validation. The extension does not recover state discarded by a client or create Anthropic state for a search originally served by OpenAI.
+On the next request, Molto restores the original Messages source and citation fields without forwarding `extra_content` itself. Keep the upstream destination and provider fixed. Molto does not restrict the route: translated Messages restores the state for any provider, native Responses forwards the extension unchanged, and the provider decides whether to accept it. Anthropic state is not portable across providers. Unknown metadata keys and malformed values fail request validation. The extension does not recover state discarded by a client or create Anthropic state for a search originally served by OpenAI.
 
 The extension is supported in the typed Responses request body. `extra_body` remains a caller-owned upstream transport override and bypasses this normalization, as it does for other fields. Normal projection to an OpenAI upstream continues to use standard Responses fields only.
 
@@ -198,7 +206,7 @@ An [independent continuation recording](../tests/cassettes/README.md#anthropic-h
 
 Keep the upstream and provider fixed across a conversation. Native routes preserve search history. The Anthropic Responses route preserves opaque search state when clients retain its metadata extension; other translated Responses/Messages history follows the reductions above. Translated Chat history retains only visible text and supported function calls. History can carry citations without redeclaring search, and `citation_policy="auto"` uses that normalized history to select buffering. A Messages caller who wants attribution regardless of normalized tools or history selects `citation_policy="buffer"`, including when search context is supplied only through `extra_body.input` or `extra_body.tools`. Opaque transport extensions cannot trigger automatic buffering.
 
-When translating history to Messages with `provider="anthropic"` (the endpoint default), Molto rejects missing, empty, or `"N/A"` source `encrypted_content` and citation `encrypted_index` with `UnsupportedInput` before transport. Anthropic requires the original encrypted state for continuation; a display placeholder cannot restore it. Preserve the metadata extension or explicitly choose text-only history. This check applies even without new search tools. Empty results, unknown results, and search errors do not require source ciphertext. Other provider profiles retain their existing reduced-history behavior, and native Messages passthrough leaves validation to the provider. Molto does not inspect other opaque values or validate their issuer; transport overrides remain opaque.
+When translating history to Messages, Molto forwards source `encrypted_content` and citation `encrypted_index` unchanged. It sends `"N/A"` only where the value is missing, because the Messages schema requires both fields. Molto does not validate this state; the provider decides whether the history is usable. Anthropic requires the original encrypted state for continuation. A live request on 2026-12-08 confirmed that Anthropic rejects `"N/A"` in either field with an `invalid_request_error` that names the field, for example ``Invalid `encrypted_index` in `text` block``. To avoid that error, preserve the metadata extension or explicitly choose text-only history. Empty results, unknown results, and search errors carry no source ciphertext. Molto does not inspect other opaque values or validate their issuer; transport overrides remain opaque.
 
 Projection to a Messages upstream rejects search-history calls containing more than one query with `UnsupportedInput`. Responses pools results across those queries; expanding that history into separate Messages calls would leave calls without matching results. Single-query history preserves the call/result link.
 
@@ -210,7 +218,7 @@ For a Messages response named `response`, preserve supported assistant blocks wi
 assistant_content = [block.model_dump(exclude_none=True) for block in response.content]
 ```
 
-For compatible providers, the SDK/API decides whether reduced history is usable. If original state is unavailable for Anthropic, or a compatible provider rejects reduced history, the caller can explicitly choose text-only history:
+The provider decides whether reduced history is usable. If original state is unavailable, or the provider rejects reduced history, the caller can explicitly choose text-only history:
 
 ```python
 assistant_content = "".join(block.text for block in response.content if block.type == "text")

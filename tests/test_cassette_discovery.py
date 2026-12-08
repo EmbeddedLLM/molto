@@ -241,11 +241,9 @@ def test_missing_responses_reference_is_rejected(tmp_path: Path) -> None:
         )
 
 
-def test_unknown_provider_requires_a_registered_capability_profile(tmp_path: Path) -> None:
-    """Ensures a new filename cannot silently use the endpoint's default provider profile."""
-    with pytest.raises(
-        ValueError, match="Unsupported provider profile.*unregistered.*PROVIDER_CAPABILITIES"
-    ):
+def test_unknown_provider_requires_a_declared_provider(tmp_path: Path) -> None:
+    """Ensures a new filename cannot silently use the endpoint's default provider."""
+    with pytest.raises(ValueError, match="Unsupported provider 'unregistered'.*update Provider"):
         parse_cassette(tmp_path / "simple_text" / "unregistered-responses-stream-00.yaml")
 
 
@@ -269,6 +267,33 @@ def test_reasoning_profile_must_match_the_scenario(
 
     with pytest.raises(ValueError, match="Incompatible provider reasoning profile"):
         public_conversations(tmp_path)
+
+
+@pytest.mark.parametrize("root", ["matched", "native"])
+@pytest.mark.parametrize(
+    ("scenario", "prefix"),
+    [
+        ("simple_text", "bedrock-responses-stream"),
+        ("reasoning_raw", "openrouter-responses-stream"),
+        ("reasoning_encrypted", "bedrock-responses-stream"),
+        ("reasoning_raw", "fireworks-chat_completions-stream"),
+    ],
+)
+def test_generic_discovery_rejects_providers_it_cannot_replay(
+    tmp_path: Path, root: str, scenario: str, prefix: str
+) -> None:
+    """Ensures provider recordings fail discovery instead of failing inside the generic runners.
+
+    The generic runners use each SDK's default URL and pass the recorded body unchanged.
+    Bedrock needs its recorded URL, and OpenRouter bodies carry a `provider` extension.
+    Only the `upstream_ir/` runner restores both.
+    """
+    _recordings(tmp_path / root, scenario, prefix)
+
+    with pytest.raises(
+        ValueError, match="Unsupported provider.*replay its recordings from upstream_ir/"
+    ):
+        public_conversations(tmp_path / root)
 
 
 @pytest.mark.parametrize(
@@ -340,6 +365,24 @@ def test_matched_conversation_preserves_required_scenario_turns(
     _recordings(root, scenario, "openai-responses-stream", turns)
 
     with pytest.raises(ValueError, match="Missing required turns"):
+        public_conversations(root)
+
+
+def test_native_only_scenario_is_rejected_outside_native(tmp_path: Path) -> None:
+    """Ensures native-only features cannot appear as matched cross-protocol evidence."""
+    root = tmp_path / "matched"
+    _recordings(root, "response_format_json_object", "openai-chat_completions-stream")
+
+    with pytest.raises(ValueError, match="Unsupported scenario 'response_format_json_object'"):
+        public_conversations(root)
+
+
+def test_native_only_scenario_keeps_its_endpoint_restriction(tmp_path: Path) -> None:
+    """Ensures a native-only Chat feature cannot be filed under another endpoint."""
+    root = tmp_path / "native"
+    _recordings(root, "response_format_json_object", "openai-responses-stream", (0,))
+
+    with pytest.raises(ValueError, match="Unsupported endpoint.*response_format_json_object"):
         public_conversations(root)
 
 

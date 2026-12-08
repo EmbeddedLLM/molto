@@ -7,11 +7,22 @@ while this module provides Pydantic entry points for request bodies and results.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from typing import Annotated, Any, Literal, TypeAlias, Union, get_args
 
 from openai import AsyncStream
-from openai.types.responses import Response, ResponseCompletedEvent, ResponseStreamEvent
+from openai.types.responses import (
+    Response,
+    ResponseCompletedEvent,
+    ResponseCreatedEvent,
+    ResponseFailedEvent,
+    ResponseIncompleteEvent,
+    ResponseInProgressEvent,
+    ResponseQueuedEvent,
+    ResponseStreamEvent,
+)
 from openai.types.responses.easy_input_message_param import EasyInputMessageParam
+from openai.types.responses.function_tool_param import FunctionToolParam
 from openai.types.responses.response_create_params import (
     ContextManagement,
     Conversation,
@@ -55,11 +66,12 @@ from openai.types.responses.response_reasoning_item_param import (
     Summary as ResponseReasoningSummaryParam,
 )
 from openai.types.responses.response_text_config_param import ResponseTextConfigParam
+from openai.types.responses.response_usage import InputTokensDetails, ResponseUsage
 from openai.types.responses.tool_param import ToolParam
 from openai.types.shared.metadata import Metadata
 from openai.types.shared.reasoning import Reasoning
 from openai.types.shared.responses_model import ResponsesModel
-from pydantic import Discriminator, Field, TypeAdapter, model_validator
+from pydantic import BaseModel, Discriminator, Field, TypeAdapter, field_validator
 from typing_extensions import Required, TypedDict
 
 from molto.types.base import ExcludeNoneModel
@@ -89,6 +101,10 @@ class ResponseReasoningItemOptionalIDParam(ExcludeNoneModel):
         Literal["in_progress", "completed", "incomplete"] | None,
         Field(description="The reasoning item status."),
     ] = None
+    format: Annotated[
+        str | None,
+        Field(description="Provider-specific reasoning format required for native continuation."),
+    ] = None
 
 
 class AnthropicSearchSourceMetadataParam(TypedDict, total=False):
@@ -107,12 +123,19 @@ class ResponseWebSearchSourceParam(ActionSearchSource, total=False):
     extra_content: ResponseSearchSourceExtraContentParam
 
 
+class ResponseWebSearchApiSourceParam(TypedDict):
+    """A non-URL source, such as `oai-weather`, that OpenAI returns but the SDK omits."""
+
+    type: Required[Literal["api"]]
+    name: Required[str]
+
+
 class ResponseWebSearchActionSearchParam(ActionSearch, total=False):
-    sources: list[ResponseWebSearchSourceParam]
+    sources: list[ResponseWebSearchSourceParam | ResponseWebSearchApiSourceParam]
 
 
 class ResponseFunctionWebSearchHistoryParam(ResponseFunctionWebSearchParam):
-    """Search history carrying original provider state alongside native URL sources."""
+    """Search history carrying original provider state alongside native sources."""
 
     action: Required[ResponseWebSearchActionSearchParam | ActionOpenPage | ActionFind]
 
@@ -202,8 +225,8 @@ class ResponseInputMessageParam(SDKResponseInputMessageParam):
     content: Required[list[OpenAIResponsesInputContentParam]]
 
 
-# The SDK input items are retained as-is so native passthrough accepts every
-# variant the SDK models, including `file_id` images and `input_file` parts.
+# The request model retains SDK input variants, including `file_id` images and
+# `input_file` parts. Native passthrough does not require this validation.
 # Only five items are replaced: the two message wrappers re-point their content
 # lists at the detail-optional image, and compatible providers also omit IDs
 # from reasoning and output-history items. Output history also accepts cache
@@ -228,6 +251,18 @@ OpenAIResponsesInputItemParam: TypeAlias = Union[
     *_RETAINED_SDK_INPUT_ITEMS,  # pyright: ignore[reportInvalidTypeForm]
 ]
 OpenAIResponsesInputParam: TypeAlias = list[OpenAIResponsesInputItemParam]
+
+
+class ResponseFunctionToolOptionalStrictParam(FunctionToolParam, total=False):
+    """Preserve omitted strictness accepted by recorded compatible Responses APIs."""
+
+    strict: bool | None
+
+
+OpenAIResponsesToolParam: TypeAlias = Union[
+    ResponseFunctionToolOptionalStrictParam,
+    *(item for item in get_args(ToolParam) if item is not FunctionToolParam),  # pyright: ignore[reportInvalidTypeForm]
+]
 
 
 class OpenAIResponsesCreateRequest(ExcludeNoneModel):
@@ -345,7 +380,7 @@ class OpenAIResponsesCreateRequest(ExcludeNoneModel):
         Field(description="How the model should select tools."),
     ] = None
     tools: Annotated[
-        list[ToolParam] | None,
+        list[OpenAIResponsesToolParam] | None,
         Field(description="Tools available to the model."),
     ] = None
     top_logprobs: Annotated[
@@ -365,36 +400,55 @@ class OpenAIResponsesCreateRequest(ExcludeNoneModel):
         Field(description="A stable identifier for the end user."),
     ] = None
 
-    def has_anthropic_search_metadata(self) -> bool:
-        """Report provider-owned search state for upstream route validation."""
-        if not isinstance(self.input, list):
-            return False
-        for item in self.input:
-            if isinstance(item, ResponseOutputMessageOptionalIDParam):
-                for part in item.content:
-                    if part["type"] == "output_text" and any(
-                        "extra_content" in annotation for annotation in part["annotations"]
-                    ):
-                        return True
-            elif isinstance(item, dict) and item.get("type") == "web_search_call":
-                if any("extra_content" in source for source in item["action"].get("sources", [])):
-                    return True
-        return False
+    @field_validator("input", mode="before")
+    @classmethod
+    def _materialize_input(cls, value: Any) -> Any:
+        """Keep union alternatives from consuming another variant's input history."""
+        if isinstance(value, dict):
+            return {key: cls._materialize_input(item) for key, item in value.items()}
+        if isinstance(value, Iterable) and not isinstance(
+            value, (str, bytes, bytearray, BaseModel)
+        ):
+            return [cls._materialize_input(item) for item in value]
+        return value
+
+
+class _InputTokensDetails(InputTokensDetails):
+    cache_write_tokens: int | None = None
+
+
+class _ResponseUsage(ResponseUsage):
+    input_tokens_details: _InputTokensDetails
+
+
+class OpenAICompatibleResponsesResponse(Response):
+    """Responses providers can omit the cache-write count even when reporting usage."""
+
+    usage: _ResponseUsage | None = None
 
 
 class OpenAIResponseCompletedEvent(ResponseCompletedEvent):
-    """ResponseCompletedEvent but with usage that is set to zero when null."""
+    response: OpenAICompatibleResponsesResponse
 
-    @model_validator(mode="before")
-    @classmethod
-    def set_usage_to_zero(cls, data: dict[str, Any]) -> dict[str, Any]:
-        usage = data.get("response", {}).get("usage")
-        if (
-            usage is not None
-            and usage.get("input_tokens_details", {}).get("cache_write_tokens") is None
-        ):
-            usage["input_tokens_details"]["cache_write_tokens"] = 0
-        return data
+
+class OpenAIResponseCreatedEvent(ResponseCreatedEvent):
+    response: OpenAICompatibleResponsesResponse
+
+
+class OpenAIResponseFailedEvent(ResponseFailedEvent):
+    response: OpenAICompatibleResponsesResponse
+
+
+class OpenAIResponseInProgressEvent(ResponseInProgressEvent):
+    response: OpenAICompatibleResponsesResponse
+
+
+class OpenAIResponseIncompleteEvent(ResponseIncompleteEvent):
+    response: OpenAICompatibleResponsesResponse
+
+
+class OpenAIResponseQueuedEvent(ResponseQueuedEvent):
+    response: OpenAICompatibleResponsesResponse
 
 
 class OpenAIResponseFunctionCallArgumentsDoneEvent(ResponseFunctionCallArgumentsDoneEvent):
@@ -403,9 +457,13 @@ class OpenAIResponseFunctionCallArgumentsDoneEvent(ResponseFunctionCallArguments
     name: str | None = None
 
 
-# Some compatible providers omit `cache_write_tokens`
 _REPLACED_SDK_STREAM_ITEMS = {
     ResponseCompletedEvent,
+    ResponseCreatedEvent,
+    ResponseFailedEvent,
+    ResponseInProgressEvent,
+    ResponseIncompleteEvent,
+    ResponseQueuedEvent,
     ResponseFunctionCallArgumentsDoneEvent,
 }
 _RETAINED_SDK_STREAM_ITEMS = tuple(
@@ -416,6 +474,11 @@ _RETAINED_SDK_STREAM_ITEMS = tuple(
 OpenAIResponsesStreamEvent: TypeAlias = Annotated[
     Union[
         OpenAIResponseCompletedEvent,
+        OpenAIResponseCreatedEvent,
+        OpenAIResponseFailedEvent,
+        OpenAIResponseInProgressEvent,
+        OpenAIResponseIncompleteEvent,
+        OpenAIResponseQueuedEvent,
         OpenAIResponseFunctionCallArgumentsDoneEvent,
         *_RETAINED_SDK_STREAM_ITEMS,  # pyright: ignore[reportInvalidTypeForm]
     ],
@@ -425,13 +488,13 @@ OpenAIResponsesStreamEvent: TypeAlias = Annotated[
 # These are aliases rather than duplicate classes intentionally: the SDK's response
 # models are already Pydantic models generated from the same schema as the endpoint.
 OpenAIResponsesResponse = Response
-# OpenAIResponsesStreamEvent = ResponseStreamEvent
 OpenAIResponsesStreamEventAdapter = TypeAdapter(OpenAIResponsesStreamEvent)
 OpenAIResponsesStream = AsyncStream[OpenAIResponsesStreamEvent]
 OpenAIResponsesCreateResult = OpenAIResponsesResponse | OpenAIResponsesStream
 
 
 __all__ = [
+    "OpenAICompatibleResponsesResponse",
     "OpenAIResponsesCreateRequest",
     "OpenAIResponsesCreateResult",
     "OpenAIResponsesInputContentParam",

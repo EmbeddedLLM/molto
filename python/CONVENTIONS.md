@@ -10,7 +10,7 @@
 
 ## Layer ownership
 
-`Molto` is the public orchestration facade. Protocol-specific methods such as `responses()`, `chat_completions()`, and `messages()` are coordinators: each validates its downstream request, selects the upstream path, and composes adapters with clients.
+`Molto` is the public orchestration facade. Protocol-specific methods such as `responses()`, `chat_completions()`, and `messages()` are coordinators: each selects the upstream path, validates its downstream request when translation is required, and composes adapters with clients.
 
 - Adapters translate the downstream protocol to and from normalized types. They must not perform HTTP requests.
 - Upstream clients construct provider requests, invoke provider SDK transport, apply compatibility validation where required, and normalize provider output. They must not format downstream responses.
@@ -29,10 +29,14 @@ Keep same-protocol optimizations visible in the relevant protocol coordinator. D
 Keep these three concepts separate:
 
 - `endpoint` selects the wire protocol and upstream client;
-- `provider` identifies the serving implementation and selects its capability profile; and
+- `provider` identifies the serving implementation and, with `endpoint`, selects its client; and
 - `base_url` selects only the HTTP destination.
 
-Do not treat an endpoint or URL hostname as evidence about provider behavior. A coordinator may supply a documented canonical provider when the caller omits one, but an explicit provider must override that convenience default independently of the endpoint and base URL. Keep provider capabilities in the single `PROVIDER_CAPABILITIES` registry and pass the resolved profile explicitly to adapters and clients.
+Do not treat an endpoint or URL hostname as evidence about provider behavior. A coordinator may supply a documented canonical provider when the caller omits one, but an explicit provider must override that convenience default independently of the endpoint and base URL. Declare reasoning classification and Chat defaults as class variables on the client (`THINKING`, `REASONING_FIELD`, `EXTRA_CONTENT_NAMESPACE`). The client builds its `capabilities` in its constructor, and the coordinator passes them to the adapter. Use `THINKING = None`, which classifies by model name, only for hosts that serve both closed and open-weight models.
+
+Add one explicit client per supported provider/protocol pair. Each client implements exactly one protocol. Prefer Responses when it supports the desired model and capabilities, then Messages, then Chat Completions; add separate clients when another protocol is needed for model coverage. Thin subclasses are appropriate when the shared protocol implementation is sufficient. Keep destination and credential defaults on the provider client, while `Molto` resolves configured credentials and request overrides. Inherit common protocol behavior and override only demonstrated provider differences. Extend `tests/upstream/test_multi_turn.py` with actual provider recordings instead of creating a parallel conversation suite or replaying another provider's fixtures as provider evidence.
+
+All Responses and Chat providers inherit their shared protocol clients. Translate known extensions there when the wire contract is shared. Keep provider-specific format checks and native transport adjustments in their provider subclasses.
 
 Keep upstream clients specific to one supported wire protocol; never switch or override endpoints inside a client. Register each supported embedding `(provider, endpoint)` pair with a distinct client class in `upstream/registry.py`, using thin subclasses when the shared wire implementation is sufficient. Default destinations and explicit-URL requirements belong to those clients. Any desired endpoint override belongs in `Molto`, before client selection and the native-versus-translated route decision. See [endpoint selection ownership](ARCHITECTURE.md#endpoint-selection-belongs-to-the-coordinator).
 
@@ -42,8 +46,8 @@ Create a fresh `BaseAdapter[NativeRequestT, NativeEventT, NativeResponseT]` subc
 
 Every conversational upstream client must subclass `BaseClient[NativeRequestT, NativeEventT, NativeResponseT]`, specify its concrete native types, and implement its native paths, normalized path, and error translation:
 
-- `native_events()` accepts the validated upstream-native request, yields native SDK events, and delegates failures to `_handle_error()`;
-- `native_response()` accepts the validated upstream-native request, returns a non-streaming SDK response, and delegates failures to `_handle_error()`;
+- `native_events()` accepts an upstream-native request dictionary or request model, yields native SDK events, and delegates failures to `_handle_error()`;
+- `native_response()` accepts an upstream-native request dictionary or request model, returns a non-streaming SDK response, and delegates failures to `_handle_error()`;
 - `_events()` accepts a `NormalizedRequest` and yields normalized events, delegating transport to `native_events()`; and
 - `_handle_error()` translates known upstream-native exceptions into IR exceptions and re-raises errors without an IR equivalent.
 
@@ -81,11 +85,11 @@ The exact OpenAI SDK pin in `pyproject.toml` is the schema source of truth. When
 
 Treat OpenAI Responses as the canonical behavioral reference when matching other protocols. Match their equivalent semantics and lifecycle behavior to Responses wherever the target protocol can represent them, while preserving genuine protocol-specific differences.
 
-When an OpenAI-compatible provider has a documented or cassette-backed extension that the SDK omits, model the narrowest extension possible. For example, extend only assistant messages with `reasoning_content`; do not weaken every Chat message to an untyped dictionary.
+When translation needs a documented or cassette-backed provider extension that the SDK omits, model the narrowest extension possible. For example, extend only assistant messages with `reasoning_content`; do not weaken every translated Chat message to an untyped dictionary. Native request dictionaries retain provider extensions without requiring local schema additions.
 
 Never switch input shapes solely to satisfy SDK or local schema restrictions. Preserve the semantically correct wire representation and supported fields; when verified provider behavior differs from the schema, add a narrow schema extension instead.
 
-Prefer concrete lists over SDK `Iterable` annotations in local compatibility models. Concrete lists validate nested content at request construction time and avoid lazy validation or iterator consumption while Pydantic evaluates union branches.
+Prefer concrete lists over SDK `Iterable` annotations for supported nested request collections. Lists validate content at request construction time and keep repeated serialization from consuming it. Materialize caller-provided iterators before competing union branches can consume them while selecting an input variant.
 
 ## Pydantic field metadata
 
@@ -109,7 +113,7 @@ kind: Annotated[
 
 Keep all field default assignments outside `Annotated`; do not pass defaults such as `default=None` to `Field`.
 
-Models used as API request bodies inherit from `ExcludeNoneModel`, which rejects unknown fields. Call `model_dump()` instead of `BaseModel.model_dump()` so unset and `None` values do not become unintended provider parameters.
+Local protocol request models inherit from `ExcludeNoneModel`, which rejects unknown fields. Native Molto model inputs and translated upstream requests use their `model_dump()` so unset and `None` values do not become unintended provider parameters. Do not recover extras discarded by model serialization. Native request dictionaries bypass these models and retain unknown fields and explicit nulls. Chat message history also retains explicit nulls when serialized from a Molto model. A provider client whose input endpoint rejects them sets `OMIT_NULL_MESSAGE_FIELDS`, which omits null top-level message fields on native and translated routes and leaves nested values unchanged; only Fireworks and Gemini do.
 
 The cross-protocol contract is: Molto is strict during input validation but lenient during output handling. Every accepted input field must be effected, and any output stemming from an accepted input set must be tolerated. Apply it through these rules:
 
@@ -121,11 +125,11 @@ Normalized request-only models inherit from `StrictModel` and reject unknown fie
 
 Raise `UnsupportedInput` for semantic failures encountered while normalizing a downstream request or constructing a translated upstream request. It subclasses `ValueError` for compatibility. Do not use it for malformed provider output, invalid event order, or output projection failures; those remain output-side validation errors.
 
-Never raise `UnsupportedInput` from `native_events()` or `native_response()`: the caller has already validated the exact wire protocol these methods forward.
+Never raise `UnsupportedInput` from `native_events()` or `native_response()`: these methods forward the selected wire protocol for SDK and provider validation without enforcing Molto's translation restrictions.
 
 ## Normalized content and events
 
-Use explicit semantic content types and discriminated unions. In particular, one user message is a `UserInput` containing ordered `TextInput` and `ImageUrlInput` parts. One assistant-history message is an `AssistantInput` containing ordered `Thinking`, `TextOutput`, `ToolCall`, `SearchCall`, and `SearchResult` parts; do not encode roles as content-part metadata. Preserve explicit assistant boundaries and per-part markers. Keep standalone Responses reasoning and function calls as top-level items. A Responses projection emits contiguous text runs from mixed assistant content as messages interleaved with standalone reasoning and calls. Within one explicit assistant message, Chat accepts reasoning, text, and tool-call runs in that order. Adjacent reasoning parts concatenate with a newline separator; text parts retain their boundaries and markers, and tool calls retain distinct IDs. Never merge separate explicit assistant messages. Reject reasoning after text or calls and text after calls rather than splitting or reordering the message. These request containers do not change the normalized output-event grammar.
+Use explicit semantic content types and discriminated unions. In particular, one user message is a `UserInput` containing ordered `TextInput` and `ImageUrlInput` parts. One assistant-history message is an `AssistantInput` containing ordered `Thinking`, `TextOutput`, `ToolCall`, `SearchCall`, and `SearchResult` parts; do not encode roles as content-part metadata. Preserve explicit assistant boundaries and per-part markers. Keep standalone Responses reasoning and function calls as top-level items. A Responses projection emits contiguous text runs from mixed assistant content as messages interleaved with standalone reasoning and calls. Within one explicit assistant message, Chat accepts leading reasoning followed by any interleaving of text and tool calls. It groups text into `content` and calls into `tool_calls`, preserving order within each field but losing their relative order. Keep independent reasoning parts in separate Chat assistant entries; text parts retain their boundaries and markers, and tool calls retain distinct IDs. Never merge separate explicit assistant messages. Reject reasoning text after text or calls within an explicit message; shared text/tool grouping does not relax reasoning-order validation. These request containers do not change the normalized output-event grammar.
 
 Streaming is the primitive. Upstream clients emit normalized lifecycle, part, and delta events; downstream adapters project those events. A single normalized event may produce multiple native lifecycle events.
 
@@ -133,13 +137,9 @@ Complete cross-protocol responses must reuse the complete streaming projection p
 
 Preserve chunk boundaries when they are observable and covered by parity tests. Do not turn an empty role-establishment chunk into a text delta.
 
-Store raw reasoning in `Thinking.content` and `ThinkingDelta.content_delta`. Store reasoning summaries in `Thinking.summary` and `ThinkingDelta.summary_delta`. Responses wire events label these representations explicitly; preserve that label and require it to match `ProviderCapabilities.thinking`. Chat Completions `reasoning_content` and Messages `thinking_delta` are ambiguous, so classify them with the same capability. Project only the matching normalized representation into each protocol's reasoning field.
+Keep raw content, summary text, and opaque reasoning state independent. Use `thinking` only to classify unlabeled Chat or Messages input. Follow explicit Responses labels on input and retain both representations on output. Shared Responses and Messages request builders accept unsigned summaries.
 
-A Responses reasoning output lifecycle must use exactly one representation: raw reasoning content with no summary or signature, a reasoning summary with optional signature and no raw content, or a signature with no reasoning summary or raw content. Preserve that representation across its start, delta, and end state; do not combine or switch representations during the part lifecycle. A completely empty start may remain deferred until its representation is known.
-
-Chat Completions reasoning has no signature and may represent either raw reasoning or a summary according to the provider capability profile. Responses and Messages output processing tolerates missing summary signatures and preserves observed opaque state. Chat output may carry unsigned raw reasoning or summaries but rejects present signatures rather than discarding them. Request normalization preserves unsigned summary history and any supplied signature. Upstream request builders own destination constraints: Chat accepts unsigned summary text but rejects signatures, while Responses and Messages require signatures for summary history. Accepting summary text does not restore opaque continuation state. Keep these checks in the upstream builders rather than the downstream adapters or provider-neutral normalized models; native passthrough remains unchanged.
-
-Treat `ThinkingDelta.signature_delta` as a complete replacement snapshot of provider-specific opaque state. Never concatenate it with `Thinking.signature`.
+For complete Chat and Messages history parts, use raw content when present and otherwise use the summary. Stream only the first nonempty representation per part. Preserve signature replacement and attachment boundaries independently. See [Reasoning and signatures](../docs/reasoning.md).
 
 Map prompt-cache intent according to the [shared cache policy](../docs/README.md#prompt-caching). Keep positional markers in `CacheBreakpoint` on supported content parts, and use `NormalizedRequest.iter_cache_breakpoints()` for shared traversal. OpenAI marker presence resolves omitted mode and lifetime to implicit and `30m`; Messages maps that lifetime to `1h` for blocks and automatic caching. Explicit mode preserves markers while omitting automatic caching. Anthropic block-only input selects explicit mode. OpenAI projects every explicit request or block lifetime as one request-wide `30m` TTL, preserving mode and marker positions. This rounds `5m` up but weakens the requested `1h` minimum and collapses mixed lifetimes. Leave an omitted lifetime unspecified unless another explicit lifetime supplies the shared TTL; do not synthesize retention to approximate a minimum lifetime. Document retention and pricing differences.
 
@@ -149,9 +149,12 @@ Map usage semantically and construct the public usage payload explicitly. This p
 
 ## Same-protocol passthrough
 
+Require an explicitly registered `(provider, endpoint)` pair for native and translated routes, including requests with an explicit base URL. Reject unregistered pairs before HTTP. Preserve the registered client's credentials, destination defaults, and explicit overrides. Do not infer a different endpoint or rewrite an explicit base URL. Gemini repairs only missing native tool indices using call identity; already-indexed chunks bypass Molto index/identity validation, with no guarantee against mixed-stream collisions.
+
 When downstream and upstream use the same protocol, preserve the native protocol instead of round-tripping through the normalized IR.
 
-- Validate the request with that protocol's request model.
+- Preserve the request dictionary, including unknown properties, nested extensions, and explicit nulls, without validating it against Molto's protocol model.
+- Accept dictionaries or the corresponding Molto request model as coordinator bodies. Callers must serialize custom Pydantic models themselves. On native routes, use Molto models' normal `model_dump()` and retain SDK serialization for SDK models nested in dictionaries.
 - Yield the SDK's native event or chunk models directly for streaming requests.
 - Return the SDK's native response model directly for non-streaming requests.
 - Do not route a native event or response through the normalized IR.
@@ -164,13 +167,15 @@ Construct each short-lived `AsyncOpenAI` wrapper with Molto's injected `httpx.As
 
 Treat coordinator `extra_body` and `extra_headers` as request-scoped upstream transport options, not native protocol body fields or normalized semantics. Strip client credentials, account selectors, connection-specific fields, request framing, and proxy topology headers before passing `extra_headers` to a provider SDK. Capture successful SDK response headers before consuming events and expose a copy on the returned `MoltoStream`; do not filter response headers in the library, because an HTTP adapter must apply filtering for its own downstream transport.
 
+Pass native request properties recognized as SDK body parameters through the corresponding arguments and route unknown top-level properties through SDK `extra_body`. Explicit coordinator `extra_body` takes precedence. Request-body keys named `extra_headers`, `extra_body`, `extra_query`, or `timeout` remain body properties; never expand them as SDK transport options.
+
 Context-manage every returned SDK stream so completion and early termination release its response. Do not close the short-lived SDK wrapper because it borrows Molto's shared HTTP client; only `Molto.aclose()` closes that client.
 
 Propagate closure through every intermediate iterator as well. An `async for` loop does not close its input when its enclosing generator is closed. Adapter lifecycle wrappers close both the projector and its normalized source; client wrappers and normalizers close their input generators. Collection errors, cancellation, and explicit early closure must release the HTTP response before returning control to the caller.
 
 Let the SDK own request serialization, authentication, HTTP, SSE decoding, terminal markers, retries, non-success responses, and OpenAI exception construction. Preserve the original SDK exception for unknown errors. Map only the known semantic errors covered by the documented error translation contract, on native and translated routes alike; do not add compatibility wrappers for the previous `httpx` errors.
 
-Yield SDK Responses events and `ChatCompletionChunk` models directly to avoid duplicate serialization and validation on every event or delta. Before yielding a Responses completion event, normalize the documented compatible-provider omission where `cache_write_tokens` is `None` to `0`. Do not rewrite an accurate cassette merely to satisfy a newer SDK schema.
+Yield native SDK Responses events and Chat chunks directly. Preserve unknown cache-write counts as `None` throughout translation. Keep an explicit zero distinct.
 
 ## Unsupported semantics
 
@@ -178,7 +183,7 @@ Avoid rejecting inputs based on provider restrictions that may change, such as c
 
 Reject unsupported roles, content parts, request modes, and event types explicitly. Never silently drop a field that changes request meaning. This rule is aspirational for the Messages client's stream loop: it inspects only the six handled `RawMessageStreamEvent` types and silently ignores any other variant (documented in the [Messages guide](../docs/protocols/anthropic-messages.md)), diverging from the Responses client, which raises for unknown stream events. Tightening the Messages path is tracked future work. Retaining a value in `extra_fields` is not evidence that an upstream protocol supports it.
 
-For cross-protocol requests, a downstream adapter must map each populated native field into `NormalizedRequest`, apply it while projecting the downstream response, or reject it. An upstream client must map each populated normalized field into its native request or reject it when the target protocol cannot preserve the semantics, except under the documented [cache-lifetime approximation policy](../docs/README.md#prompt-caching). The documented omission exceptions are optional Responses output-item `id` values on Chat Completions and Messages, caller-defined prompt-cache keys on Messages, and the behavior-neutral Responses settings `include=["reasoning.encrypted_content"]` and `store=false` on translated routes. Native passthrough forwards these fields unchanged, and `store=true` remains unsupported for translation. Messages computes cache identity implicitly and must not enable caching from a key alone. These exceptions do not apply to portable identifiers such as `ToolCall.tool_call_id`. Keep target-specific compatibility checks with the relevant wire conversion: adapters validate native hosted-search declarations, and upstream clients reject normalized options that their protocol cannot represent.
+For cross-protocol requests, a downstream adapter must map each populated native field into `NormalizedRequest`, apply it while projecting the downstream response, or reject it. An upstream client must map each populated normalized field into its native request or reject it when the target protocol cannot preserve the semantics, except under the documented [cache-lifetime approximation policy](../docs/README.md#prompt-caching). The documented omission exceptions are optional Responses output-item `id` values on Chat Completions and Messages, caller-defined prompt-cache keys on Messages, the `format="unknown"` label on raw-only Responses reasoning history, and the behavior-neutral Responses settings `include=["reasoning.encrypted_content"]`, `include=["web_search_call.action.sources"]`, and `store=false` on translated routes. Native passthrough forwards these fields unchanged, and `store=true` remains unsupported for translation. Messages computes cache identity implicitly and must not enable caching from a key alone. These exceptions do not apply to portable identifiers such as `ToolCall.tool_call_id`. Keep target-specific compatibility checks with the relevant wire conversion: adapters validate native hosted-search declarations, and upstream clients reject normalized options that their protocol cannot represent.
 
 Prefer semantic normalized types over SDK parameter types. Any SDK type retained inside the normalized IR is transitional coupling and should not spread to new adapters or clients.
 
@@ -220,7 +225,7 @@ Never record cassettes during a normal test run. New cassettes must come from an
 
 Use the following workflow when adding a feature shared by Responses and one or more other protocols:
 
-1. Record semantically equivalent Responses and counterpart protocol cassettes directly under `tests/cassettes/matched/` from approved official sources. Inspect their requests and events, verify that they contain no secrets, validate them against their native SDK types, and commit the unchanged recordings before modifying them.
+1. Record semantically equivalent Responses and counterpart protocol conversations into a staging directory such as `/tmp/molto-recordings`, outside pytest, using native SDKs independently of Molto. Use the established scenario-first filenames, such as `upstream_ir/tool_use/togetherai-responses-stream-00.yaml`; no manifest or separate recording corpus is needed. Review all fields for secrets and private content, validate against native SDK types, then promote unchanged originals into the scenario directory and commit them. Create separate matched copies only after this baseline exists; raw captures must never go directly into `matched/`.
 2. Add or extend deterministic matching tooling when the current tooling cannot align the new scenario. Use Responses as the canonical input and modify only the non-Responses fixture fields needed to express equivalent native requests, align source-backed response values, and align observable chunk boundaries. Never copy a Responses request body into another protocol or rewrite transport metadata, and keep every transformed fixture valid native wire data.
 3. Run the matching tooling on each non-Responses cassette paired with the canonical Responses cassette.
 4. Review every resulting cassette diff before implementation. The diff must contain only intentional, representable alignment changes and must not remove meaningful native fields. If it does not, correct the matching logic and repeat the matching and review steps. Commit the reviewed matching-tool and cassette changes before implementation.

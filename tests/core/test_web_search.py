@@ -4,6 +4,7 @@ import asyncio
 from contextlib import aclosing
 from copy import deepcopy
 from itertools import product
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -31,9 +32,11 @@ from molto.utils.test import (
     reconstructable_chat_completions_chunks,
 )
 from tests.core.test_interface import (
+    CASSETTE_DIR,
     PROTOCOLS,
     RESPONSES_MESSAGES_PROTOCOLS,
     Protocol,
+    _completed_responses_body,
     _coordinator,
     _get_http_client,
     _matched_cassette_path,
@@ -80,12 +83,13 @@ def _request_pair(downstream: Protocol, upstream: Protocol, stream: bool):
     return body, expected
 
 
-async def _sdk_result(protocol: Protocol, stream: bool):
-    path = _path(protocol, stream)
+async def _sdk_result(protocol: Protocol, stream: bool, *, cassette_path: Path | None = None):
+    path = cassette_path or _path(protocol, stream)
+    body = deepcopy(_read_cassette(path)["request"]["body"])
     async with _get_http_client([path], protocol) as http_client:
         if protocol == "messages":
             client = AsyncAnthropic(api_key="test-api-key", http_client=http_client)
-            result = await client.messages.create(**_body(protocol, stream))
+            result = await client.messages.create(**body)
         else:
             client = AsyncOpenAI(api_key="test-api-key", http_client=http_client)
             create = (
@@ -93,7 +97,7 @@ async def _sdk_result(protocol: Protocol, stream: bool):
                 if protocol == "responses"
                 else client.chat.completions.create
             )
-            result = await create(**_body(protocol, stream))
+            result = await create(**body)
         if not stream:
             return result
         async with result:
@@ -308,6 +312,64 @@ async def test_translated_search_matches_sdk(
         assert actual_semantics == expected_semantics
     else:
         assert _messages_semantics(actual) == _messages_semantics(expected)
+
+
+@pytest.mark.parametrize("downstream", ["messages", "chat/completions"])
+@pytest.mark.parametrize("stream", [True, False])
+@pytest.mark.filterwarnings("error::UserWarning")
+async def test_translated_search_tolerates_recorded_api_source(downstream: Protocol, stream: bool):
+    """Ensures a recorded non-URL Responses source does not break translated output.
+
+    OpenAI answered a weather search with only `{"type": "api", "name": "oai-weather"}`.
+    Neither downstream can represent it. Messages keeps the search call but omits its
+    result, which is unknown rather than empty, and Chat returns the answer text alone.
+    The expected request is the matched `web_search` translation with only the model,
+    prompt, and Chat token limit substituted, so it is independent of the translator.
+    The recording sent exactly that Messages translation; Chat's differs only by
+    leaving stream obfuscation at the provider default.
+    """
+    upstream_path = CASSETTE_DIR / "native/web_search_api_source/openai-responses-stream-00.yaml"
+    upstream = _read_cassette(upstream_path)
+    output = _completed_responses_body(upstream_path)["output"]
+    (recorded_search,) = [item for item in output if item["type"] == "web_search_call"]
+    assert recorded_search["action"]["sources"] == [{"type": "api", "name": "oai-weather"}]
+    expected = collect_sdk_response(
+        "responses", await _sdk_result("responses", True, cassette_path=upstream_path)
+    )
+    (search,) = [item for item in expected.output if item.type == "web_search_call"]
+
+    prompt = "What's the weather in Kuala Lumpur today?"
+    body, expected_request = _request_pair(downstream, "responses", stream)
+    body["model"] = expected_request["model"] = "gpt-5.1"
+    body["messages"] = [{"role": "user", "content": prompt}]
+    expected_request["input"][0]["content"][0]["text"] = prompt
+    if downstream == "chat/completions":
+        body["max_completion_tokens"] = expected_request["max_output_tokens"] = 4096
+    recorded = upstream["request"]["body"]
+    assert expected_request == {
+        key: value
+        for key, value in recorded.items()
+        if downstream == "messages" or key != "stream_options"
+    }
+    async with _get_http_client(
+        [upstream_path], "responses", expected_body=expected_request
+    ) as http_client:
+        result = await _coordinator(Molto(http_client=http_client), downstream)(
+            body=body, endpoint="responses", api_key="test-api-key"
+        )
+        if stream:
+            events = [event async for event in result]
+            _assert_search_lifecycle(downstream, events)
+            result = collect_sdk_response(downstream, events)
+
+    if downstream == "messages":
+        calls = [block.id for block in result.content if block.type == "server_tool_use"]
+        assert calls == [search.id]
+        assert not [block for block in result.content if block.type == "web_search_tool_result"]
+        text = "".join(block.text for block in result.content if block.type == "text")
+    else:
+        text = result.choices[0].message.content
+    assert text == expected.output_text
 
 
 @pytest.mark.parametrize("stream", [True, False])
@@ -946,13 +1008,16 @@ def _history(protocol: Protocol, search: bool) -> list[dict[str, Any]]:
         (downstream, upstream, search)
         for downstream, upstream in SEARCH_ROUTES
         for search in (False, True)
+        # Responses search history without Anthropic state is forwarded for the provider
+        # to reject; test_recorded_history_forwards_missing_search_state_to_provider covers it.
         if not (search and downstream == "chat/completions")
+        and not (search and (downstream, upstream) == ("responses", "messages"))
     ],
 )
 async def test_fixed_route_followup_history(
     downstream: Protocol, upstream: Protocol, stream: bool, search: bool
 ):
-    """Ensures native and compatible-provider followups preserve reduced history and placeholders."""
+    """Ensures followups preserve history on every fixed search route."""
     body, expected = _request_pair(downstream, upstream, stream)
     body_key = "input" if downstream == "responses" else "messages"
     expected_key = "input" if upstream == "responses" else "messages"
@@ -987,9 +1052,6 @@ async def test_fixed_route_followup_history(
                 body=body,
                 endpoint=upstream,
                 api_key="test-api-key",
-                provider="openai"
-                if downstream == "responses" and upstream == "messages" and search
-                else None,
             )
             if stream:
                 _ = [event async for event in result]
@@ -1504,7 +1566,7 @@ async def test_synthetic_pause_has_no_invented_result(stream: bool, downstream: 
 async def test_synthetic_citation_boundaries_match_sdk_and_history(
     stream: bool, timing: str, text, ranges, expected_text, associations
 ):
-    """Ensures SDK attribution and exact text survive output and compatible-provider history projection."""
+    """Ensures citation boundaries survive output and history with required Anthropic state."""
     citations = [
         {
             "type": "url_citation",
@@ -1593,9 +1655,26 @@ async def test_synthetic_citation_boundaries_match_sdk_and_history(
         expected_body=expected_request,
         requests=requests,
     ) as http_client:
-        followup = await Molto(http_client=http_client).responses(
-            body=body, endpoint="messages", provider="openai", api_key="test-api-key"
-        )
+        molto = Molto(http_client=http_client)
+        # Synthetic opaque state exercises history projection, not provider acceptance.
+        for index, citation in enumerate(history["content"][0]["annotations"]):
+            projected = next(
+                item
+                for block in expected_request["messages"][-2]["content"]
+                for item in block.get("citations", [])
+                if item["url"] == citation["url"]
+            )
+            citation["extra_content"] = {
+                "anthropic": {
+                    "encrypted_index": f"synthetic-index-{index}",
+                    "cited_text": projected["cited_text"],
+                }
+            }
+            for block in expected_request["messages"][-2]["content"]:
+                for item in block.get("citations", []):
+                    if item["url"] == citation["url"]:
+                        item["encrypted_index"] = f"synthetic-index-{index}"
+        followup = await molto.responses(body=body, endpoint="messages", api_key="test-api-key")
         if stream:
             _ = [event async for event in followup]
     assert len(requests) == 1
@@ -2019,7 +2098,7 @@ async def test_synthetic_multiple_responses_text_parts_have_local_offsets(
 async def test_search_history_reaches_sdk_error_boundary(
     downstream: Protocol, upstream: Protocol, stream: bool
 ):
-    """Ensures native and compatible-provider reduced history retains recorded SDK error parity."""
+    """Ensures representable search history reaches the recorded SDK error boundary."""
     body, expected = _request_pair(downstream, upstream, stream)
     for request, protocol in ((body, downstream), (expected, upstream)):
         key = "input" if protocol == "responses" else "messages"
@@ -2028,6 +2107,22 @@ async def test_search_history_reaches_sdk_error_boundary(
                 {"role": "user", "content": [{"type": "input_text", "text": request[key]}]}
             ]
         request[key].extend(_history(protocol, True))
+    if downstream == "responses" and upstream == "messages":
+        # These synthetic values satisfy local continuation requirements; the
+        # recorded invalid-request response remains the SDK error reference.
+        body["input"][-3]["action"]["sources"][0]["extra_content"] = {
+            "anthropic": {"encrypted_content": "synthetic-content"}
+        }
+        citation = body["input"][-2]["content"][0]["annotations"][0]
+        citation["extra_content"] = {
+            "anthropic": {
+                "encrypted_index": "synthetic-index",
+                "cited_text": body["input"][-2]["content"][0]["text"],
+            }
+        }
+        blocks = expected["messages"][-2]["content"]
+        blocks[1]["content"][0]["encrypted_content"] = "synthetic-content"
+        blocks[2]["citations"][0]["encrypted_index"] = "synthetic-index"
     error_path = _matched_cassette_path("error-invalid_request_error", upstream, "stream-00.yaml")
     error_type = AnthropicBadRequestError if upstream == "messages" else OpenAIBadRequestError
     async with _get_http_client([error_path], upstream, expected_body=expected) as http_client:
@@ -2048,9 +2143,6 @@ async def test_search_history_reaches_sdk_error_boundary(
                 body=body,
                 endpoint=upstream,
                 api_key="test-api-key",
-                provider="openai"
-                if downstream == "responses" and upstream == "messages"
-                else None,
             )
             if stream:
                 _ = [event async for event in result]

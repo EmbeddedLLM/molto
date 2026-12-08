@@ -1,5 +1,6 @@
 import inspect
 from copy import deepcopy
+from pathlib import Path
 from typing import get_args
 
 import pytest
@@ -14,9 +15,10 @@ from openai.types.responses.response_input_param import ResponseInputItemParam
 from openai.types.responses.response_output_message_param import ResponseOutputMessageParam
 from openai.types.responses.response_reasoning_item_param import ResponseReasoningItemParam
 from openai.types.responses.response_stream_event import ResponseStreamEvent
-from pydantic import TypeAdapter, ValidationError
+from pydantic import TypeAdapter, ValidationError, create_model
 
 from molto.types.openai_responses import (
+    OpenAICompatibleResponsesResponse,
     OpenAIResponsesCreateRequest,
     OpenAIResponsesInputItemParam,
     OpenAIResponsesResponse,
@@ -28,6 +30,26 @@ from molto.types.openai_responses import (
     ResponseOutputMessageOptionalIDParam,
     ResponseReasoningItemOptionalIDParam,
 )
+from molto.utils.io import read_yaml
+
+
+@pytest.mark.parametrize("strictness", [{}, {"strict": False}, {"strict": True}, {"strict": None}])
+def test_function_tool_preserves_optional_strictness(strictness):
+    """Ensures omitted strictness stays omitted and explicit values retain existing serialization."""
+    tool = {"type": "function", "name": "add", "parameters": {}, **strictness}
+    request = OpenAIResponsesCreateRequest(model="m", tools=[tool])
+    expected = {key: value for key, value in tool.items() if value is not None}
+    assert request.model_dump()["tools"] == [expected]
+    assert request.model_dump()["tools"] == [expected]
+
+
+@pytest.mark.parametrize("field", ["type", "name", "parameters"])
+def test_function_tool_still_requires_sdk_identity_and_schema(field):
+    """Ensures optional strictness does not loosen other required function definition fields."""
+    tool = {"type": "function", "name": "add", "parameters": {}}
+    del tool[field]
+    with pytest.raises(ValidationError):
+        OpenAIResponsesCreateRequest(model="m", tools=[tool])
 
 
 def test_request_fields_match_responses_create_body_parameters():
@@ -60,6 +82,22 @@ def test_request_input_replaces_only_sdk_history_types():
         ResponseOutputMessageOptionalIDParam,
         ResponseFunctionWebSearchHistoryParam,
     }
+
+
+@pytest.mark.parametrize("model_body", [False, True])
+def test_request_materializes_iterable_history_before_union_validation(model_body):
+    """Ensures trying message variants cannot consume iterator content from the accepted item."""
+    message = {"role": "user", "content": [{"type": "input_text", "text": "hello"}]}
+    body = {"model": "test", "input": iter([{**message, "content": iter(message["content"])}])}
+    request = (
+        create_model("CallerRequest", model=(str, "test"), input=(object, body["input"]))()
+        if model_body
+        else body
+    )
+    validated = OpenAIResponsesCreateRequest.model_validate(request)
+    expected = {"model": "test", "input": [message]}
+    assert validated.model_dump() == expected
+    assert validated.model_dump() == expected
 
 
 def _search_history():
@@ -116,12 +154,10 @@ def test_search_history_metadata_survives_repeated_serialization(metadata_locati
 
     request = OpenAIResponsesCreateRequest(input=history, model="claude-sonnet-4-6")
 
-    assert request.has_anthropic_search_metadata() is (metadata_location != "none")
     assert request.model_dump()["input"] == history
     assert request.model_dump()["input"] == history
     restored = OpenAIResponsesCreateRequest.model_validate_json(request.model_dump_json())
     assert restored.model_dump()["input"] == history
-    assert restored.has_anthropic_search_metadata() is (metadata_location != "none")
 
 
 @pytest.mark.parametrize(
@@ -157,6 +193,40 @@ def test_search_history_rejects_invalid_extra_content(location, metadata):
         OpenAIResponsesCreateRequest(input=history, model="claude-sonnet-4-6")
 
 
+def test_search_history_accepts_api_sources():
+    """Ensures request models accept and serialize OpenAI's `api` source unchanged.
+
+    The pinned SDK declares only URL sources, but OpenAI returns `{"type": "api", ...}`
+    sources such as `oai-weather` and accepts them back as history.
+    """
+    history = _search_history()
+    history[0]["action"]["sources"].append({"type": "api", "name": "oai-weather"})
+
+    request = OpenAIResponsesCreateRequest(input=history, model="gpt-5.1")
+
+    assert request.model_dump()["input"] == history
+    restored = OpenAIResponsesCreateRequest.model_validate_json(request.model_dump_json())
+    assert restored.model_dump()["input"] == history
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        {"type": "api"},
+        {"type": "unknown", "name": "x"},
+        {"type": "url", "url": "https://example.com", "provider_field": True},
+        {"url": "https://example.com"},
+    ],
+)
+def test_search_history_rejects_undeclared_sources(source):
+    """Asserts that request models stay strict for sources beyond URL and `api`."""
+    history = _search_history()
+    history[0]["action"]["sources"].append(source)
+
+    with pytest.raises(ValidationError):
+        OpenAIResponsesCreateRequest(input=history, model="gpt-5.1")
+
+
 def test_search_extension_preserves_other_sdk_actions_and_annotations():
     """Ensures search metadata support preserves native browsing and non-URL annotations."""
     history = _search_history()
@@ -185,7 +255,6 @@ def test_search_extension_preserves_other_sdk_actions_and_annotations():
 
     request = OpenAIResponsesCreateRequest(input=history, model="gpt-4o-mini")
 
-    assert not request.has_anthropic_search_metadata()
     assert request.model_dump()["input"] == history
     assert request.model_dump()["input"] == history
 
@@ -421,6 +490,31 @@ def test_non_streaming_response_uses_sdk_model():
 
     assert response.id == "resp_123"
     assert response.model_dump()["object"] == "response"
+
+
+@pytest.mark.parametrize("writes", [{}, {"cache_write_tokens": None}, {"cache_write_tokens": 0}])
+def test_compatible_response_preserves_reported_cache_writes(writes):
+    """Ensures only the optional cache-write count differs from the pinned SDK schema."""
+    path = (
+        Path(__file__).parents[1]
+        / "cassettes/upstream_ir/tool_use_reasoning_low/fireworks-responses-non_stream-00.yaml"
+    )
+    body = read_yaml(path)["response"]["body"]
+    details = body["usage"]["input_tokens_details"]
+    assert "cache_write_tokens" not in details
+    details.update(writes)
+    response = OpenAICompatibleResponsesResponse.model_validate(body)
+    assert response.usage.input_tokens_details.cache_write_tokens == writes.get(
+        "cache_write_tokens"
+    )
+    for kind in ("completed", "created", "failed", "in_progress", "incomplete", "queued"):
+        event = OpenAIResponsesStreamEventAdapter.validate_python(
+            {"type": f"response.{kind}", "sequence_number": 0, "response": body}
+        )
+        assert event.response.usage.input_tokens_details == response.usage.input_tokens_details
+    del details["cached_tokens"]
+    with pytest.raises(ValidationError, match="cached_tokens"):
+        OpenAICompatibleResponsesResponse.model_validate(body)
 
 
 def test_stream_event_union_wraps_every_sdk_event_and_field():

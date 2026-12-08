@@ -1,6 +1,13 @@
-"""Explicit client selection for supported embedding provider/protocol pairs."""
+"""Explicit client selection for every accepted provider/protocol combination."""
 
-from molto.providers import EmbeddingEndpoint, EmbeddingProvider
+from molto.providers import EmbeddingEndpoint, EmbeddingProvider, Endpoint, Provider
+from molto.upstream.anthropic import AnthropicMessagesClient
+from molto.upstream.base import BaseClient
+from molto.upstream.bedrock import (
+    BedrockChatCompletionsClient,
+    BedrockMessagesClient,
+    BedrockResponsesClient,
+)
 from molto.upstream.embeddings import (
     CohereEmbeddingsClient,
     InfinityEmbeddingsClient,
@@ -8,6 +15,30 @@ from molto.upstream.embeddings import (
     VLLMEmbeddingsClient,
     VoyageAIEmbeddingsClient,
 )
+from molto.upstream.fireworks import FireworksChatCompletionsClient, FireworksResponsesClient
+from molto.upstream.gemini import GeminiChatCompletionsClient
+from molto.upstream.openai import OpenAIChatCompletionsClient, OpenAIResponsesClient
+from molto.upstream.openrouter import OpenRouterResponsesClient
+from molto.upstream.together import TogetherAIChatCompletionsClient, TogetherAIResponsesClient
+from molto.upstream.vllm import VLLMChatCompletionsClient, VLLMMessagesClient, VLLMResponsesClient
+
+CLIENTS: dict[tuple[Provider, Endpoint], type[BaseClient]] = {
+    ("openai", "responses"): OpenAIResponsesClient,
+    ("openai", "chat/completions"): OpenAIChatCompletionsClient,
+    ("anthropic", "messages"): AnthropicMessagesClient,
+    ("vllm", "responses"): VLLMResponsesClient,
+    ("vllm", "chat/completions"): VLLMChatCompletionsClient,
+    ("vllm", "messages"): VLLMMessagesClient,
+    ("bedrock", "responses"): BedrockResponsesClient,
+    ("bedrock", "chat/completions"): BedrockChatCompletionsClient,
+    ("bedrock", "messages"): BedrockMessagesClient,
+    ("fireworks", "responses"): FireworksResponsesClient,
+    ("fireworks", "chat/completions"): FireworksChatCompletionsClient,
+    ("openrouter", "responses"): OpenRouterResponsesClient,
+    ("togetherai", "responses"): TogetherAIResponsesClient,
+    ("togetherai", "chat/completions"): TogetherAIChatCompletionsClient,
+    ("gemini", "chat/completions"): GeminiChatCompletionsClient,
+}
 
 EMBEDDING_CLIENTS: dict[
     tuple[EmbeddingProvider, EmbeddingEndpoint],

@@ -3,7 +3,6 @@
 import pytest
 
 from molto.adapters.openai import OpenAIChatCompletionsAdapter, OpenAIResponsesAdapter
-from molto.providers import PROVIDER_CAPABILITIES
 from molto.types.exceptions import UnsupportedInput
 from molto.types.normalized import (
     AssistantInput,
@@ -25,7 +24,7 @@ from molto.types.openai_chat_completions import OpenAIChatCompletionsCreateReque
 from molto.types.openai_responses import OpenAIResponsesCreateRequest
 from molto.upstream.openai import OpenAIResponsesClient
 
-CAPABILITIES = PROVIDER_CAPABILITIES["openai"]
+CAPABILITIES = OpenAIResponsesClient._build_capabilities()
 
 
 async def _events(parts, reason="stop"):
@@ -181,6 +180,36 @@ def test_responses_search_normalizes_options_budget_and_history(anthropic_extra_
     body = OpenAIResponsesClient._native_request(normalized).model_dump()
     assert body["input"][0]["action"]["query"] == ""
     assert body["input"][1]["content"][0]["annotations"][0]["end_index"] == 6
+
+
+@pytest.mark.parametrize("status", ["completed", "failed", "in_progress"])
+def test_responses_search_history_rejects_api_sources(status):
+    """Ensures translated history rejects an `api` source instead of dropping it.
+
+    Translated input is lossless-or-rejected, and neither Messages nor Chat can represent
+    a source without a URL, such as OpenAI's `oai-weather` source.
+    """
+    request = OpenAIResponsesCreateRequest(
+        model="m",
+        input=[
+            {
+                "type": "web_search_call",
+                "id": "ws_1",
+                "status": status,
+                "action": {
+                    "type": "search",
+                    "query": "weather: Taiwan",
+                    "sources": [
+                        {"type": "url", "url": "https://example.com"},
+                        {"type": "api", "name": "oai-weather"},
+                    ],
+                },
+            }
+        ],
+    )
+
+    with pytest.raises(UnsupportedInput, match="Only URL web search sources"):
+        OpenAIResponsesAdapter(CAPABILITIES).normalize_request(request)
 
 
 @pytest.mark.parametrize("error", [None, "max_uses_exceeded", "too_many_requests"])

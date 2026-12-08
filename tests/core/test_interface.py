@@ -8,11 +8,9 @@ import pytest
 from anthropic import AsyncAnthropic
 from anthropic import AsyncStream as AnthropicAsyncStream
 from anthropic import BadRequestError as AnthropicBadRequestError
-from anthropic.lib.streaming._messages import accumulate_event
 from httpx import AsyncClient, MockTransport, Request, Response
 from openai import AsyncOpenAI, AsyncStream
 from openai import BadRequestError as OpenAIBadRequestError
-from openai.lib.streaming.chat import ChatCompletionStreamState
 from pydantic import BaseModel, ValidationError
 
 from molto import Molto
@@ -24,11 +22,12 @@ from molto.types.exceptions import UnsupportedInput
 from molto.types.openai_chat_completions import (
     OpenAIChatCompletionsResponse,
 )
-from molto.types.openai_responses import OpenAIResponsesResponse
+from molto.types.openai_responses import OpenAIResponsesCreateRequest, OpenAIResponsesResponse
 from molto.utils.io import dumps_sse, json_loads, load_sse, read_yaml
 from molto.utils.test import (
     assert_contains_expected,
     assert_responses_stream_invariants,
+    collect_sdk_response,
     reconstructable_anthropic_event,
     reconstructable_chat_completions_chunks,
     reconstructable_responses_event,
@@ -623,6 +622,7 @@ def test_responses_terminal_search_snapshot_policy(field: str) -> None:
 
 
 async def test_extra_inputs():
+    """Ensures translated requests reject unknown input properties by default."""
     cassette_path = _matched_cassette_path("simple_text", "responses", "stream-00.yaml")
 
     async with _get_http_client([cassette_path]) as http_client:
@@ -632,12 +632,13 @@ async def test_extra_inputs():
         cassette = _read_cassette(cassette_path)
         with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
             await client.responses(
+                endpoint="chat/completions",
                 body=dict(
                     messages=[
                         {"role": "user", "content": "Write one short sentence about the ocean."}
                     ],
                     **cassette["request"]["body"],
-                )
+                ),
             )
 
 
@@ -748,11 +749,24 @@ async def test_responses_translation_ignores_disabled_store(upstream: Protocol):
         assert [event async for event in stream]
 
 
-@pytest.mark.parametrize(
-    "conversation",
-    [c for c in NATIVE_SDK_CONVERSATIONS if c.mode == "stream"],
-    ids=lambda c: f"{c.paths[0].parent.parent.name}-{c.id}",
-)
+def _native_sdk_cases(mode: Mode):
+    # The SDK's URL-only schema warns when the native parity test dumps this recorded source.
+    api_source_warning = pytest.mark.filterwarnings(
+        r"ignore:(?s)Pydantic serializer warnings.*Expected `literal\['url'\]`.*input_value='api':"
+        r"UserWarning:pydantic.main"
+    )
+    return [
+        pytest.param(
+            c,
+            id=f"{c.paths[0].parent.parent.name}-{c.id}",
+            marks=(api_source_warning,) if c.scenario == "web_search_api_source" else (),
+        )
+        for c in NATIVE_SDK_CONVERSATIONS
+        if c.mode == mode
+    ]
+
+
+@pytest.mark.parametrize("conversation", _native_sdk_cases("stream"))
 async def test_native_stream_matches_provider_sdk(conversation: Conversation):
     """Ensures every discovered native turn preserves parsed SDK events and provider selection."""
     for cassette_path in conversation.paths:
@@ -807,11 +821,7 @@ async def _assert_native_stream_matches_provider_sdk(cassette_path: Path, protoc
     ]
 
 
-@pytest.mark.parametrize(
-    "conversation",
-    [c for c in NATIVE_SDK_CONVERSATIONS if c.mode == "non_stream"],
-    ids=lambda c: f"{c.paths[0].parent.parent.name}-{c.id}",
-)
+@pytest.mark.parametrize("conversation", _native_sdk_cases("non_stream"))
 async def test_native_non_streaming_responses_match_provider_sdk(conversation: Conversation):
     """Ensures discovered complete native responses retain SDK parity and provider selection."""
     protocol = conversation.endpoint
@@ -903,6 +913,186 @@ async def test_discovered_native_runners_forward_provider(
     assert providers == ["vllm"]
 
 
+async def _native_result(
+    scenario: str, protocol: Literal["responses", "chat/completions"], mode: Mode
+) -> tuple[dict[str, Any], Any]:
+    """Replay a single-turn native OpenAI recording through Molto and return its request and result.
+
+    The replay transport rejects any outgoing body that differs from the recording, so
+    each caller also proves the native options were forwarded exactly.
+    """
+    conversation = select_conversation(NATIVE_CONVERSATIONS, scenario, protocol, mode)
+    (cassette_path,) = conversation.paths
+    body = deepcopy(_read_cassette(cassette_path)["request"]["body"])
+    async with _get_http_client([cassette_path], protocol) as http_client:
+        coordinator = _coordinator(Molto(http_client=http_client), protocol)
+        result = await coordinator(
+            body=body,
+            endpoint=protocol,
+            provider=conversation.provider,
+            api_key="test-api-key",
+        )
+        if mode == "non_stream":
+            return body, result
+        events = [event async for event in result]
+    return body, _final_stream_result(events, protocol)
+
+
+@pytest.mark.parametrize("mode", ["stream", "non_stream"])
+@pytest.mark.parametrize(
+    "scenario", ["response_format_json_object", "response_format_json_schema"]
+)
+async def test_native_chat_response_format_returns_requested_json(
+    scenario: str, mode: Mode
+) -> None:
+    """Ensures native Chat response formats return a JSON object.
+
+    A JSON-schema format must also return exactly the schema's required fields.
+    """
+    body, completion = await _native_result(scenario, "chat/completions", mode)
+    output = json_loads(completion.choices[0].message.content)
+    assert isinstance(output, dict)
+    schema = body["response_format"].get("json_schema", {}).get("schema")
+    if schema is not None:
+        assert set(output) == set(schema["required"])
+
+
+@pytest.mark.parametrize("mode", ["stream", "non_stream"])
+async def test_native_chat_model_settings_return_logprobs(mode: Mode) -> None:
+    """Ensures explicit native Chat settings return token logprobs with the requested alternatives."""
+    body, completion = await _native_result("model_settings", "chat/completions", mode)
+    logprobs = completion.choices[0].logprobs
+    assert logprobs is not None and logprobs.content
+    assert (
+        "".join(token.token for token in logprobs.content) == completion.choices[0].message.content
+    )
+    assert all(len(token.top_logprobs) == body["top_logprobs"] for token in logprobs.content)
+
+
+@pytest.mark.parametrize("mode", ["stream", "non_stream"])
+async def test_native_chat_required_tool_choice_returns_a_tool_call(mode: Mode) -> None:
+    """Ensures a native Chat required tool choice returns a call to a requested tool."""
+    body, completion = await _native_result("tool_choice_required", "chat/completions", mode)
+    assert body["tool_choice"] == "required"
+    (choice,) = completion.choices
+    assert choice.finish_reason == "tool_calls"
+    (call,) = choice.message.tool_calls
+    assert call.function.name in {tool["function"]["name"] for tool in body["tools"]}
+    assert isinstance(json_loads(call.function.arguments), dict)
+
+
+@pytest.mark.parametrize("mode", ["stream", "non_stream"])
+async def test_native_responses_text_format_returns_requested_json(mode: Mode) -> None:
+    """Ensures a native Responses JSON-schema format is echoed and returns its required fields."""
+    body, response = await _native_result("text_format_json_schema", "responses", mode)
+    requested = body["text"]["format"]
+    assert response.text.format.model_dump(by_alias=True, exclude_unset=True) == requested
+    assert response.text.verbosity == "medium"
+    assert set(json_loads(response.output_text)) == set(requested["schema"]["required"])
+
+
+@pytest.mark.parametrize("mode", ["stream", "non_stream"])
+async def test_native_responses_model_settings_are_echoed_with_logprobs_and_sources(
+    mode: Mode,
+) -> None:
+    """Ensures explicit native Responses settings are echoed and requested includes are returned."""
+    body, response = await _native_result("model_settings", "responses", mode)
+    for setting in (
+        "instructions",
+        "max_output_tokens",
+        "max_tool_calls",
+        "parallel_tool_calls",
+        "prompt_cache_key",
+        "prompt_cache_retention",
+        "safety_identifier",
+        "service_tier",
+        "store",
+        "temperature",
+        "tool_choice",
+        "top_logprobs",
+        "top_p",
+        "truncation",
+    ):
+        assert getattr(response, setting) == body[setting], setting
+    (message,) = [item for item in response.output if item.type == "message"]
+    (text,) = message.content
+    assert text.logprobs
+    assert all(len(token.top_logprobs) == body["top_logprobs"] for token in text.logprobs)
+    (search,) = [item for item in response.output if item.type == "web_search_call"]
+    assert search.status == "completed"
+    assert search.action.sources
+    assert {source.type for source in search.action.sources} == {"url"}
+
+
+@pytest.mark.parametrize("mode", ["stream", "non_stream"])
+def test_typed_responses_request_preserves_recorded_api_source_history(mode: Mode) -> None:
+    """Ensures the typed Responses request preserves recorded `api` source history.
+
+    OpenAI answers a weather search with `{"type": "api", "name": "oai-weather"}`, which
+    the pinned SDK does not declare. The second turn sends that output back as history,
+    and OpenAI accepted it. The generic native runners replay both turns through Molto
+    with exact request-body and SDK parity checks.
+    """
+    conversation = select_conversation(
+        NATIVE_CONVERSATIONS, "web_search_api_source", "responses", mode
+    )
+    first_path, second_path = conversation.paths
+    first, second = (_read_cassette(path) for path in conversation.paths)
+    first_output = _completed_responses_body(first_path)["output"]
+    for output in (first_output, _completed_responses_body(second_path)["output"]):
+        (search,) = [item for item in output if item["type"] == "web_search_call"]
+        assert search["status"] == "completed"
+        assert search["action"]["sources"] == [{"type": "api", "name": "oai-weather"}]
+    body = second["request"]["body"]
+    assert body["input"] == [
+        *first["request"]["body"]["input"],
+        *first_output,
+        {"role": "user", "content": "And tomorrow?"},
+    ]
+    assert OpenAIResponsesCreateRequest.model_validate(body).model_dump() == body
+
+
+@pytest.mark.parametrize("mode", ["stream", "non_stream"])
+async def test_native_responses_web_search_options_are_echoed(mode: Mode) -> None:
+    """Ensures native web-search options are echoed and unrequested sources stay omitted."""
+    body, response = await _native_result("web_search_tool_options", "responses", mode)
+    (requested,) = body["tools"]
+    (tool,) = response.tools
+    assert {
+        key: value for key, value in tool.model_dump().items() if key in requested
+    } == requested
+    searches = [item for item in response.output if item.type == "web_search_call"]
+    assert searches
+    for search in searches:
+        assert search.status == "completed"
+        assert search.action.type == "search" and search.action.queries
+        assert search.action.sources is None
+
+
+@pytest.mark.parametrize("mode", ["stream", "non_stream"])
+async def test_native_responses_conversation_id_is_forwarded(mode: Mode) -> None:
+    """Ensures a provider-managed conversation ID is forwarded and returned with its history."""
+    body, response = await _native_result("conversation_id", "responses", mode)
+    setup = _read_cassette(
+        CASSETTE_DIR / "native/conversation_id/setup" / f"openai-conversations-{mode}.yaml"
+    )
+    # Each mode created its own conversation; never pair one mode's ID with the other.
+    assert body["conversation"] == setup["response"]["body"]["id"]
+    assert response.conversation.id == body["conversation"]
+    assert "scarecrow" in response.output_text.lower()
+
+
+@pytest.mark.parametrize("mode", ["stream", "non_stream"])
+async def test_native_responses_required_tool_choice_returns_a_function_call(mode: Mode) -> None:
+    """Ensures a native Responses required tool choice returns a call to a requested tool."""
+    body, response = await _native_result("tool_choice_required", "responses", mode)
+    assert response.tool_choice == "required"
+    (call,) = response.output
+    assert call.type == "function_call"
+    assert call.name in {tool["name"] for tool in body["tools"]}
+    assert isinstance(json_loads(call.arguments), dict)
+
+
 def _assert_matched_response(
     response: BaseModel,
     downstream: Protocol,
@@ -919,7 +1109,7 @@ def _assert_matched_response(
     assert expected_usage is not None
     expected_input_details = expected_usage.input_tokens_details
     expected_output_details = expected_usage.output_tokens_details
-    cache_write_tokens = expected_input_details.cache_write_tokens or 0
+    cache_write_tokens = expected_input_details.cache_write_tokens
     cached_tokens = expected_input_details.cached_tokens
     reasoning_tokens = expected_output_details.reasoning_tokens
     response_type = {
@@ -927,7 +1117,7 @@ def _assert_matched_response(
         "chat/completions": OpenAIChatCompletionsResponse,
         "messages": AnthropicMessagesResponse,
     }[downstream]
-    assert type(response) is response_type
+    assert isinstance(response, response_type)
     assert response.id == expected_response.id
     assert response.model == expected_response.model
 
@@ -958,7 +1148,7 @@ def _assert_matched_response(
         assert response.usage.output_tokens == expected_usage.output_tokens
         assert response.usage.total_tokens == expected_usage.total_tokens
         assert response.usage.input_tokens_details.cached_tokens == cached_tokens
-        assert (response.usage.input_tokens_details.cache_write_tokens or 0) == cache_write_tokens
+        assert response.usage.input_tokens_details.cache_write_tokens == cache_write_tokens
         assert response.usage.output_tokens_details.reasoning_tokens == reasoning_tokens
     elif downstream == "chat/completions":
         assert isinstance(response, OpenAIChatCompletionsResponse)
@@ -988,7 +1178,7 @@ def _assert_matched_response(
         assert response.usage.completion_tokens == expected_usage.output_tokens
         assert response.usage.total_tokens == expected_usage.total_tokens
         assert response.usage.prompt_tokens_details.cached_tokens == cached_tokens
-        assert (response.usage.prompt_tokens_details.cache_write_tokens or 0) == cache_write_tokens
+        assert response.usage.prompt_tokens_details.cache_write_tokens == cache_write_tokens
         assert response.usage.completion_tokens_details.reasoning_tokens == reasoning_tokens
     else:
         assert isinstance(response, AnthropicMessagesResponse)
@@ -1021,7 +1211,7 @@ def _assert_matched_response(
         assert response.stop_reason == "end_turn"
         assert response.stop_sequence is None
         assert response.usage.input_tokens == (
-            expected_usage.input_tokens - cache_write_tokens - cached_tokens
+            expected_usage.input_tokens - (cache_write_tokens or 0) - cached_tokens
         )
         assert response.usage.cache_creation_input_tokens == cache_write_tokens
         assert response.usage.cache_read_input_tokens == cached_tokens
@@ -1286,21 +1476,16 @@ def _response_history(response: BaseModel, protocol: Protocol) -> list[dict[str,
     return [{"role": response.role, "content": content}]
 
 
+def _final_stream_result(events: list[BaseModel], protocol: Protocol) -> BaseModel:
+    """Accumulate returned SDK events with SDK helpers, independently of Molto's collectors."""
+    if protocol == "messages":
+        assert events[-1].type == "message_stop"
+    return collect_sdk_response(protocol, events)
+
+
 def _stream_history(events: list[BaseModel], protocol: Protocol) -> list[dict[str, Any]]:
     """Collect returned SDK events independently of Molto's adapters and collectors."""
-    if protocol == "responses":
-        assert events[-1].type in {"response.completed", "response.incomplete"}
-        return _response_history(events[-1].response, protocol)
-    if protocol == "chat/completions":
-        state = ChatCompletionStreamState()
-        for event in events:
-            state.handle_chunk(event.model_copy(deep=True))
-        return _response_history(state.get_final_completion(), protocol)
-    snapshot = None
-    for event in events:
-        snapshot = accumulate_event(event=event.model_copy(deep=True), current_snapshot=snapshot)
-    assert events[-1].type == "message_stop" and snapshot is not None
-    return _response_history(snapshot, protocol)
+    return _response_history(_final_stream_result(events, protocol), protocol)
 
 
 def _comparable_history(
@@ -1414,8 +1599,8 @@ async def _assert_matched_non_stream(
             history = request_body[key] + _response_history(response, downstream)
 
 
-async def test_responses_native_stream_normalizes_omitted_cache_write_tokens():
-    """Ensures the matched omission parses in the SDK and receives only the documented adjustment."""
+async def test_responses_native_stream_preserves_omitted_cache_write_tokens():
+    """Ensures native streaming preserves the same absent cache-write count as the SDK."""
     cassette_path = _matched_cassette_path("reasoning_raw", "responses", "stream-00.yaml")
     cassette = _read_cassette(cassette_path)
     request_body = deepcopy(cassette["request"]["body"])
@@ -1429,7 +1614,6 @@ async def test_responses_native_stream_normalizes_omitted_cache_write_tokens():
     sdk_completed = next(event for event in sdk_events if event.type == "response.completed")
     assert sdk_completed.response.usage.input_tokens_details.cache_write_tokens is None
     expected = [event.model_dump(mode="json", exclude_unset=True) for event in sdk_events]
-    expected[-1]["response"]["usage"]["input_tokens_details"]["cache_write_tokens"] = 0
 
     async with _get_http_client([cassette_path], "responses") as http_client:
         client = Molto(http_client=http_client)
@@ -1444,7 +1628,7 @@ async def test_responses_native_stream_normalizes_omitted_cache_write_tokens():
     assert [event.model_dump(mode="json", exclude_unset=True) for event in events] == expected
     completed = next(event for event in events if event.type == "response.completed")
     assert completed.response.usage is not None
-    assert completed.response.usage.input_tokens_details.cache_write_tokens == 0
+    assert completed.response.usage.input_tokens_details.cache_write_tokens is None
 
 
 async def _assert_stream_events(
@@ -1496,9 +1680,28 @@ async def _assert_stream_events(
                 endpoint=upstream,
                 provider=provider,
                 api_key="test-api-key",
+                # The recorded vLLM server used the older Chat spelling.
+                chat_reasoning_field="reasoning_content" if scenario == "reasoning_raw" else None,
             )
             events = [event async for event in response]
             expected_sse_events = _sse_records(cassette, downstream)
+            if scenario == "reasoning_raw" and upstream != downstream:
+                # These matched Messages fixtures report zero writes. Their OpenAI
+                # counterparts omit the count. Translation preserves the source value.
+                cache_writes = 0 if upstream == "messages" else None
+                for index, record in enumerate(expected_sse_events):
+                    event = load_sse(record)
+                    if event.get("type") == "response.completed":
+                        details = event["response"]["usage"]["input_tokens_details"]
+                        details["cache_write_tokens"] = cache_writes
+                    elif event.get("type") == "message_delta":
+                        event["usage"]["cache_creation_input_tokens"] = cache_writes
+                    elif downstream == "chat/completions" and event.get("usage"):
+                        details = event["usage"].setdefault("prompt_tokens_details", {})
+                        details["cache_write_tokens"] = cache_writes
+                    else:
+                        continue
+                    expected_sse_events[index] = dumps_sse(event)
             actual_sse_events = []
             for event in events:
                 assert isinstance(event, BaseModel)
@@ -1747,7 +1950,7 @@ async def test_reasoning_only_history(
     additions: dict[Protocol, dict[str, Any]] = {
         "responses": {"input": [responses_item], "reasoning": {"effort": "none"}},
         "chat/completions": {
-            "messages": [{"role": "assistant", "reasoning_content": reasoning}],
+            "messages": [{"role": "assistant", "reasoning": reasoning}],
             "reasoning_effort": "none",
         },
         "messages": {
@@ -1767,7 +1970,7 @@ async def test_reasoning_only_history(
         upstream,
         additions[downstream],
         additions[upstream],
-        provider="openai" if signed else "vllm",
+        provider=DEFAULT_PROVIDER_BY_ENDPOINT[upstream] if signed else "vllm",
     )
 
 
@@ -1823,7 +2026,7 @@ async def test_separate_reasoning_and_text_history_messages(
     history: dict[Protocol, dict[str, Any]] = {
         "chat/completions": {
             "messages": [
-                {"role": "assistant", "reasoning_content": "Prior thought"},
+                {"role": "assistant", "reasoning": "Prior thought"},
                 {"role": "assistant", "content": "Prior answer"},
             ],
             "reasoning_effort": "none",
@@ -1869,21 +2072,19 @@ async def test_separate_reasoning_and_text_history_messages(
 
 
 @pytest.mark.parametrize("with_text_and_tools", [False, True])
-@pytest.mark.parametrize(
-    ("reasoning_parts", "expected_reasoning"),
-    [(["First", "second"], "First\nsecond"), (["First", "", "second"], "First\n\nsecond")],
-)
-async def test_chat_groups_consecutive_assistant_parts(
-    with_text_and_tools: bool, reasoning_parts: list[str], expected_reasoning: str
+@pytest.mark.parametrize("reasoning_parts", [["First", "second"], ["First", "", "second"]])
+async def test_chat_keeps_consecutive_reasoning_parts_separate(
+    with_text_and_tools: bool, reasoning_parts: list[str]
 ) -> None:
-    """Ensures reasoning joins with newlines while parts stay within their source message."""
+    """Ensures independent reasoning parts, including empty ones, keep separate reasoning entries.
+
+    The last entry can also own text and tools.
+    """
     parts: list[dict[str, Any]] = [
         {"type": "thinking", "thinking": text} for text in reasoning_parts
     ]
-    expected_message: dict[str, Any] = {
-        "role": "assistant",
-        "reasoning_content": expected_reasoning,
-    }
+    expected = [{"role": "assistant", "reasoning": text} for text in reasoning_parts]
+    expected_message = expected[-1]
     if with_text_and_tools:
         text_parts = [{"type": "text", "text": text} for text in ("Answer ", "continued")]
         calls = [
@@ -1912,13 +2113,125 @@ async def test_chat_groups_consecutive_assistant_parts(
         },
         {
             "messages": [
-                expected_message,
-                {"role": "assistant", "reasoning_content": "Separate"},
+                *expected,
+                {"role": "assistant", "reasoning": "Separate"},
             ],
             "reasoning_effort": "none",
         },
         provider="vllm",
     )
+
+
+async def test_chat_keeps_empty_responses_reasoning_item_as_empty_field() -> None:
+    """Ensures an empty Responses reasoning item becomes an empty `reasoning_content` entry.
+
+    Guards against an assistant message with empty `content` in place of the reasoning field.
+    """
+    await _assert_request_parity(
+        "responses",
+        "chat/completions",
+        {
+            "input": [
+                {"type": "reasoning", "id": "rs_empty", "summary": []},
+                {
+                    "type": "reasoning",
+                    "id": "rs_text",
+                    "summary": [],
+                    "content": [{"type": "reasoning_text", "text": "Prior thought"}],
+                },
+                {
+                    "type": "message",
+                    "role": "assistant",
+                    "status": "completed",
+                    "content": [
+                        {"type": "output_text", "text": "Prior answer", "annotations": []}
+                    ],
+                },
+            ],
+            "reasoning": {"effort": "none"},
+        },
+        {
+            "messages": [
+                {"role": "assistant", "reasoning_content": ""},
+                {
+                    "role": "assistant",
+                    "reasoning_content": "Prior thought",
+                    "content": "Prior answer",
+                },
+            ],
+            "reasoning_effort": "none",
+        },
+        provider="openai",
+    )
+
+
+@pytest.mark.parametrize("stream", [False, True])
+@pytest.mark.parametrize("order", [(0, 1, 2, 3), (2, 0, 3, 1), (0, 2, 1, 3), (2, 3, 0, 1)])
+async def test_chat_groups_interleaved_text_and_calls(order, stream) -> None:
+    """Ensures shared Chat grouping preserves per-kind order, markers, boundaries, and results."""
+    text_parts = [
+        {"type": "text", "text": "First", "cache_control": {"type": "ephemeral"}},
+        {"type": "text", "text": "Second"},
+    ]
+    calls = [
+        {"type": "tool_use", "id": call_id, "name": "lookup", "input": {}}
+        for call_id in ("c1", "c2")
+    ]
+    parts = [*text_parts, *calls]
+    additions = {
+        "messages": [
+            {"role": "assistant", "content": [parts[index] for index in order]},
+            {
+                "role": "user",
+                "content": [
+                    {"type": "tool_result", "tool_use_id": call["id"], "content": call["id"]}
+                    for call in calls
+                ],
+            },
+            {"role": "assistant", "content": [{"type": "text", "text": "Separate"}]},
+        ],
+    }
+    original = deepcopy(additions)
+    await _assert_request_parity(
+        "messages",
+        "chat/completions",
+        additions,
+        {
+            "messages": [
+                {
+                    "role": "assistant",
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": "First",
+                            "prompt_cache_breakpoint": {"mode": "explicit"},
+                        },
+                        {"type": "text", "text": "Second"},
+                    ],
+                    "tool_calls": [
+                        {
+                            "type": "function",
+                            "id": call["id"],
+                            "function": {"name": "lookup", "arguments": "{}"},
+                        }
+                        for call in calls
+                    ],
+                },
+                *[
+                    {
+                        "role": "tool",
+                        "tool_call_id": call["id"],
+                        "content": [{"type": "text", "text": call["id"]}],
+                    }
+                    for call in calls
+                ],
+                {"role": "assistant", "content": "Separate"},
+            ],
+            "prompt_cache_options": {"mode": "explicit"},
+        },
+        stream=stream,
+    )
+    assert additions == original
 
 
 @pytest.mark.parametrize(
@@ -1934,13 +2247,6 @@ async def test_chat_groups_consecutive_assistant_parts(
                 {"type": "thinking", "thinking": "After tool"},
             ],
             "cannot preserve this assistant reasoning order",
-        ),
-        (
-            [
-                {"type": "tool_use", "id": "c1", "name": "lookup", "input": {}},
-                {"type": "text", "text": "After tool"},
-            ],
-            "cannot preserve assistant text after tool calls",
         ),
     ],
 )
@@ -2232,6 +2538,48 @@ async def test_translated_top_level_instructions(upstream: Protocol) -> None:
     await _assert_request_parity("responses", upstream, additions, expected)
 
 
+@pytest.mark.parametrize("downstream", ["responses", "chat/completions"])
+@pytest.mark.parametrize("upstream", PROTOCOLS)
+@pytest.mark.parametrize("stream", [False, True], ids=["non_stream", "stream"])
+@pytest.mark.parametrize(
+    "strictness",
+    [{}, {"strict": None}, {"strict": False}, {"strict": True}],
+    ids=["omitted", "null", "false", "true"],
+)
+async def test_function_tool_strictness_defaults(
+    downstream: Protocol, upstream: Protocol, stream: bool, strictness: dict[str, Any]
+) -> None:
+    """Ensures protocol defaults preserve explicit choices and native SDK request/output parity."""
+    parameters = {"type": "object", "properties": {}, "additionalProperties": False}
+    function = {"name": "lookup", "parameters": parameters, **strictness}
+    additions = {
+        "tools": [
+            {"type": "function", **function}
+            if downstream == "responses"
+            else {"type": "function", "function": function}
+        ]
+    }
+    if downstream == upstream:
+        expected = additions
+    else:
+        strict = strictness.get("strict")
+        if strict is None:
+            strict = downstream == "responses"
+        if upstream == "messages":
+            tool = {"name": "lookup", "input_schema": parameters}
+            if strict:
+                tool["strict"] = True
+        else:
+            function = {"name": "lookup", "parameters": parameters, "strict": strict}
+            tool = (
+                {"type": "function", **function}
+                if upstream == "responses"
+                else {"type": "function", "function": function}
+            )
+        expected = {"tools": [tool]}
+    await _assert_request_parity(downstream, upstream, additions, expected, stream=stream)
+
+
 @pytest.mark.parametrize(("downstream", "upstream"), ROUTES)
 @pytest.mark.parametrize("parallel", [False, True])
 async def test_required_tool_choice_request(
@@ -2518,7 +2866,9 @@ async def test_sampling_controls_preserve_public_request_and_sdk_output(
         downstream,
         upstream,
         controls,
-        {key: value for key, value in controls.items() if value is not None},
+        controls
+        if downstream == upstream
+        else {key: value for key, value in controls.items() if value is not None},
         stream=stream,
     )
 
