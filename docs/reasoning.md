@@ -21,7 +21,7 @@ Each upstream client declares how it classifies text that Chat or Messages leave
 OpenRouter, and Bedrock Responses and Chat, serve closed and open-weight models on the same endpoints, so their clients classify by the request's model name:
 
 - A name containing `gpt-oss` is raw.
-- A name containing `claude`, `gemini`, or `gpt`, or an OpenAI o-series name such as `o3`, `openai/o4-mini`, or the OpenRouter variant `openai/o3:nitro`, is a summary.
+- A name containing `claude`, `gemini`, or `gpt`, or an OpenAI o-series name such as `o3`, `openai/o4-mini`, `openai:o3`, or the OpenRouter variant `openai/o3:nitro`, is a summary.
 - Any other name is raw. This includes names that hide the model family, such as a Bedrock application inference profile ARN.
 
 The selected client and the model determine the classification. A base URL does not select it.

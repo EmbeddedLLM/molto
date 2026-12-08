@@ -50,6 +50,8 @@ def test_registered_clients_declare_reasoning_classification() -> None:
         ("o3", "summary"),
         ("openai/o4-mini", "summary"),
         ("us.openai.o3", "summary"),
+        ("openai:o3", "summary"),
+        ("openai:o4-mini", "summary"),
         ("o3-2025-04-16", "summary"),
         ("o1-preview", "summary"),
         # OpenRouter variants select providers for the same model.
