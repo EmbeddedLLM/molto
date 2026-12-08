@@ -357,9 +357,14 @@ def _chat_usage(raw_usage: Any) -> Usage:
 
 
 # Lifecycle echoes that carry no content beyond the events already translated.
+# Bedrock Mantle wraps gpt-oss reasoning text in `response.reasoning_part.*` events,
+# which the OpenAI SDK does not define. The added part was empty when recorded,
+# and the done part repeats the text that `response.reasoning_text.delta` delivered.
 _IGNORED_RESPONSES_EVENTS = frozenset(
     {
         "response.in_progress",
+        "response.reasoning_part.added",
+        "response.reasoning_part.done",
         "response.reasoning_text.done",
         "response.reasoning_summary_part.done",
         "response.reasoning_summary_text.done",

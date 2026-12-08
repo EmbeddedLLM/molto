@@ -239,7 +239,7 @@ Reconstructed reasoning history omits the output lifecycle `status` field. The l
 
 ### Upstream event normalization
 
-The Responses client emits one normalized response start, one part lifecycle per supported output item, each source delta as a matching normalized delta, and one response end. Empty role or lifecycle echoes do not become content deltas.
+The Responses client emits one normalized response start, one part lifecycle per supported output item, each source delta as a matching normalized delta, and one response end. Empty role or lifecycle echoes do not become content deltas. Bedrock Mantle wraps gpt-oss reasoning text in `response.reasoning_part.added` and `response.reasoning_part.done`, which the OpenAI SDK does not define. Translation skips both: the recorded added part was empty, and the done part repeats the text of the preceding `response.reasoning_text.delta` events. Other unknown event types still raise.
 
 Supported output items include assistant text, reasoning, and client function calls. A reasoning item starts immediately, including when it has an ID and no text or encrypted state.
 

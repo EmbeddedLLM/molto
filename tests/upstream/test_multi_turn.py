@@ -2070,3 +2070,91 @@ async def test_messages_empty_thinking_replays_recorded_responses_history(stream
         reference.usage.input_tokens,
         reference.usage.output_tokens,
     )
+
+
+@pytest.mark.parametrize("downstream", ["chat_completions", "messages"])
+@pytest.mark.parametrize("stream", [False, True])
+async def test_bedrock_reasoning_part_events_reach_translated_output(downstream, stream):
+    """Ensures Bedrock gpt-oss reasoning streams translate with OpenAI SDK parity.
+
+    Bedrock Mantle wraps the reasoning text in `response.reasoning_part.added` and `.done`,
+    which the OpenAI SDK does not define. Translated routes previously raised on them.
+    """
+    cassette = read_yaml(CASSETTE_DIR / "reasoning_text" / "bedrock-responses-stream-00.yaml")
+    recorded = cassette["request"]["body"]
+    assert {
+        json_loads(line[6:])["type"]
+        for line in cassette["response"]["sse"]
+        if line.startswith("data: ")
+    } >= {"response.reasoning_part.added", "response.reasoning_part.done"}
+    base_url = cassette["upstream_url"].removesuffix("/responses")
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(lambda _: _recorded_response(cassette))
+    ) as transport:
+        sdk = AsyncOpenAI(
+            api_key="test-key", http_client=transport, max_retries=0, base_url=base_url
+        )
+        reference, _ = await _collect_responses(await sdk.responses.create(**recorded), True)
+    (reasoning,) = [
+        "".join(part.text for part in item.content)
+        for item in reference.output
+        if item.type == "reasoning"
+    ]
+    assert reasoning and reference.output_text
+
+    calls = []
+
+    def handle(request):
+        calls.append(json_loads(request.content))
+        assert str(request.url) == cassette["upstream_url"]
+        return _recorded_response(cassette)
+
+    question = recorded["input"][0]["content"][0]["text"]
+    async with Molto(
+        http_client=httpx.AsyncClient(transport=httpx.MockTransport(handle))
+    ) as molto:
+        options = {
+            "provider": "bedrock",
+            "endpoint": "responses",
+            "api_key": "test-key",
+            "base_url": base_url,
+        }
+        if downstream == "chat_completions":
+            result = await molto.chat_completions(
+                {
+                    "model": recorded["model"],
+                    "max_completion_tokens": recorded["max_output_tokens"],
+                    "reasoning_effort": recorded["reasoning"]["effort"],
+                    "stream": stream,
+                    "messages": [{"role": "user", "content": question}],
+                },
+                **options,
+            )
+            actual, _ = await _collect_chat(result, stream)
+            message = actual.choices[0].message
+            assert (message.reasoning_content, message.content) == (
+                reasoning,
+                reference.output_text,
+            )
+            assert actual.choices[0].finish_reason == "stop"
+        else:
+            result = await molto.messages(
+                {
+                    "model": recorded["model"],
+                    "max_tokens": recorded["max_output_tokens"],
+                    "stream": stream,
+                    "messages": [{"role": "user", "content": question}],
+                },
+                **options,
+            )
+            actual, _ = await _collect_messages(result, stream)
+            assert [block.model_dump(exclude_none=True) for block in actual.content] == [
+                {"type": "thinking", "thinking": reasoning, "signature": ""},
+                {"type": "text", "text": reference.output_text},
+            ]
+            assert actual.stop_reason == "end_turn"
+    # The recording holds the request Molto sends for this Chat call.
+    if downstream == "chat_completions":
+        assert calls == [recorded]
+    else:
+        assert len(calls) == 1
