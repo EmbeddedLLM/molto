@@ -1,9 +1,7 @@
 """Fireworks reasoning semantics retain native wire labels for continuation."""
 
 import httpx
-import pytest
 
-from molto.providers import ProviderCapabilities
 from molto.types.normalized import (
     NormalizedRequest,
     PartDeltaEvent,
@@ -13,15 +11,7 @@ from molto.types.normalized import (
     ThinkingDelta,
 )
 from molto.types.openai_responses import OpenAIResponsesStreamEventAdapter
-from molto.upstream.fireworks import FireworksChatCompletionsClient, FireworksResponsesClient
-
-
-@pytest.mark.parametrize("client_type", [FireworksChatCompletionsClient, FireworksResponsesClient])
-def test_fireworks_resolves_raw_profile_without_mutating_input(client_type):
-    """Ensures both Fireworks clients retain raw policy even with a supplied summary profile."""
-    profile = ProviderCapabilities(thinking="summary")
-    assert client_type.resolve_capabilities(profile).thinking == "raw"
-    assert profile.thinking == "summary"
+from molto.upstream.fireworks import FireworksResponsesClient
 
 
 async def test_summary_labeled_lifecycle_retains_wire_labels(monkeypatch):
@@ -64,9 +54,7 @@ async def test_summary_labeled_lifecycle_retains_wire_labels(monkeypatch):
             )
 
     async with httpx.AsyncClient() as transport:
-        client = FireworksResponsesClient(
-            transport, capabilities=ProviderCapabilities(thinking="raw")
-        )
+        client = FireworksResponsesClient(transport)
         monkeypatch.setattr(client, "native_events", native_events)
         events = [event async for event in client.events(NormalizedRequest(model="m"))]
     assert events == [

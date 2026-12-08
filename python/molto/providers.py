@@ -1,3 +1,4 @@
+import re
 from dataclasses import dataclass
 from typing import Literal, TypeAlias
 
@@ -8,24 +9,40 @@ Provider: TypeAlias = Literal[
 ChatReasoningField: TypeAlias = Literal["reasoning_content", "reasoning"]
 ReasoningRepresentation: TypeAlias = Literal["raw", "summary"]
 
+# OpenAI o-series names, optionally after a vendor or region prefix such as
+# `openai/o4-mini` or `us.openai.o3`.
+_O_SERIES = re.compile(r"(^|[/.])o\d")
+
+
+def model_reasoning_representation(model: str) -> ReasoningRepresentation:
+    """Classify a model's unlabeled reasoning text by its name.
+
+    Hosts such as OpenRouter and Bedrock serve closed models, which expose
+    reasoning summaries, next to open-weight models, which expose raw reasoning.
+    Names that identify no closed model family, such as an inference profile ARN,
+    fall back to raw.
+    """
+    name = model.lower()
+    if "gpt-oss" in name:
+        return "raw"
+    if any(family in name for family in ("claude", "gemini", "gpt")) or _O_SERIES.search(name):
+        return "summary"
+    return "raw"
+
 
 @dataclass(frozen=True)
-class ProviderCapabilities:
-    thinking: ReasoningRepresentation
-    chat_reasoning_field: ChatReasoningField | None = None
+class ClientCapabilities:
+    """Translation settings that the selected client resolves for one call."""
+
+    # `None` classifies by model name, for hosts that serve mixed model families.
+    thinking: ReasoningRepresentation | None
+    chat_reasoning_field: ChatReasoningField = "reasoning_content"
     chat_signature_namespace: str | None = None
 
+    def reasoning_representation(self, model: str | None) -> ReasoningRepresentation:
+        """Classify unlabeled Chat or Messages reasoning text for `model`."""
+        return self.thinking or model_reasoning_representation(model or "")
 
-PROVIDER_CAPABILITIES: dict[Provider, ProviderCapabilities] = {
-    "anthropic": ProviderCapabilities(thinking="summary"),
-    "bedrock": ProviderCapabilities(thinking="summary"),
-    "fireworks": ProviderCapabilities(thinking="raw"),
-    "openai": ProviderCapabilities(thinking="summary"),
-    "gemini": ProviderCapabilities(thinking="summary"),
-    "openrouter": ProviderCapabilities(thinking="raw"),
-    "togetherai": ProviderCapabilities(thinking="raw"),
-    "vllm": ProviderCapabilities(thinking="raw"),
-}
 
 DEFAULT_PROVIDER_BY_ENDPOINT: dict[Endpoint, Provider] = {
     "responses": "openai",

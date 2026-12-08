@@ -8,7 +8,7 @@ from pydantic import BaseModel
 from molto.adapters.anthropic import AnthropicMessagesAdapter
 from molto.adapters.base import BaseAdapter
 from molto.adapters.openai import OpenAIChatCompletionsAdapter, OpenAIResponsesAdapter
-from molto.providers import PROVIDER_CAPABILITIES
+from molto.providers import ClientCapabilities
 from molto.types.anthropic_messages import AnthropicMessagesCreateRequest
 from molto.types.exceptions import UnsupportedInput
 from molto.types.normalized import (
@@ -91,7 +91,7 @@ class CloseTrackingEvents(AsyncIterator[ModelResponseStreamEvent]):
 
 
 async def test_adapter_remembers_native_request_before_projecting_events():
-    adapter = Adapter(PROVIDER_CAPABILITIES["vllm"])
+    adapter = Adapter(ClientCapabilities(thinking="raw"))
     native_request = NativeRequest(value="hello")
     normalized_request = adapter.normalize_request(native_request)
     events = EmptyEvents()
@@ -102,7 +102,7 @@ async def test_adapter_remembers_native_request_before_projecting_events():
 
 
 def test_adapter_rejects_event_projection_before_request_normalization():
-    adapter = Adapter(PROVIDER_CAPABILITIES["vllm"])
+    adapter = Adapter(ClientCapabilities(thinking="raw"))
 
     with pytest.raises(RuntimeError, match=r"normalize_request\(\).+project_events\(\)"):
         adapter.project_events(EmptyEvents(), NormalizedRequest())
@@ -112,10 +112,12 @@ def test_adapter_classifies_only_pydantic_request_validation_errors():
     native_request = NativeRequest(value="hello")
 
     with pytest.raises(UnsupportedInput):
-        InvalidNormalizedAdapter(PROVIDER_CAPABILITIES["vllm"]).normalize_request(native_request)
+        InvalidNormalizedAdapter(ClientCapabilities(thinking="raw")).normalize_request(
+            native_request
+        )
 
     with pytest.raises(ValueError, match="Unexpected implementation error") as exc_info:
-        BrokenAdapter(PROVIDER_CAPABILITIES["vllm"]).normalize_request(native_request)
+        BrokenAdapter(ClientCapabilities(thinking="raw")).normalize_request(native_request)
 
     assert type(exc_info.value) is ValueError
 
@@ -134,14 +136,14 @@ def test_base_adapter_defines_abstract_translation_contract():
 
 
 async def test_adapter_rejects_response_projection_before_request_normalization():
-    adapter = Adapter(PROVIDER_CAPABILITIES["vllm"])
+    adapter = Adapter(ClientCapabilities(thinking="raw"))
 
     with pytest.raises(RuntimeError, match=r"normalize_request\(\).+project_response\(\)"):
         await adapter.project_response(EmptyEvents(), NormalizedRequest())
 
 
 async def test_adapter_collects_projected_events_into_response():
-    adapter = Adapter(PROVIDER_CAPABILITIES["vllm"])
+    adapter = Adapter(ClientCapabilities(thinking="raw"))
     normalized_request = adapter.normalize_request(NativeRequest(value="hello"))
 
     async def events() -> AsyncIterator[ModelResponseStreamEvent]:
@@ -153,7 +155,7 @@ async def test_adapter_collects_projected_events_into_response():
 
 
 async def test_adapter_closes_projected_events_after_response_collection():
-    adapter = Adapter(PROVIDER_CAPABILITIES["vllm"])
+    adapter = Adapter(ClientCapabilities(thinking="raw"))
     normalized_request = adapter.normalize_request(NativeRequest(value="hello"))
     events = CloseTrackingEvents(ResponseStartEvent(id="response-id", created_at=1, model="m"))
 
@@ -163,7 +165,7 @@ async def test_adapter_closes_projected_events_after_response_collection():
 
 
 async def test_adapter_translates_response_projection_errors():
-    adapter = Adapter(PROVIDER_CAPABILITIES["vllm"])
+    adapter = Adapter(ClientCapabilities(thinking="raw"))
     normalized_request = adapter.normalize_request(NativeRequest(value="hello"))
 
     async def events() -> AsyncIterator[ModelResponseStreamEvent]:
@@ -176,7 +178,7 @@ async def test_adapter_translates_response_projection_errors():
 
 
 async def test_adapter_translates_projection_errors() -> None:
-    adapter = Adapter(PROVIDER_CAPABILITIES["vllm"])
+    adapter = Adapter(ClientCapabilities(thinking="raw"))
     normalized_request = adapter.normalize_request(NativeRequest(value="hello"))
 
     async def events() -> AsyncIterator[ModelResponseStreamEvent]:
@@ -190,7 +192,7 @@ async def test_adapter_translates_projection_errors() -> None:
 
 
 async def test_adapter_native_passthrough_translates_only_errors() -> None:
-    adapter = Adapter(PROVIDER_CAPABILITIES["vllm"])
+    adapter = Adapter(ClientCapabilities(thinking="raw"))
     event = ResponseStartEvent(id="resp_123", created_at=1, model="m")
 
     async def native_events() -> AsyncIterator[ModelResponseStreamEvent]:
@@ -211,7 +213,7 @@ async def test_adapter_native_passthrough_translates_only_errors() -> None:
 
 
 async def test_adapter_native_response_passthrough_translates_only_errors() -> None:
-    adapter = Adapter(PROVIDER_CAPABILITIES["vllm"])
+    adapter = Adapter(ClientCapabilities(thinking="raw"))
     response = NativeResponse(value="hello")
 
     async def native_response() -> NativeResponse:
@@ -253,7 +255,7 @@ async def test_reasoning_start_snapshot_projects_consistently_across_protocols()
         PartEndEvent(index=0, part=Thinking(content="Initial more", summary="", id="rs_1")),
         ResponseEndEvent(id="resp_123", created_at=1, model="m", termination_reason="stop"),
     ]
-    capabilities = PROVIDER_CAPABILITIES["vllm"]
+    capabilities = ClientCapabilities(thinking="raw")
 
     responses_events = await _projected(
         OpenAIResponsesAdapter(capabilities),

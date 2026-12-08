@@ -19,10 +19,10 @@ Native and translated routes support streaming and non-streaming requests for te
 | Concept | Purpose |
 | --- | --- |
 | `endpoint` | Selects the upstream wire protocol and client: `responses`, `chat/completions`, or `messages`. |
-| `provider` | Identifies the implementation serving that protocol and selects its `ProviderCapabilities`: `openai`, `anthropic`, `vllm`, or an explicit hosted-provider profile. |
+| `provider` | Identifies the implementation serving that protocol and, with `endpoint`, selects its registered client: `openai`, `anthropic`, `vllm`, or an explicit hosted provider. |
 | `base_url` | Selects only the HTTP destination. |
 
-Molto never derives provider behavior from a URL hostname. When `provider` is omitted, the coordinator uses the canonical implementation for the selected endpoint as a convenience default: OpenAI for Responses and Chat Completions, and Anthropic for Messages. An explicit provider overrides that default without changing the endpoint, while an explicit base URL changes neither the protocol nor the capability profile.
+Molto never derives provider behavior from a URL hostname. When `provider` is omitted, the coordinator uses the canonical implementation for the selected endpoint as a convenience default: OpenAI for Responses and Chat Completions, and Anthropic for Messages. An explicit provider overrides that default without changing the endpoint, while an explicit base URL changes neither the protocol nor the client.
 
 ### Endpoint selection belongs to the coordinator
 
@@ -109,7 +109,7 @@ The layers have distinct ownership:
 | Layer | Owns | Must not own |
 | --- | --- | --- |
 | `core.py` (`Molto`) | Public orchestration facade, protocol coordinators, route selection, composition, credentials | Provider-specific field transformations |
-| `providers.py` | Provider names, default protocol-to-provider selection, and immutable capability profiles | Wire-protocol schemas or HTTP destinations |
+| `providers.py` | Provider names, default protocol-to-provider selection, the immutable `ClientCapabilities` value, and model-name reasoning classification | Wire-protocol schemas or HTTP destinations |
 | `adapters/` | Downstream native request to normalized request; normalized events to downstream-native events; projected native events to a complete downstream-native response | HTTP transport |
 | `upstream/` | Explicit provider/protocol client registry, destination/authentication defaults, upstream request construction, provider SDK stream integration, compatibility validation, and upstream response normalization | Downstream response formatting |
 | `types/normalized.py` | Provider-neutral schemas and validation for request content, response parts, deltas, lifecycle metadata, and usage | Protocol conversions, transport, or SDK lifecycle objects |
@@ -145,12 +145,12 @@ Each implemented coordinator performs the following work:
 
 1. Select native passthrough or translation from the public method and `endpoint`; validate the public body as its protocol request model only for translation.
 2. For a non-streaming request, return the upstream SDK response directly on a same-protocol route or collect downstream-native projected events on a translated route.
-3. Resolve `provider` and its capability profile independently of `base_url`.
+3. Resolve `provider` independently of `base_url`.
 4. Resolve the API key and injected or default HTTP client.
 5. Select the upstream path from `endpoint`.
 6. Return either an async iterator of downstream SDK event models or the downstream SDK response model.
 
-Each client applies its protocol-specific `resolve_capabilities()` once, in its constructor, and exposes the result as `capabilities`. The coordinator passes that same resolved profile to the adapter, so adapter and client always classify reasoning identically.
+Each client declares its reasoning classification as the class variable `THINKING` and its Chat defaults as `REASONING_FIELD` and `SIGNATURE_NAMESPACE`. The shared protocol clients carry the canonical provider's values, and provider subclasses override only where they differ. `THINKING = None` classifies by model name, for OpenRouter and Bedrock, which serve closed and open-weight models on the same endpoints. The constructor combines these defaults with the caller's Chat overrides once and exposes the result as `capabilities`. The coordinator passes that same object to the adapter, and both classify with the request's model, so adapter and client always classify reasoning identically.
 
 Every coordinator also accepts request-scoped `extra_body` and `extra_headers` as opaque request extensions sent to the upstream. The selected provider SDK merges them into the final upstream request only after Molto has built it. Molto must never consult these extensions when choosing a route, normalizing input, constructing or translating a request, or projecting output. They must not influence any other Molto logic except the header filtering at the credential boundary described below. Translation guarantees are defined over the normalized request; callers who supply `tools`, `input`, `include`, or `web_search_options` through `extra_body` opt out of those guarantees for those extensions.
 

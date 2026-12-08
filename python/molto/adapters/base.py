@@ -6,7 +6,7 @@ from typing import NoReturn
 
 from pydantic import BaseModel, ValidationError
 
-from molto.providers import ProviderCapabilities, ReasoningRepresentation
+from molto.providers import ClientCapabilities, ReasoningRepresentation
 from molto.types.exceptions import UnsupportedInput
 from molto.types.normalized import (
     ModelResponseStreamEvent,
@@ -44,7 +44,7 @@ class BaseAdapter[
 
     def __init__(
         self,
-        capabilities: ProviderCapabilities,
+        capabilities: ClientCapabilities,
     ) -> None:
         self._capabilities = capabilities
         self.native_request: NativeRequestT | None = None
@@ -180,13 +180,16 @@ class BaseAdapter[
         raise NotImplementedError
 
     def _classify_thinking(self, text: str, *, signature: str | None = None) -> Thinking:
-        """Place a protocol's ambiguous reasoning text in the provider's representation.
+        """Place a protocol's ambiguous reasoning text in the requested model's representation.
 
         Protocols with a single reasoning field do not say whether their text is
-        raw reasoning or a summary; the provider capability profile classifies it.
+        raw reasoning or a summary; the upstream client's capabilities classify it.
+        Only Chat and Messages history uses this helper, and both requests name a model.
         """
+        model = getattr(self.native_request, "model", None)
+        raw = self._capabilities.reasoning_representation(model) == "raw"
         return Thinking(
-            content=text if self._capabilities.thinking == "raw" else "",
-            summary=text if self._capabilities.thinking == "summary" else "",
+            content=text if raw else "",
+            summary="" if raw else text,
             signature=signature or None,
         )

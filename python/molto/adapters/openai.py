@@ -21,7 +21,7 @@ from openai.lib.streaming.chat import ChatCompletionStreamState
 from pydantic import BaseModel
 
 from molto.adapters.base import BaseAdapter, ReasoningTextStream
-from molto.providers import ProviderCapabilities, ReasoningRepresentation
+from molto.providers import ClientCapabilities, ReasoningRepresentation
 from molto.types.exceptions import (
     APIException,
     AuthenticationError,
@@ -343,7 +343,7 @@ class OpenAIResponsesAdapter(
 
     def __init__(
         self,
-        capabilities: ProviderCapabilities,
+        capabilities: ClientCapabilities,
         *,
         preserve_anthropic_search_metadata: bool = False,
     ) -> None:
@@ -1405,7 +1405,7 @@ class OpenAIChatCompletionsAdapter(
             data["tool_choice"] = WebSearchToolChoice()
         if request.reasoning_effort is not None:
             # Chat does not say whether its reasoning field is raw or summarized.
-            # Request a detailed Responses summary; the provider profile classifies
+            # Request a detailed Responses summary; the upstream client classifies
             # ambiguous Chat output independently.
             data["reasoning"] = Reasoning(
                 effort=request.reasoning_effort,
@@ -1426,7 +1426,7 @@ class OpenAIChatCompletionsAdapter(
         response_start: ResponseStartEvent | None = None
         initial_chunk_sent = False
         tool_indices: dict[int, int] = {}
-        reasoning_field = self._capabilities.chat_reasoning_field or "reasoning_content"
+        reasoning_field = self._capabilities.chat_reasoning_field
         namespace = self._capabilities.chat_signature_namespace
         thinking_parts: dict[int, ReasoningTextStream] = {}
         message_signature: str | None = None

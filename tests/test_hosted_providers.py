@@ -2,6 +2,7 @@
 
 from copy import deepcopy
 from pathlib import Path
+from typing import get_args
 
 import httpx
 import pytest
@@ -12,7 +13,7 @@ from pydantic import SecretStr
 
 from molto import Molto
 from molto.configs import ENV_CONFIG, EnvConfig
-from molto.providers import PROVIDER_CAPABILITIES
+from molto.providers import Provider
 from molto.types.exceptions import AuthenticationError
 from molto.upstream.registry import CLIENTS
 from molto.utils.io import dumps_sse, json_loads, read_yaml
@@ -371,7 +372,7 @@ async def test_direct_hosted_client_defaults_and_missing_credentials(
     """Ensures direct clients own their URL and reject unrelated SDK credentials without the facade."""
     monkeypatch.setenv("OPENAI_API_KEY", "unrelated-key")
     async with httpx.AsyncClient() as transport:
-        kwargs = {"capabilities": PROVIDER_CAPABILITIES[provider]}
+        kwargs = {}
         if provider == "bedrock":
             with pytest.raises(ValueError, match="explicit"):
                 CLIENTS[provider, endpoint](transport, **kwargs)
@@ -395,7 +396,7 @@ async def test_direct_hosted_client_defaults_and_missing_credentials(
     ("provider", "endpoint"),
     [
         (provider, endpoint)
-        for provider in PROVIDER_CAPABILITIES
+        for provider in get_args(Provider)
         for endpoint in ("responses", "chat/completions", "messages")
         if (provider, endpoint) not in CLIENTS
     ],

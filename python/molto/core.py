@@ -1,6 +1,5 @@
 from collections.abc import AsyncIterator, Mapping
-from dataclasses import replace
-from typing import Any, Self
+from typing import Any, Self, get_args
 
 from httpx import AsyncClient, Headers
 
@@ -9,11 +8,10 @@ from molto.adapters.openai import OpenAIChatCompletionsAdapter, OpenAIResponsesA
 from molto.configs import ENV_CONFIG
 from molto.providers import (
     DEFAULT_PROVIDER_BY_ENDPOINT,
-    PROVIDER_CAPABILITIES,
     ChatReasoningField,
+    ClientCapabilities,
     Endpoint,
     Provider,
-    ProviderCapabilities,
 )
 from molto.types.anthropic_messages import (
     AnthropicMessagesCreateRequest,
@@ -190,7 +188,7 @@ class Molto:
         # endpoint cannot surface as an unrelated translation error.
         if endpoint not in DEFAULT_PROVIDER_BY_ENDPOINT:
             raise ValueError(f"Unsupported endpoint: {endpoint!r}.")
-        if provider is not None and provider not in PROVIDER_CAPABILITIES:
+        if provider is not None and provider not in get_args(Provider):
             raise ValueError(f"Unsupported provider: {provider!r}.")
         resolved_provider = provider or DEFAULT_PROVIDER_BY_ENDPOINT[endpoint]
         return resolved_provider
@@ -206,31 +204,27 @@ class Molto:
         base_url: str | None,
         extra_body: Mapping[str, Any] | None,
         extra_headers: Mapping[str, str] | None,
-    ) -> tuple[BaseClient, ProviderCapabilities]:
+    ) -> tuple[BaseClient, ClientCapabilities]:
         """Select a registered client and resolve its translation capabilities."""
         client_type = CLIENTS.get((provider, endpoint))
         if client_type is None:
             raise ValueError(
                 f"Unsupported upstream endpoint {endpoint!r} for provider {provider!r}."
             )
-        profile = PROVIDER_CAPABILITIES[provider]
-        if chat_reasoning_field is not None:
-            if chat_reasoning_field not in {"reasoning", "reasoning_content"}:
-                raise ValueError(
-                    "chat_reasoning_field must be 'reasoning' or 'reasoning_content'."
-                )
-            profile = replace(profile, chat_reasoning_field=chat_reasoning_field)
-        if chat_signature_namespace is not None:
-            if not chat_signature_namespace.strip():
-                raise ValueError("chat_signature_namespace must be a nonempty namespace.")
-            profile = replace(profile, chat_signature_namespace=chat_signature_namespace)
+        if chat_reasoning_field is not None and chat_reasoning_field not in get_args(
+            ChatReasoningField
+        ):
+            raise ValueError("chat_reasoning_field must be 'reasoning' or 'reasoning_content'.")
+        if chat_signature_namespace is not None and not chat_signature_namespace.strip():
+            raise ValueError("chat_signature_namespace must be a nonempty namespace.")
         upstream = client_type(
             self._http_client,
             api_key=self._resolve_api_key(client_type, provider, api_key),
             base_url=base_url,
-            capabilities=profile,
             extra_body=extra_body,
             extra_headers=_upstream_headers(extra_headers),
+            chat_reasoning_field=chat_reasoning_field,
+            chat_signature_namespace=chat_signature_namespace,
         )
         return upstream, upstream.capabilities
 
@@ -255,7 +249,7 @@ class Molto:
         Args:
             body: Request dictionary or OpenAIResponsesCreateRequest.
             endpoint: Upstream wire protocol. Defaults to "responses".
-            provider: Implementation serving the protocol and its capability profile.
+            provider: Implementation serving the protocol; with `endpoint`, selects the client.
                 Defaults to the canonical provider for the endpoint.
             api_key (str | None, optional): API key for the provider. Defaults to None (infer from provider).
             base_url (str | None, optional): HTTP destination. Defaults to the client's native URL.

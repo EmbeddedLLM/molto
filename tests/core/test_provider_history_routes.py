@@ -9,7 +9,7 @@ from openai import AsyncOpenAI
 from openai.lib.streaming.chat import ChatCompletionStreamState
 
 from molto import Molto
-from molto.providers import PROVIDER_CAPABILITIES
+from molto.providers import ClientCapabilities
 from molto.types.exceptions import UnsupportedInput
 from molto.types.normalized import (
     AssistantInput,
@@ -341,7 +341,9 @@ def test_unknown_reasoning_format_on_raw_history_is_omitted():
             }
         ],
     )
-    normalized = OpenAIResponsesAdapter(PROVIDER_CAPABILITIES["vllm"]).normalize_request(request)
+    normalized = OpenAIResponsesAdapter(ClientCapabilities(thinking="raw")).normalize_request(
+        request
+    )
     assert normalized.input == [Thinking(id="rs_1", content=" Think\n", summary="")]
 
 
@@ -698,9 +700,7 @@ async def test_google_signatures_normalize_to_ordered_parts(text):
     async with httpx.AsyncClient(
         transport=httpx.MockTransport(lambda _: _google_stream(deltas))
     ) as transport:
-        client = GeminiChatCompletionsClient(
-            transport, api_key="test-key", capabilities=PROVIDER_CAPABILITIES["gemini"]
-        )
+        client = GeminiChatCompletionsClient(transport, api_key="test-key")
         events = [
             event async for event in client.events(NormalizedRequest(model="model", stream=True))
         ]
@@ -938,9 +938,7 @@ async def test_google_cancellation_while_waiting_for_late_signature_closes_respo
             )
         )
     ) as transport:
-        client = GeminiChatCompletionsClient(
-            transport, api_key="test-key", capabilities=PROVIDER_CAPABILITIES["gemini"]
-        )
+        client = GeminiChatCompletionsClient(transport, api_key="test-key")
         events = client.events(NormalizedRequest(model="model", stream=True))
         assert isinstance(await anext(events), ResponseStartEvent)
         assert isinstance(await anext(events), PartStartEvent)
@@ -966,9 +964,7 @@ async def test_google_message_signature_without_text_or_calls(reasoning):
     async with httpx.AsyncClient(
         transport=httpx.MockTransport(lambda _: _google_stream(deltas))
     ) as transport:
-        client = GeminiChatCompletionsClient(
-            transport, api_key="test-key", capabilities=PROVIDER_CAPABILITIES["gemini"]
-        )
+        client = GeminiChatCompletionsClient(transport, api_key="test-key")
         parts = [
             event.part
             async for event in client.events(NormalizedRequest(model="model", stream=True))
@@ -1139,9 +1135,7 @@ async def test_google_late_message_signature_prefers_text_over_unsigned_call():
     async with httpx.AsyncClient(
         transport=httpx.MockTransport(lambda _: _google_stream(deltas))
     ) as transport:
-        client = GeminiChatCompletionsClient(
-            transport, api_key="test-key", capabilities=PROVIDER_CAPABILITIES["gemini"]
-        )
+        client = GeminiChatCompletionsClient(transport, api_key="test-key")
         parts = [
             event.part
             async for event in client.events(NormalizedRequest(model="model", stream=True))
@@ -1305,9 +1299,7 @@ async def test_chat_normalization_flushes_each_signature_before_the_next_part(bo
     async with httpx.AsyncClient(
         transport=httpx.MockTransport(lambda _: _google_stream(deltas))
     ) as transport:
-        client = GeminiChatCompletionsClient(
-            transport, api_key="test-key", capabilities=PROVIDER_CAPABILITIES["gemini"]
-        )
+        client = GeminiChatCompletionsClient(transport, api_key="test-key")
         emissions = []
         async for event in client.events(NormalizedRequest(model="model", stream=True)):
             if isinstance(event, PartDeltaEvent) and getattr(event.delta, "signature_delta", None):

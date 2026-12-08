@@ -3,7 +3,6 @@
 import httpx
 import pytest
 
-from molto.providers import PROVIDER_CAPABILITIES, ProviderCapabilities
 from molto.types.normalized import (
     NormalizedRequest,
     PartDeltaEvent,
@@ -15,23 +14,13 @@ from molto.upstream.openrouter import OpenRouterResponsesClient
 from tests.upstream.test_openai import _response_event, _unexpected_http
 
 
-def test_openrouter_uses_raw_history_profile_with_explicit_response_labels():
-    """Ensures ambiguous history is raw while Responses keeps explicit wire labels."""
-    profile = ProviderCapabilities(thinking="summary")
-    resolved = OpenRouterResponsesClient.resolve_capabilities(profile)
-    assert resolved == ProviderCapabilities(thinking="raw")
-    assert profile.thinking == "summary"
-
-
 async def normalized_events(monkeypatch, items):
     async def native_events(request):
         for item in items:
             yield _response_event(item)
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(_unexpected_http)) as transport:
-        client = OpenRouterResponsesClient(
-            transport, capabilities=PROVIDER_CAPABILITIES["openrouter"]
-        )
+        client = OpenRouterResponsesClient(transport)
         monkeypatch.setattr(client, "native_events", native_events)
         return [event async for event in client.events(NormalizedRequest(model="m"))]
 

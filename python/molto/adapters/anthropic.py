@@ -19,7 +19,7 @@ from httpx import Response
 from pydantic_core import from_json
 
 from molto.adapters.base import BaseAdapter, ReasoningTextStream
-from molto.providers import ProviderCapabilities
+from molto.providers import ClientCapabilities
 from molto.types.anthropic_messages import (
     AnthropicMessagesCreateRequest,
     AnthropicMessagesResponse,
@@ -234,7 +234,7 @@ class AnthropicMessagesAdapter(
 
     def __init__(
         self,
-        capabilities: ProviderCapabilities,
+        capabilities: ClientCapabilities,
         *,
         citation_policy: CitationPolicy = "drop",
     ) -> None:

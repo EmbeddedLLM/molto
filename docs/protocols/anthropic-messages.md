@@ -233,7 +233,7 @@ The instructions retain their order relative to each other, but `B` loses its po
 
 The client preserves the response ID, model, and supported block order. Each emitted block keeps a stable index across its lifecycle. Text delta boundaries, thinking delta boundaries, tool call identity, and every partial-JSON delta are also preserved. Anthropic does not provide a creation timestamp, so Molto captures local wall-clock time when it observes `message_start` for downstream protocols that require one.
 
-Messages `thinking` text uses the provider profile during normalization. A signature remains independent of the resulting raw or summary classification. An OpenRouter Responses summary therefore projects into a Messages thinking block even when its continuation uses the raw profile. See [Reasoning and signatures](../reasoning.md).
+Messages `thinking` text uses the selected client's classification during normalization. A signature remains independent of the resulting raw or summary classification. An OpenRouter Responses summary therefore projects into a Messages thinking block even when its continuation uses raw classification. See [Reasoning and signatures](../reasoning.md).
 
 A thinking block that starts with text or a signature begins immediately so the observed snapshot cannot be lost. A completely empty thinking start is deferred until a non-empty thinking or signature delta establishes content. If the block stays empty, Molto omits it and assigns dense normalized indexes to the remaining blocks. Native `ping` events are ignored on this semantic path.
 
@@ -271,7 +271,7 @@ Reasoning effort is the portable control. For known Claude model IDs, Molto uses
 
 Any prefix before `claude-` is ignored only for this capability lookup, including vendor names, route names, and Bedrock inference profiles. The original model ID is preserved in the request.
 
-When a Messages request enables adaptive or manual thinking, Molto requests `reasoning.summary="detailed"`. The provider profile separately classifies text in assistant history.
+When a Messages request enables adaptive or manual thinking, Molto requests `reasoning.summary="detailed"`. The selected client separately classifies text in assistant history.
 
 | Normalized effort | Adaptive `output_config.effort`         | Manual `budget_tokens` |
 | ----------------- | --------------------------------------- | ---------------------- |
@@ -290,7 +290,7 @@ The shared request builder uses raw content when available and otherwise uses th
 
 ### Opaque thinking state
 
-See [Reasoning and signatures](../reasoning.md) for current provider profiles, signature replacement semantics, and the distinction between accepting output and replaying signed or unsigned history.
+See [Reasoning and signatures](../reasoning.md) for current reasoning classification, signature replacement semantics, and the distinction between accepting output and replaying signed or unsigned history.
 
 A Messages thinking block has an initial `signature` and may later receive a `signature_delta`. The delta is a complete replacement snapshot, not text to append to the initial value: the Anthropic SDK replaces the block's initial signature when it processes a `signature_delta`. Molto stores and reuses the replacement value for block completion and subsequent history.
 

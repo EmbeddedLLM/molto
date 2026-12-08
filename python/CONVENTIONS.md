@@ -29,10 +29,10 @@ Keep same-protocol optimizations visible in the relevant protocol coordinator. D
 Keep these three concepts separate:
 
 - `endpoint` selects the wire protocol and upstream client;
-- `provider` identifies the serving implementation and selects its capability profile; and
+- `provider` identifies the serving implementation and, with `endpoint`, selects its client; and
 - `base_url` selects only the HTTP destination.
 
-Do not treat an endpoint or URL hostname as evidence about provider behavior. A coordinator may supply a documented canonical provider when the caller omits one, but an explicit provider must override that convenience default independently of the endpoint and base URL. Keep shared provider profiles in `PROVIDER_CAPABILITIES`; the selected client applies protocol-specific adjustments through `resolve_capabilities()` in its constructor, and the coordinator passes that client's resolved `capabilities` to the adapter.
+Do not treat an endpoint or URL hostname as evidence about provider behavior. A coordinator may supply a documented canonical provider when the caller omits one, but an explicit provider must override that convenience default independently of the endpoint and base URL. Declare reasoning classification and Chat defaults as class variables on the client (`THINKING`, `REASONING_FIELD`, `SIGNATURE_NAMESPACE`). The client builds its `capabilities` in its constructor, and the coordinator passes them to the adapter. Use `THINKING = None`, which classifies by model name, only for hosts that serve both closed and open-weight models.
 
 Add one explicit client per supported provider/protocol pair. Each client implements exactly one protocol. Prefer Responses when it supports the desired model and capabilities, then Messages, then Chat Completions; add separate clients when another protocol is needed for model coverage. Thin subclasses are appropriate when the shared protocol implementation is sufficient. Keep destination and credential defaults on the provider client, while `Molto` resolves configured credentials and request overrides. Inherit common protocol behavior and override only demonstrated provider differences. Extend `tests/upstream/test_multi_turn.py` with actual provider recordings instead of creating a parallel conversation suite or replaying another provider's fixtures as provider evidence.
 

@@ -11,7 +11,6 @@ from openai.lib.streaming.chat import ChatCompletionStreamState
 
 from molto import Molto
 from molto.adapters.openai import OpenAIChatCompletionsAdapter
-from molto.providers import PROVIDER_CAPABILITIES
 from molto.types.normalized import (
     AssistantInput,
     FunctionTool,
@@ -108,7 +107,6 @@ async def _replay_client(
         client = client_type(
             http_client,
             api_key="test-key",
-            capabilities=PROVIDER_CAPABILITIES[provider],
             extra_body=(
                 {"include": ["reasoning.encrypted_content"], "store": False}
                 if client_type is OpenAIResponsesClient and scenario == "tool_use_reasoning"
@@ -610,7 +608,7 @@ def _chat_history(message, provider, *, omit_output_fields=False):
 
 def _gemini_marked_history(reply):
     """Normalize the thought marker on the native complete reply used for continuation."""
-    profile = GeminiChatCompletionsClient.resolve_capabilities(PROVIDER_CAPABILITIES["gemini"])
+    profile = GeminiChatCompletionsClient._build_capabilities()
     message = reply.choices[0].message.model_dump(exclude_unset=True, exclude_none=True)
     assert message["extra_content"]["google"]["thought"] is True
     request = OpenAIChatCompletionsCreateRequest(model=reply.model, messages=[message])
@@ -790,9 +788,7 @@ async def test_provider_native_conversation(provider, endpoint, scenario, mode):
             # The recorder projected genuine marked content into reasoning_content
             # for continuation. Reconstruct those requests from the returned SDK object.
             normalized = _gemini_marked_history(actual)
-            profile = GeminiChatCompletionsClient.resolve_capabilities(
-                PROVIDER_CAPABILITIES["gemini"]
-            )
+            profile = GeminiChatCompletionsClient._build_capabilities()
             wire = GeminiChatCompletionsClient._native_request(normalized, capabilities=profile)
             history.extend(wire.model_dump(exclude_none=True)["messages"])
         elif messages:
@@ -933,7 +929,6 @@ async def test_provider_normalized_responses_conversation(provider, scenario, mo
             client = client_type(
                 transport,
                 api_key="test-key",
-                capabilities=client_type.resolve_capabilities(PROVIDER_CAPABILITIES[provider]),
                 base_url=base_url,
                 extra_body=controls,
             )
@@ -1134,9 +1129,7 @@ async def test_provider_chat_translated_conversation(
         cassettes = [_with_unmodelled_output_extensions(cassette) for cassette in cassettes]
     first = cassettes[0]["request"]["body"]
     responses = downstream == "responses"
-    capabilities = PROVIDER_CLIENTS[provider, endpoint].resolve_capabilities(
-        PROVIDER_CAPABILITIES[provider]
-    )
+    capabilities = PROVIDER_CLIENTS[provider, endpoint]._build_capabilities()
     history_key = "input" if responses else "messages"
     caller_input = _responses_caller_input if responses else _messages_caller_input
     if scenario in GEMINI_COMBINED_SCENARIOS:
@@ -1294,7 +1287,7 @@ async def test_provider_chat_translated_conversation(
             reasoning = "".join(
                 part.text for item in thoughts for part in (item.content or item.summary)
             )
-            if capabilities.thinking == "raw":
+            if capabilities.reasoning_representation(first["model"]) == "raw":
                 assert all(not item.summary for item in thoughts)
             else:
                 assert all(not item.content for item in thoughts)
@@ -1408,7 +1401,6 @@ async def test_gemini_normalized_signature_conversation(scenario):
                 transport,
                 api_key="test-key",
                 base_url=base_url,
-                capabilities=PROVIDER_CAPABILITIES["gemini"],
                 extra_body={
                     key: recorded[key]
                     for key in ("reasoning_effort", "tool_choice", "parallel_tool_calls")
@@ -1798,7 +1790,6 @@ async def test_provider_normalized_messages_conversation(provider, scenario):
             client = PROVIDER_CLIENTS[provider, "messages"](
                 transport,
                 api_key="test-key",
-                capabilities=PROVIDER_CAPABILITIES[provider],
                 base_url=cassette["upstream_url"].removesuffix("/v1/messages"),
             )
             before = request.model_copy(deep=True)

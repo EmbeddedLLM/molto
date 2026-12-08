@@ -329,6 +329,7 @@ class AnthropicMessagesClient(
 
     DEFAULT_BASE_URL = "https://api.anthropic.com"
     REQUEST_MODEL = AnthropicMessagesCreateRequest
+    THINKING = "summary"
 
     def _make_anthropic_client(self) -> AsyncAnthropic:
         return AsyncAnthropic(
@@ -677,7 +678,9 @@ class AnthropicMessagesClient(
                     block = event.content_block
                     if block.type == "thinking":
                         part: Thinking | TextOutput | ToolCall | SearchCall | SearchResult = (
-                            self._classify_thinking(block.thinking, signature=block.signature)
+                            self._classify_thinking(
+                                block.thinking, model=request.model, signature=block.signature
+                            )
                         )
                     elif block.type == "text":
                         part = TextOutput(content=block.text)
@@ -748,7 +751,9 @@ class AnthropicMessagesClient(
                         state.content += delta.thinking
                         yield PartDeltaEvent(
                             index=part_indices[event.index],
-                            delta=self._classify_thinking_delta(delta.thinking),
+                            delta=self._classify_thinking_delta(
+                                delta.thinking, model=request.model
+                            ),
                         )
                     elif delta.type == "signature_delta" and isinstance(part, Thinking):
                         # An empty signature carries no state and must not
@@ -798,7 +803,9 @@ class AnthropicMessagesClient(
                     if isinstance(part, Thinking):
                         completed_part: (
                             Thinking | TextOutput | ToolCall | SearchCall | SearchResult
-                        ) = self._classify_thinking(state.content, signature=state.signature)
+                        ) = self._classify_thinking(
+                            state.content, model=request.model, signature=state.signature
+                        )
                     elif isinstance(part, SearchCall):
                         # JSON deltas replace the initial input snapshot, as in the SDK;
                         # partial parsing preserves interrupted calls without inventing results.

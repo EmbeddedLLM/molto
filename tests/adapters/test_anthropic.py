@@ -8,7 +8,7 @@ from anthropic import NotFoundError as AnthropicNotFoundError
 from anthropic.lib.streaming._messages import accumulate_event
 
 from molto.adapters.anthropic import AnthropicMessagesAdapter
-from molto.providers import PROVIDER_CAPABILITIES, ProviderCapabilities
+from molto.providers import ClientCapabilities
 from molto.types.anthropic_messages import (
     AnthropicMessagesCreateRequest,
     AnthropicMessagesStreamEvent,
@@ -43,7 +43,7 @@ from molto.types.normalized import (
 )
 from molto.utils.io import read_yaml
 
-_CAPABILITIES = PROVIDER_CAPABILITIES["anthropic"]
+_CAPABILITIES = ClientCapabilities(thinking="summary")
 
 
 def _request(**overrides) -> AnthropicMessagesCreateRequest:
@@ -56,7 +56,7 @@ def _request(**overrides) -> AnthropicMessagesCreateRequest:
     return AnthropicMessagesCreateRequest(**(body | overrides))
 
 
-def _normalize(request: AnthropicMessagesCreateRequest, capabilities: ProviderCapabilities):
+def _normalize(request: AnthropicMessagesCreateRequest, capabilities: ClientCapabilities):
     return AnthropicMessagesAdapter(capabilities).normalize_request(request)
 
 
@@ -71,7 +71,7 @@ def test_normalization_preserves_unsigned_raw_history(signature_fields):
             }
         ]
     )
-    normalized = _normalize(request, ProviderCapabilities(thinking="raw"))
+    normalized = _normalize(request, ClientCapabilities(thinking="raw"))
     assert normalized.input == [
         AssistantInput(content=[Thinking(content="Raw thought", summary="", signature=None)])
     ]
@@ -89,7 +89,7 @@ def test_normalization_preserves_summary_history(signature_fields: dict[str, str
         ]
     )
 
-    normalized = _normalize(request, ProviderCapabilities(thinking="summary"))
+    normalized = _normalize(request, ClientCapabilities(thinking="summary"))
     assert normalized.input == [
         AssistantInput(
             content=[
@@ -494,7 +494,7 @@ async def _native_stream(
         yield event
 
 
-def _adapter(capabilities: ProviderCapabilities = _CAPABILITIES):
+def _adapter(capabilities: ClientCapabilities = _CAPABILITIES):
     adapter = AnthropicMessagesAdapter(capabilities)
     request = adapter.normalize_request(_request())
     return adapter, request
@@ -507,13 +507,13 @@ _MESSAGE_END = ResponseEndEvent(id="msg_123", created_at=1, model="m", terminati
 @pytest.mark.parametrize(
     ("capabilities", "delta"),
     [
-        (PROVIDER_CAPABILITIES["vllm"], ThinkingDelta(content_delta="raw")),
+        (ClientCapabilities(thinking="raw"), ThinkingDelta(content_delta="raw")),
         (_CAPABILITIES, ThinkingDelta(summary_delta="summary")),
     ],
     ids=["raw", "summary"],
 )
 async def test_projection_collapses_either_thinking_representation(
-    capabilities: ProviderCapabilities, delta: ThinkingDelta
+    capabilities: ClientCapabilities, delta: ThinkingDelta
 ) -> None:
     adapter, request = _adapter(capabilities)
 
@@ -555,7 +555,7 @@ async def test_projection_skips_empty_thinking_delta() -> None:
 
 async def test_projection_supports_official_empty_summary_start() -> None:
     """Ensures signed summaries preserve their text and signature under both output policies."""
-    adapter, request = _adapter(ProviderCapabilities(thinking="summary"))
+    adapter, request = _adapter(ClientCapabilities(thinking="summary"))
 
     events = [
         event
@@ -626,7 +626,7 @@ async def test_projection_streams_first_representation_per_block(first) -> None:
 @pytest.mark.parametrize("signature", [None, ""])
 async def test_projection_preserves_unsigned_summary_completion(signature: str | None) -> None:
     """Ensures missing output signatures do not discard streamed reasoning summaries."""
-    adapter, request = _adapter(ProviderCapabilities(thinking="summary"))
+    adapter, request = _adapter(ClientCapabilities(thinking="summary"))
 
     events = [
         event

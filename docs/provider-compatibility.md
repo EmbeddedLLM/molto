@@ -41,11 +41,11 @@ The [reasoning guide](reasoning.md) describes profile selection, wire labels, si
 
 Messages thinking-capability lookup recognizes the `claude-...` portion regardless of provider, route, or inference-profile prefixes. For example, `us.anthropic.claude-haiku-4-5-20251001-v1:0` uses the manual thinking budget, while `global.anthropic.claude-sonnet-5` uses adaptive thinking. The exact supplied model ID stays unchanged on the wire.
 
-OpenRouter accepts `format="unknown"` on raw-only Responses reasoning. Translated history omits this encoding label. Named formats and formatted summary or signature state reject. Fireworks and OpenRouter both follow the explicit Responses labels. Their raw profiles classify reasoning only when it arrives through Chat or Messages.
+OpenRouter accepts `format="unknown"` on raw-only Responses reasoning. Translated history omits this encoding label. Named formats and formatted summary or signature state reject. Fireworks and OpenRouter both follow the explicit Responses labels. Their clients classify reasoning only when it arrives through Chat or Messages: Fireworks as raw, and OpenRouter by model name.
 
-Bedrock Chat uses raw classification and the `reasoning` field for GPT-OSS 20B on Oregon Mantle. A runtime probe returned literal `<reasoning>` tags in ordinary content, which remains visible text. Signed Bedrock Messages thinking uses its summary profile. The selected model and endpoint determine which features are available.
+Bedrock classifies reasoning by model name, so GPT-OSS 20B on Oregon Mantle is raw. Bedrock Chat uses the `reasoning` field. A runtime probe returned literal `<reasoning>` tags in ordinary content, which remains visible text. Signed Claude thinking on Bedrock Messages is classified as a summary. The selected model and endpoint determine which features are available.
 
-Gemini uses the summary profile and the `google` Chat signature namespace. Its `extra_content.google.thought` marker identifies summary text. A streamed tool signature can accompany the first arguments. A message signature can arrive after the final text chunk. Continuation restores those attachments. Google describes the exposed text as a thought summary. [Google OpenAI compatibility](https://ai.google.dev/gemini-api/docs/openai)
+Gemini uses summary classification and the `google` Chat signature namespace. Its `extra_content.google.thought` marker identifies summary text. A streamed tool signature can accompany the first arguments. A message signature can arrive after the final text chunk. Continuation restores those attachments. Google describes the exposed text as a thought summary. [Google OpenAI compatibility](https://ai.google.dev/gemini-api/docs/openai)
 
 Gemini repairs missing streamed tool indices from first-seen call IDs or the sole known call. Repaired fragments omit repeated IDs so SDK accumulation retains the original call ID. Native chunks with indices pass through directly.
 

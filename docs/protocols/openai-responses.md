@@ -17,7 +17,7 @@ This guide describes the Responses wire contract and both directions of translat
 | Implemented modes         | Streaming and non-streaming             |
 | Other upstream endpoints  | `chat/completions`, `messages`          |
 
-`endpoint` selects the upstream wire protocol, `provider` selects the serving implementation and capability profile, and `base_url` selects only the HTTP destination. Molto never infers provider behavior from a URL.
+`endpoint` selects the upstream wire protocol, `provider` selects the serving implementation and its registered clients, and `base_url` selects only the HTTP destination. Molto never infers provider behavior from a URL.
 
 ## When to use Responses
 
@@ -368,7 +368,7 @@ A Responses stream can fail after HTTP `200`: the SDK raises `APIError` on the c
 - prompt-cache intent under the [shared mapping policy](../README.md#prompt-caching), including silent key omission and `30m` to `1h` mapping on Messages;
 - user-message boundaries and ordered text and image parts;
 - source-backed response ID, model, text, reasoning, and function argument deltas;
-- raw reasoning versus reasoning summary after provider-capability classification;
+- raw reasoning versus reasoning summary after client classification;
 - function `call_id`, name, arguments, successful results, and ordering;
 - normalized termination distinctions and supported semantic usage; and
 - balanced Responses item and content lifecycles with stable generated IDs and monotonic sequence numbers.

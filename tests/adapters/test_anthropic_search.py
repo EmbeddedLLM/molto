@@ -3,7 +3,7 @@
 import pytest
 
 from molto.adapters.anthropic import AnthropicMessagesAdapter
-from molto.providers import PROVIDER_CAPABILITIES
+from molto.providers import ClientCapabilities
 from molto.types.anthropic_messages import AnthropicMessagesCreateRequest
 from molto.types.exceptions import UnsupportedInput
 from molto.types.normalized import (
@@ -36,7 +36,7 @@ from molto.utils.web_search import (
 
 def setup_adapter(citation_policy="drop"):
     adapter = AnthropicMessagesAdapter(
-        PROVIDER_CAPABILITIES["anthropic"], citation_policy=citation_policy
+        ClientCapabilities(thinking="summary"), citation_policy=citation_policy
     )
     request = adapter.normalize_request(
         AnthropicMessagesCreateRequest(

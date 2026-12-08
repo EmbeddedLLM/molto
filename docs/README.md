@@ -82,14 +82,14 @@ Four independent choices define a route:
 | ------------- | --------------------------------------------------------------------------------------------- |
 | Public method | Selects the downstream request and SDK event or response contract exposed to the application. |
 | `endpoint`    | Selects the upstream wire protocol and upstream client.                                       |
-| `provider`    | Selects the serving implementation and its immutable capability profile.                      |
+| `provider`    | Selects the serving implementation and its registered clients.                                |
 | `base_url`    | Selects only the HTTP destination.                                                            |
 
 See [hosted provider compatibility](provider-compatibility.md) for provider keys, exact destinations, history constraints, and the recorded/matched/synthetic evidence matrix.
 
 Molto never infers provider behavior from a hostname. When `provider` is omitted, the endpoint supplies a convenience default: OpenAI for Responses and Chat Completions, and Anthropic for Messages. An explicit provider overrides that default without changing the endpoint or base URL. Both native and translated routes require an explicit registration in `CLIENTS` for the selected pair; an explicit `base_url` does not bypass this requirement.
 
-The provider profile classifies unlabeled Chat and Messages reasoning. Responses labels raw text and summaries explicitly.
+The selected client classifies unlabeled Chat and Messages reasoning, by model name on hosts that serve mixed model families. Responses labels raw text and summaries explicitly.
 
 ## Reasoning
 
@@ -231,7 +231,7 @@ Protocol guides distinguish these current implementation gaps from information t
 
 ### Reasoning
 
-Responses preserves raw content, summaries, and opaque state independently. Chat and Messages each project one text representation. Their inbound provider profile classifies returned text again when it enters continuation history. See [Reasoning and signatures](reasoning.md).
+Responses preserves raw content, summaries, and opaque state independently. Chat and Messages each project one text representation. The selected client classifies returned text again when it enters continuation history. See [Reasoning and signatures](reasoning.md).
 
 ### Opaque continuation state
 

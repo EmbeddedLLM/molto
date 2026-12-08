@@ -5,7 +5,7 @@ import pytest
 from openai import NotFoundError
 
 from molto.adapters.openai import OpenAIChatCompletionsAdapter, OpenAIResponsesAdapter
-from molto.providers import PROVIDER_CAPABILITIES, ProviderCapabilities
+from molto.providers import ClientCapabilities
 from molto.types.exceptions import ModelNotFoundError, UnsupportedInput
 from molto.types.normalized import (
     AssistantInput,
@@ -37,8 +37,9 @@ from molto.types.openai_responses import (
     OpenAIResponsesResponse,
 )
 from molto.upstream.openai import OpenAIChatCompletionsClient, OpenAIResponsesClient
+from molto.upstream.registry import CLIENTS
 
-_CAPABILITIES = PROVIDER_CAPABILITIES["openai"]
+_CAPABILITIES = ClientCapabilities(thinking="summary")
 
 
 @pytest.mark.parametrize(
@@ -150,7 +151,7 @@ def test_responses_normalizes_assistant_messages_without_flattening_parts():
 
 def test_chat_normalizes_complete_assistant_messages_without_flattening_parts():
     """Ensures Chat retains multipart, reasoning-only, empty, and adjacent assistant messages."""
-    request = OpenAIChatCompletionsAdapter(PROVIDER_CAPABILITIES["vllm"]).normalize_request(
+    request = OpenAIChatCompletionsAdapter(ClientCapabilities(thinking="raw")).normalize_request(
         OpenAIChatCompletionsCreateRequest(
             model="m",
             messages=[
@@ -588,7 +589,7 @@ async def _stream(*events: ModelResponseStreamEvent) -> AsyncIterator[ModelRespo
         yield event
 
 
-def _responses_adapter(capabilities: ProviderCapabilities):
+def _responses_adapter(capabilities: ClientCapabilities):
     adapter = OpenAIResponsesAdapter(capabilities)
     request = adapter.normalize_request(
         OpenAIResponsesCreateRequest(input="Question", model="m", stream=True)
@@ -596,7 +597,7 @@ def _responses_adapter(capabilities: ProviderCapabilities):
     return adapter, request
 
 
-def _chat_adapter(capabilities: ProviderCapabilities):
+def _chat_adapter(capabilities: ClientCapabilities):
     adapter = OpenAIChatCompletionsAdapter(capabilities)
     request = adapter.normalize_request(
         OpenAIChatCompletionsCreateRequest(
@@ -728,7 +729,7 @@ async def test_responses_response_projection_rejects_missing_terminal_event() ->
 
 
 async def test_chat_response_projection_accumulates_projected_chunks() -> None:
-    adapter, request = _chat_adapter(PROVIDER_CAPABILITIES["vllm"])
+    adapter, request = _chat_adapter(ClientCapabilities(thinking="raw"))
 
     response = await adapter.project_response(
         adapter.project_events(
@@ -850,7 +851,7 @@ async def test_chat_projection_carries_either_reasoning_representation(
     provider, part, deltas, expected
 ) -> None:
     """Ensures Chat reasoning carries raw text or a summary whatever the provider profile."""
-    adapter, request = _chat_adapter(PROVIDER_CAPABILITIES[provider])
+    adapter, request = _chat_adapter(CLIENTS[provider, "responses"]._build_capabilities())
     completed = Thinking(
         content=part.content + "".join(delta.content_delta or "" for delta in deltas),
         summary=part.summary + "".join(delta.summary_delta or "" for delta in deltas),
@@ -895,14 +896,14 @@ async def test_chat_response_projection_rejects_missing_finish_reason() -> None:
     ("capabilities", "part", "added_type", "done_types", "field"),
     [
         (
-            PROVIDER_CAPABILITIES["vllm"],
+            ClientCapabilities(thinking="raw"),
             Thinking(content="Raw thought", summary=""),
             "response.content_part.added",
             ("response.reasoning_text.done", "response.content_part.done"),
             "content",
         ),
         (
-            PROVIDER_CAPABILITIES["openai"],
+            ClientCapabilities(thinking="summary"),
             Thinking(content="", summary="Summary", signature="opaque-state"),
             "response.reasoning_summary_part.added",
             ("response.reasoning_summary_text.done", "response.reasoning_summary_part.done"),
@@ -912,7 +913,7 @@ async def test_chat_response_projection_rejects_missing_finish_reason() -> None:
     ids=["raw", "summary"],
 )
 async def test_responses_projection_completes_thinking_text_arriving_without_deltas(
-    capabilities: ProviderCapabilities,
+    capabilities: ClientCapabilities,
     part: Thinking,
     added_type: str,
     done_types: tuple[str, str],
@@ -960,7 +961,7 @@ async def test_responses_projection_completes_thinking_text_arriving_without_del
     ),
     [
         (
-            PROVIDER_CAPABILITIES["openai"],
+            ClientCapabilities(thinking="summary"),
             Thinking(content="", summary="", signature=None),
             (
                 ThinkingDelta(summary_delta="I am"),
@@ -976,7 +977,7 @@ async def test_responses_projection_completes_thinking_text_arriving_without_del
             "summary",
         ),
         (
-            PROVIDER_CAPABILITIES["vllm"],
+            ClientCapabilities(thinking="raw"),
             Thinking(content="", summary="", signature=None),
             (
                 ThinkingDelta(content_delta="I am"),
@@ -988,7 +989,7 @@ async def test_responses_projection_completes_thinking_text_arriving_without_del
             "content",
         ),
         (
-            PROVIDER_CAPABILITIES["vllm"],
+            ClientCapabilities(thinking="raw"),
             Thinking(content="I", summary="", signature=None),
             (
                 ThinkingDelta(content_delta=" am"),
@@ -1003,7 +1004,7 @@ async def test_responses_projection_completes_thinking_text_arriving_without_del
     ids=["summary-empty-start", "raw-empty-start", "raw-non-empty-start"],
 )
 async def test_responses_projection_preserves_streamed_reasoning(
-    capabilities: ProviderCapabilities,
+    capabilities: ClientCapabilities,
     start: Thinking,
     deltas: tuple[ThinkingDelta, ...],
     completed: Thinking,
@@ -1038,7 +1039,7 @@ async def test_responses_projection_preserves_streamed_reasoning(
 
 
 async def test_responses_projection_preserves_signature_only_reasoning_snapshots() -> None:
-    adapter, request = _responses_adapter(PROVIDER_CAPABILITIES["openai"])
+    adapter, request = _responses_adapter(ClientCapabilities(thinking="summary"))
 
     events = [
         event
@@ -1075,7 +1076,7 @@ async def test_responses_projection_preserves_signature_only_reasoning_snapshots
 
 
 @pytest.mark.parametrize(
-    "capabilities", [PROVIDER_CAPABILITIES["openai"], PROVIDER_CAPABILITIES["vllm"]]
+    "capabilities", [ClientCapabilities(thinking="summary"), ClientCapabilities(thinking="raw")]
 )
 @pytest.mark.parametrize("populated_start", [True, False])
 async def test_responses_projection_preserves_both_text_lifecycles(
@@ -1343,7 +1344,7 @@ async def test_responses_projection_generates_prefixed_item_ids(
             {"role": "assistant", "content": None, "reasoning_content": ""},
         ),
         (
-            PROVIDER_CAPABILITIES["vllm"],
+            ClientCapabilities(thinking="raw"),
             Thinking(content="Raw thought", summary=""),
             {"role": "assistant", "content": None, "reasoning_content": "Raw thought"},
         ),
@@ -1370,7 +1371,7 @@ async def test_responses_projection_generates_prefixed_item_ids(
     ],
 )
 async def test_chat_projection_initial_chunk_matches_first_part(
-    capabilities: ProviderCapabilities,
+    capabilities: ClientCapabilities,
     part: Thinking | TextOutput | ToolCall,
     expected_delta: dict,
 ) -> None:
@@ -1449,7 +1450,7 @@ async def test_chat_projection_preserves_non_empty_later_part_starts() -> None:
 async def test_responses_projection_seeds_lifecycle_from_non_empty_part_starts() -> None:
     # A non-empty start snapshot opens the Responses text lifecycle with that
     # text, keeping the stream consistent with the completed item.
-    adapter, request = _responses_adapter(PROVIDER_CAPABILITIES["vllm"])
+    adapter, request = _responses_adapter(ClientCapabilities(thinking="raw"))
 
     events = [
         event
@@ -1646,7 +1647,7 @@ def test_chat_normalizes_marked_text_arrays_without_merging_parts(role):
 async def test_chat_reasoning_run_signatures_and_collection(raw_first):
     """Ensures reasoning streams immediately and signatures flush at their attachment boundaries."""
     adapter, request = _chat_adapter(
-        ProviderCapabilities(
+        ClientCapabilities(
             thinking="raw", chat_reasoning_field="reasoning", chat_signature_namespace="issuer"
         )
     )

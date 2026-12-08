@@ -5,9 +5,10 @@ from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal, cast
+from typing import Literal, cast, get_args
 
-from molto.providers import DEFAULT_PROVIDER_BY_ENDPOINT, PROVIDER_CAPABILITIES, Endpoint, Provider
+from molto.providers import DEFAULT_PROVIDER_BY_ENDPOINT, Endpoint, Provider
+from molto.upstream.registry import CLIENTS
 
 CASSETTE_DIR = Path(__file__).parent / "cassettes"
 Mode = Literal["stream", "non_stream"]
@@ -64,6 +65,16 @@ class Cassette:
     turn: int
 
 
+def _provider_thinking(provider: Provider) -> str | None:
+    """Return a provider's declared reasoning classification for fixture validation.
+
+    Matched fixtures label a provider's profile on any protocol, including pairs
+    without a registered client, so the value comes from any client of that provider.
+    Mixed-model hosts declare `None`, which matches neither fixed scenario profile.
+    """
+    return next(client.THINKING for (name, _), client in CLIENTS.items() if name == provider)
+
+
 def parse_cassette(path: Path) -> Cassette:
     match = _FILENAME.fullmatch(path.name)
     if match is None:
@@ -71,10 +82,8 @@ def parse_cassette(path: Path) -> Cassette:
             f"Invalid cassette filename {path}; expected provider-endpoint-mode-turn.yaml"
         )
     provider = match["provider"]
-    if provider not in PROVIDER_CAPABILITIES:
-        raise ValueError(
-            f"Unsupported provider profile {provider!r} in {path}; update PROVIDER_CAPABILITIES"
-        )
+    if provider not in get_args(Provider):
+        raise ValueError(f"Unsupported provider {provider!r} in {path}; update Provider")
     return Cassette(
         path,
         path.parent.name,
@@ -226,7 +235,7 @@ def public_conversations(root: Path) -> tuple[Conversation, ...]:
             raise ValueError(f"Error scenario in {root}; use matched error assertions instead")
         if conversation.endpoint not in scenario_protocols[scenario]:
             raise ValueError(f"Unsupported endpoint in {conversation.id}")
-        thinking = PROVIDER_CAPABILITIES[conversation.provider].thinking
+        thinking = _provider_thinking(conversation.provider)
         if (scenario == "reasoning_raw" and thinking != "raw") or (
             scenario in ENCRYPTED_SCENARIOS and thinking != "summary"
         ):

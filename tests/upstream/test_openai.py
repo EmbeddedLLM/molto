@@ -13,7 +13,7 @@ from openai.types.responses import ResponseOutputItem
 from molto import Molto
 from molto.adapters.openai import OpenAIChatCompletionsAdapter, OpenAIResponsesAdapter
 from molto.core import VLLM_DUMMY_API_KEY
-from molto.providers import PROVIDER_CAPABILITIES, ProviderCapabilities
+from molto.providers import ClientCapabilities
 from molto.types.exceptions import (
     AuthenticationError,
     ContextLengthExceededError,
@@ -64,10 +64,29 @@ from molto.upstream.openai import (
     OpenAIResponsesClient,
     _search_parts,
 )
+from molto.upstream.registry import CLIENTS
 from molto.utils.test import collect_sdk_response
 
-OPENAI_CAPABILITIES = PROVIDER_CAPABILITIES["openai"]
-VLLM_CAPABILITIES = PROVIDER_CAPABILITIES["vllm"]
+OPENAI_CAPABILITIES = ClientCapabilities(thinking="summary")
+VLLM_CAPABILITIES = ClientCapabilities(thinking="raw")
+
+
+class RawOpenAIResponsesClient(OpenAIResponsesClient):
+    """`OpenAIResponsesClient` classifying unlabeled reasoning as raw text."""
+
+    THINKING = "raw"
+
+
+class RawOpenAIChatCompletionsClient(OpenAIChatCompletionsClient):
+    """`OpenAIChatCompletionsClient` classifying unlabeled reasoning as raw text."""
+
+    THINKING = "raw"
+
+
+def _client_with(client_type, capabilities, http_client):
+    """Build `client_type` with the reasoning classification that `capabilities` names."""
+    client_class = type(client_type.__name__, (client_type,), {"THINKING": capabilities.thinking})
+    return client_class(http_client)
 
 
 def _unexpected_http(request: httpx.Request) -> httpx.Response:
@@ -234,9 +253,9 @@ def test_chat_completions_adapter_classifies_ambiguous_reasoning_history(
         stream=True,
     )
 
-    normalized = OpenAIChatCompletionsAdapter(PROVIDER_CAPABILITIES[provider]).normalize_request(
-        request
-    )
+    normalized = OpenAIChatCompletionsAdapter(
+        CLIENTS[provider, "chat/completions"]._build_capabilities()
+    ).normalize_request(request)
 
     assert normalized.input == [AssistantInput(content=[expected, TextOutput(content="Answer")])]
 
@@ -1877,7 +1896,7 @@ async def test_responses_events_translate_native_sdk_events(monkeypatch: pytest.
             yield event
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(_unexpected_http)) as http_client:
-        client = OpenAIResponsesClient(http_client, capabilities=OPENAI_CAPABILITIES)
+        client = OpenAIResponsesClient(http_client)
         monkeypatch.setattr(client, "native_events", stub_native_events)
 
         events = [
@@ -1985,7 +2004,7 @@ async def test_responses_events_normalize_explicit_reasoning_summary(
             yield event
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(_unexpected_http)) as http_client:
-        client = OpenAIResponsesClient(http_client, capabilities=OPENAI_CAPABILITIES)
+        client = OpenAIResponsesClient(http_client)
         monkeypatch.setattr(client, "native_events", stub_native_events)
         events = [event async for event in client.events(NormalizedRequest(model="m"))]
 
@@ -2101,7 +2120,7 @@ async def test_responses_events_preserve_completely_empty_reasoning_part(
             yield event
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(_unexpected_http)) as http_client:
-        client = OpenAIResponsesClient(http_client, capabilities=OPENAI_CAPABILITIES)
+        client = OpenAIResponsesClient(http_client)
         monkeypatch.setattr(client, "native_events", stub_native_events)
         events = [event async for event in client.events(NormalizedRequest(model="m"))]
 
@@ -2159,7 +2178,7 @@ async def test_responses_events_preserve_encrypted_only_reasoning_part(
             yield event
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(_unexpected_http)) as http_client:
-        client = OpenAIResponsesClient(http_client, capabilities=OPENAI_CAPABILITIES)
+        client = OpenAIResponsesClient(http_client)
         monkeypatch.setattr(client, "native_events", stub_native_events)
         events = [event async for event in client.events(NormalizedRequest(model="m"))]
 
@@ -2200,7 +2219,7 @@ async def test_responses_events_start_signed_reasoning_part_immediately(
         )
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(_unexpected_http)) as http_client:
-        client = OpenAIResponsesClient(http_client, capabilities=OPENAI_CAPABILITIES)
+        client = OpenAIResponsesClient(http_client)
         monkeypatch.setattr(client, "native_events", stub_native_events)
         stream = client.events(NormalizedRequest(model="m"))
         first = await anext(stream)
@@ -2232,7 +2251,7 @@ async def test_responses_events_start_signed_reasoning_part_immediately(
 )
 async def test_responses_events_preserve_reasoning_added_snapshot(
     monkeypatch: pytest.MonkeyPatch,
-    capabilities: ProviderCapabilities,
+    capabilities: ClientCapabilities,
     added_content: list[dict[str, object]],
     added_summary: list[dict[str, object]],
     expected_part: Thinking,
@@ -2257,7 +2276,7 @@ async def test_responses_events_preserve_reasoning_added_snapshot(
         )
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(_unexpected_http)) as http_client:
-        client = OpenAIResponsesClient(http_client, capabilities=capabilities)
+        client = _client_with(OpenAIResponsesClient, capabilities, http_client)
         monkeypatch.setattr(client, "native_events", stub_native_events)
         stream = client.events(NormalizedRequest(model="m"))
         first = await anext(stream)
@@ -2346,7 +2365,7 @@ async def test_responses_events_preserve_unsigned_summary_completion(
             yield event
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(_unexpected_http)) as http_client:
-        client = OpenAIResponsesClient(http_client, capabilities=OPENAI_CAPABILITIES)
+        client = OpenAIResponsesClient(http_client)
         monkeypatch.setattr(client, "native_events", stub_native_events)
         events = [event async for event in client.events(NormalizedRequest(model="m"))]
 
@@ -2408,7 +2427,7 @@ async def test_responses_events_preserve_reasoning_added_snapshot_and_deltas(
             yield event
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(_unexpected_http)) as http_client:
-        client = OpenAIResponsesClient(http_client, capabilities=VLLM_CAPABILITIES)
+        client = RawOpenAIResponsesClient(http_client)
         monkeypatch.setattr(client, "native_events", stub_native_events)
         events = [event async for event in client.events(NormalizedRequest(model="m"))]
 
@@ -2437,7 +2456,7 @@ async def test_responses_events_start_empty_reasoning_immediately(
         )
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(_unexpected_http)) as http_client:
-        client = OpenAIResponsesClient(http_client, capabilities=VLLM_CAPABILITIES)
+        client = RawOpenAIResponsesClient(http_client)
         monkeypatch.setattr(client, "native_events", stub_native_events)
         stream = client.events(NormalizedRequest(model="m"))
         assert await anext(stream) == PartStartEvent(
@@ -2481,7 +2500,7 @@ async def test_responses_events_complete_reasoning_part_without_deltas(
             yield event
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(_unexpected_http)) as http_client:
-        client = OpenAIResponsesClient(http_client, capabilities=VLLM_CAPABILITIES)
+        client = RawOpenAIResponsesClient(http_client)
         monkeypatch.setattr(client, "native_events", stub_native_events)
         events = [event async for event in client.events(NormalizedRequest(model="m"))]
 
@@ -2577,7 +2596,7 @@ async def test_responses_adapter_projects_encrypted_only_reasoning_lifecycle() -
 
 @pytest.mark.parametrize("capabilities", [VLLM_CAPABILITIES, OPENAI_CAPABILITIES])
 async def test_responses_adapter_omits_empty_reasoning_part_lifecycle(
-    capabilities: ProviderCapabilities,
+    capabilities: ClientCapabilities,
 ) -> None:
     # A reasoning part with no content, summary, signature, or deltas carries no
     # projectable state, so only its item lifecycle is emitted. Native Responses
@@ -2736,7 +2755,7 @@ async def test_responses_events_translate_non_empty_part_added_snapshots(
 
     async def collect(
         selected_events: list[OpenAIResponsesStreamEvent],
-        capabilities: ProviderCapabilities,
+        capabilities: ClientCapabilities,
     ) -> list[ModelResponseStreamEvent]:
         async def stub_native_events(
             native_request: OpenAIResponsesCreateRequest,
@@ -2747,7 +2766,7 @@ async def test_responses_events_translate_non_empty_part_added_snapshots(
         async with httpx.AsyncClient(
             transport=httpx.MockTransport(_unexpected_http)
         ) as http_client:
-            client = OpenAIResponsesClient(http_client, capabilities=capabilities)
+            client = _client_with(OpenAIResponsesClient, capabilities, http_client)
             monkeypatch.setattr(client, "native_events", stub_native_events)
             return [event async for event in client.events(NormalizedRequest(model="m"))]
 
@@ -2832,7 +2851,7 @@ async def test_responses_events_ignore_empty_reasoning_deltas(
             yield event
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(_unexpected_http)) as http_client:
-        client = OpenAIResponsesClient(http_client, capabilities=OPENAI_CAPABILITIES)
+        client = OpenAIResponsesClient(http_client)
         monkeypatch.setattr(client, "native_events", stub_native_events)
         events = [event async for event in client.events(NormalizedRequest(model="m"))]
 
@@ -2854,7 +2873,7 @@ async def test_responses_events_forward_same_provider_opaque_reasoning_state(
             yield
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(_unexpected_http)) as http_client:
-        client = OpenAIResponsesClient(http_client, capabilities=OPENAI_CAPABILITIES)
+        client = OpenAIResponsesClient(http_client)
         monkeypatch.setattr(client, "native_events", stub_native_events)
         events = [
             event
@@ -2944,7 +2963,7 @@ async def test_responses_events_ignore_native_sdk_events(
         yield native_event
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(_unexpected_http)) as http_client:
-        client = OpenAIResponsesClient(http_client, capabilities=OPENAI_CAPABILITIES)
+        client = OpenAIResponsesClient(http_client)
         monkeypatch.setattr(client, "native_events", stub_native_events)
 
         assert [event async for event in client.events(NormalizedRequest())] == []
@@ -3001,7 +3020,7 @@ async def test_responses_events_retain_incomplete_reason(
             yield event
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(_unexpected_http)) as http_client:
-        client = OpenAIResponsesClient(http_client, capabilities=OPENAI_CAPABILITIES)
+        client = OpenAIResponsesClient(http_client)
         monkeypatch.setattr(client, "native_events", stub_native_events)
         events = [event async for event in client.events(NormalizedRequest(model="m"))]
 
@@ -3069,7 +3088,7 @@ async def test_responses_events_translate_function_call_lifecycle(
             yield native_event
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(_unexpected_http)) as http_client:
-        client = OpenAIResponsesClient(http_client, capabilities=OPENAI_CAPABILITIES)
+        client = OpenAIResponsesClient(http_client)
         monkeypatch.setattr(client, "native_events", stub_native_events)
 
         events = [event async for event in client.events(NormalizedRequest(model="m"))]
@@ -3126,7 +3145,7 @@ async def test_responses_events_reject_programmatic_function_call(
         yield native_event
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(_unexpected_http)) as http_client:
-        client = OpenAIResponsesClient(http_client, capabilities=OPENAI_CAPABILITIES)
+        client = OpenAIResponsesClient(http_client)
         monkeypatch.setattr(client, "native_events", stub_native_events)
 
         with pytest.raises(ValueError, match="Only direct"):
@@ -3214,7 +3233,7 @@ async def test_chat_completions_events_preserve_multiple_tool_call_indices(
             yield native_chunk
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(_unexpected_http)) as http_client:
-        client = OpenAIChatCompletionsClient(http_client, capabilities=OPENAI_CAPABILITIES)
+        client = OpenAIChatCompletionsClient(http_client)
         monkeypatch.setattr(client, "native_events", stub_native_events)
         events = [event async for event in client.events(NormalizedRequest(model="m"))]
 
@@ -3281,7 +3300,7 @@ async def test_chat_completions_events_reject_noncontiguous_tool_call_deltas(
             yield native_chunk
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(_unexpected_http)) as http_client:
-        client = OpenAIChatCompletionsClient(http_client, capabilities=OPENAI_CAPABILITIES)
+        client = OpenAIChatCompletionsClient(http_client)
         monkeypatch.setattr(client, "native_events", stub_native_events)
 
         with pytest.raises(ValueError, match="must be contiguous by index"):
@@ -3305,7 +3324,7 @@ async def test_chat_completions_events_reject_noncontiguous_tool_call_deltas(
 )
 async def test_chat_completions_events_translate_native_sdk_chunks(
     monkeypatch: pytest.MonkeyPatch,
-    capabilities: ProviderCapabilities,
+    capabilities: ClientCapabilities,
     thinking_delta: ThinkingDelta,
     thinking: Thinking,
 ):
@@ -3335,7 +3354,7 @@ async def test_chat_completions_events_translate_native_sdk_chunks(
             yield chunk
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(_unexpected_http)) as http_client:
-        client = OpenAIChatCompletionsClient(http_client, capabilities=capabilities)
+        client = _client_with(OpenAIChatCompletionsClient, capabilities, http_client)
         monkeypatch.setattr(client, "native_events", stub_native_events)
 
         events = [
@@ -3411,7 +3430,7 @@ async def test_chat_completions_events_omit_empty_reasoning_part(
             yield chunk
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(_unexpected_http)) as http_client:
-        client = OpenAIChatCompletionsClient(http_client, capabilities=VLLM_CAPABILITIES)
+        client = RawOpenAIChatCompletionsClient(http_client)
         monkeypatch.setattr(client, "native_events", stub_native_events)
         events = [event async for event in client.events(NormalizedRequest(model="m"))]
 
@@ -3452,7 +3471,7 @@ async def test_chat_completions_events_interleave_reasoning_and_text(
             yield chunk
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(_unexpected_http)) as http_client:
-        client = OpenAIChatCompletionsClient(http_client, capabilities=VLLM_CAPABILITIES)
+        client = RawOpenAIChatCompletionsClient(http_client)
         monkeypatch.setattr(client, "native_events", stub_native_events)
         events = [event async for event in client.events(NormalizedRequest(model="m"))]
 
@@ -3490,7 +3509,7 @@ async def test_chat_completions_events_reject_empty_native_stream(
             yield
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(_unexpected_http)) as http_client:
-        client = OpenAIChatCompletionsClient(http_client, capabilities=VLLM_CAPABILITIES)
+        client = RawOpenAIChatCompletionsClient(http_client)
         monkeypatch.setattr(client, "native_events", stub_native_events)
 
         with pytest.raises(
@@ -3515,7 +3534,7 @@ async def test_chat_completions_events_retain_finish_reason(
             yield chunk
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(_unexpected_http)) as http_client:
-        client = OpenAIChatCompletionsClient(http_client, capabilities=VLLM_CAPABILITIES)
+        client = RawOpenAIChatCompletionsClient(http_client)
         monkeypatch.setattr(client, "native_events", stub_native_events)
         events = [event async for event in client.events(NormalizedRequest(model="m"))]
 
@@ -3566,9 +3585,8 @@ async def test_chat_completions_sdk_consumes_terminal_marker():
         return _sse_response(valid_chunk, "[DONE]", malformed_after_done)
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http_client:
-        client = OpenAIChatCompletionsClient(
+        client = RawOpenAIChatCompletionsClient(
             http_client,
-            capabilities=VLLM_CAPABILITIES,
             api_key="test-api-key",
         )
         request = OpenAIChatCompletionsCreateRequest(
@@ -3588,7 +3606,6 @@ async def test_responses_native_response_uses_openai_sdk_model():
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http_client:
         client = OpenAIResponsesClient(
             http_client,
-            capabilities=OPENAI_CAPABILITIES,
             api_key="test-api-key",
         )
         request = OpenAIResponsesCreateRequest(input="Hi", model="m", stream=False)
@@ -3614,7 +3631,6 @@ async def test_chat_completions_native_response_uses_openai_sdk_model():
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http_client:
         client = OpenAIChatCompletionsClient(
             http_client,
-            capabilities=OPENAI_CAPABILITIES,
             api_key="test-api-key",
         )
         request = OpenAIChatCompletionsCreateRequest(
@@ -3695,7 +3711,6 @@ async def test_native_events_normalize_authentication_error():
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http_client:
         client = OpenAIResponsesClient(
             http_client,
-            capabilities=OPENAI_CAPABILITIES,
             api_key="bad-key",
         )
         request = OpenAIResponsesCreateRequest(input="Hi", model="m", stream=True)
@@ -3724,7 +3739,7 @@ async def test_native_events_normalize_authentication_error():
 )
 async def test_missing_credentials_recognition_requires_sdk_type_and_message(client_type, error):
     async with httpx.AsyncClient() as http_client:
-        client = client_type(http_client, capabilities=OPENAI_CAPABILITIES)
+        client = client_type(http_client)
         with pytest.raises(type(error)) as exc_info:
             client._handle_error(error)
     assert exc_info.value is error
@@ -3737,7 +3752,7 @@ async def test_missing_credentials_recognizes_sdk_error_subclasses(client_type):
 
     error = CredentialsError("Missing credentials.")
     async with httpx.AsyncClient() as http_client:
-        client = client_type(http_client, capabilities=OPENAI_CAPABILITIES)
+        client = client_type(http_client)
         with pytest.raises(AuthenticationError) as exc_info:
             client._handle_error(error)
     assert exc_info.value.__cause__ is error
@@ -3759,7 +3774,7 @@ async def test_error_recognition_does_not_use_status_alone(
         body={"code": code},
     )
     async with httpx.AsyncClient(transport=httpx.MockTransport(_unexpected_http)) as http_client:
-        client = client_type(http_client, capabilities=OPENAI_CAPABILITIES)
+        client = client_type(http_client)
         with pytest.raises(APIStatusError) as exc_info:
             client._handle_error(error)
     assert exc_info.value is error
@@ -3787,7 +3802,7 @@ async def test_error_recognition_uses_code_and_sdk_class(
     response = httpx.Response(status, request=httpx.Request("POST", "https://example.test"))
     error = ProviderError("Provider failure", response=response, body={"code": code})
     async with httpx.AsyncClient(transport=httpx.MockTransport(_unexpected_http)) as http_client:
-        client = client_type(http_client, capabilities=OPENAI_CAPABILITIES)
+        client = client_type(http_client)
         with pytest.raises(normalized_type) as exc_info:
             client._handle_error(error)
     assert exc_info.value.__cause__ is error
@@ -3812,7 +3827,7 @@ async def test_context_stream_error_distinguishes_api_error_subclasses(status_er
         else StreamAPIError("Context exceeded", request=request, body=body)
     )
     async with httpx.AsyncClient(transport=httpx.MockTransport(_unexpected_http)) as http_client:
-        client = OpenAIResponsesClient(http_client, capabilities=OPENAI_CAPABILITIES)
+        client = OpenAIResponsesClient(http_client)
         with pytest.raises(ContextLengthExceededError) as exc_info:
             client._handle_error(error, response=response)
     assert exc_info.value.__cause__ is error
@@ -3825,7 +3840,7 @@ async def test_context_stream_error_requires_response():
     request = httpx.Request("POST", "https://example.test")
     error = APIError("Context exceeded", request=request, body={"code": "context_length_exceeded"})
     async with httpx.AsyncClient(transport=httpx.MockTransport(_unexpected_http)) as http_client:
-        client = OpenAIResponsesClient(http_client, capabilities=OPENAI_CAPABILITIES)
+        client = OpenAIResponsesClient(http_client)
         with pytest.raises(APIError) as exc_info:
             client._handle_error(error)
     assert exc_info.value is error
@@ -3837,7 +3852,7 @@ async def test_context_stream_error_recognition_ignores_status(status):
     response = httpx.Response(status, request=request)
     error = APIError("Context exceeded", request=request, body={"code": "context_length_exceeded"})
     async with httpx.AsyncClient(transport=httpx.MockTransport(_unexpected_http)) as http_client:
-        client = OpenAIResponsesClient(http_client, capabilities=OPENAI_CAPABILITIES)
+        client = OpenAIResponsesClient(http_client)
         with pytest.raises(ContextLengthExceededError) as exc_info:
             client._handle_error(error, response=response)
     assert exc_info.value.__cause__ is error
@@ -3897,14 +3912,12 @@ async def test_native_events_normalize_known_sdk_errors(endpoint: str):
         if endpoint == "responses":
             client = OpenAIResponsesClient(
                 http_client,
-                capabilities=OPENAI_CAPABILITIES,
                 api_key="test-api-key",
             )
             request = OpenAIResponsesCreateRequest(input="Hi", model="m", stream=True)
         else:
             client = OpenAIChatCompletionsClient(
                 http_client,
-                capabilities=OPENAI_CAPABILITIES,
                 api_key="test-api-key",
             )
             request = OpenAIChatCompletionsCreateRequest(
@@ -3960,9 +3973,7 @@ async def test_tool_lifecycle_closes_before_following_content(following):
     async with httpx.AsyncClient(
         transport=httpx.MockTransport(lambda _: _provider_stream(*chunks))
     ) as transport:
-        client = OpenAIChatCompletionsClient(
-            transport, capabilities=PROVIDER_CAPABILITIES["vllm"], api_key="test"
-        )
+        client = RawOpenAIChatCompletionsClient(transport, api_key="test")
         events = [
             event
             async for event in client.events(NormalizedRequest(model="synthetic", stream=True))
@@ -4009,9 +4020,7 @@ async def test_closed_tool_call_cannot_resume(following):
     async with httpx.AsyncClient(
         transport=httpx.MockTransport(lambda _: _provider_stream(*chunks))
     ) as transport:
-        client = OpenAIChatCompletionsClient(
-            transport, capabilities=PROVIDER_CAPABILITIES["vllm"], api_key="test"
-        )
+        client = RawOpenAIChatCompletionsClient(transport, api_key="test")
         with pytest.raises(ValueError, match="contiguous"):
             [
                 event
@@ -4041,7 +4050,7 @@ def test_translated_history_rejects_google_state(placement):
     original = deepcopy(message)
     request = OpenAIChatCompletionsCreateRequest(model="synthetic", messages=[message])
     with pytest.raises(UnsupportedInput, match="extra_content"):
-        OpenAIChatCompletionsAdapter(PROVIDER_CAPABILITIES["vllm"]).normalize_request(request)
+        OpenAIChatCompletionsAdapter(VLLM_CAPABILITIES).normalize_request(request)
     assert message == original
 
 
@@ -4145,9 +4154,7 @@ async def test_generic_chat_missing_index_fails_instead_of_losing_call():
             lambda _: _provider_stream(chunk, _provider_chunk({}, "tool_calls"))
         )
     ) as transport:
-        client = OpenAIChatCompletionsClient(
-            transport, capabilities=PROVIDER_CAPABILITIES["vllm"], api_key="test"
-        )
+        client = RawOpenAIChatCompletionsClient(transport, api_key="test")
         with pytest.raises(ValueError, match="require an index"):
             [
                 event
@@ -4172,9 +4179,7 @@ async def test_chat_translation_selects_choice_zero_by_index(usage_only):
     async with httpx.AsyncClient(
         transport=httpx.MockTransport(lambda _: _provider_stream(*chunks))
     ) as transport:
-        client = OpenAIChatCompletionsClient(
-            transport, capabilities=OPENAI_CAPABILITIES, api_key="test"
-        )
+        client = OpenAIChatCompletionsClient(transport, api_key="test")
         events = [
             event async for event in client.events(NormalizedRequest(model="m", stream=True))
         ]

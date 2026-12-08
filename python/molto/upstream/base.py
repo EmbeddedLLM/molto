@@ -1,13 +1,13 @@
 from abc import ABC, abstractmethod
 from collections.abc import AsyncIterator, Mapping
 from contextlib import aclosing
-from typing import Any, NoReturn
+from typing import Any, ClassVar, NoReturn
 
 from httpx import URL, AsyncClient, Headers, Request
 from openai import AsyncOpenAI, OpenAIError, omit
 from pydantic import BaseModel
 
-from molto.providers import ProviderCapabilities
+from molto.providers import ChatReasoningField, ClientCapabilities, ReasoningRepresentation
 from molto.types.normalized import (
     ModelResponseStreamEvent,
     NormalizedRequest,
@@ -25,35 +25,55 @@ class BaseClient[
     REQUEST_MODEL: type[NativeRequestT]
     REQUIRED_API_KEY: str | None = None
     REQUIRES_BASE_URL = False
+    # How unlabeled Chat or Messages reasoning text from this client's models is
+    # classified. `None` classifies by model name, for hosts with mixed model families.
+    THINKING: ClassVar[ReasoningRepresentation | None]
+    # Chat wire defaults. They apply to a Chat upstream request and also to
+    # translated Chat output, whichever client serves the call.
+    REASONING_FIELD: ClassVar[ChatReasoningField] = "reasoning_content"
+    SIGNATURE_NAMESPACE: ClassVar[str | None] = None
 
     @classmethod
-    def resolve_capabilities(cls, capabilities: ProviderCapabilities) -> ProviderCapabilities:
-        """Apply protocol-specific provider policy to the shared provider profile."""
-        return capabilities
+    def _build_capabilities(
+        cls,
+        *,
+        chat_reasoning_field: ChatReasoningField | None = None,
+        chat_signature_namespace: str | None = None,
+    ) -> ClientCapabilities:
+        """Combine this client's declared defaults with the caller's overrides."""
+        return ClientCapabilities(
+            thinking=cls.THINKING,
+            chat_reasoning_field=chat_reasoning_field or cls.REASONING_FIELD,
+            chat_signature_namespace=chat_signature_namespace or cls.SIGNATURE_NAMESPACE,
+        )
 
     def __init__(
         self,
         http_client: AsyncClient,
         *,
-        capabilities: ProviderCapabilities,
         api_key: str | None = None,
         base_url: str | None = None,
         extra_body: Mapping[str, Any] | None = None,
         extra_headers: Mapping[str, str] | None = None,
+        chat_reasoning_field: ChatReasoningField | None = None,
+        chat_signature_namespace: str | None = None,
     ) -> None:
         if self.REQUIRES_BASE_URL and not base_url:
             raise ValueError(f"{type(self).__name__} requires an explicit base_url.")
         self._http_client = http_client
         self._api_key = api_key
         self._base_url = base_url
-        self._capabilities = self.resolve_capabilities(capabilities)
+        self._capabilities = self._build_capabilities(
+            chat_reasoning_field=chat_reasoning_field,
+            chat_signature_namespace=chat_signature_namespace,
+        )
         self._extra_body = extra_body
         self._extra_headers = extra_headers
         self.response_headers = Headers()
 
     @property
-    def capabilities(self) -> ProviderCapabilities:
-        """The provider profile after this client's protocol-specific policy."""
+    def capabilities(self) -> ClientCapabilities:
+        """The translation settings this client resolved for the call."""
         return self._capabilities
 
     def _capture_response_headers(self, headers: Headers) -> None:
@@ -102,25 +122,29 @@ class BaseClient[
             raw_path += b"/"
         return Request("POST", base_url.copy_with(raw_path=raw_path + path.encode()))
 
-    def _classify_thinking(self, text: str, *, signature: str | None = None) -> Thinking:
-        """Place a protocol's ambiguous reasoning text in the provider's representation.
+    def _classify_thinking(
+        self, text: str, *, model: str | None, signature: str | None = None
+    ) -> Thinking:
+        """Place a protocol's ambiguous reasoning text in the model's representation.
 
         Chat Completions `reasoning_content` and Messages `thinking_delta` do not
-        say whether their text is raw reasoning or a summary; the provider
-        capability profile classifies it. Responses labels its reasoning events
+        say whether their text is raw reasoning or a summary; the client's
+        capabilities classify it. Responses labels its reasoning events
         explicitly and never uses this helper.
         """
+        raw = self._capabilities.reasoning_representation(model) == "raw"
         return Thinking(
-            content=text if self._capabilities.thinking == "raw" else "",
-            summary=text if self._capabilities.thinking == "summary" else "",
+            content=text if raw else "",
+            summary="" if raw else text,
             signature=signature or None,
         )
 
-    def _classify_thinking_delta(self, text: str) -> ThinkingDelta:
+    def _classify_thinking_delta(self, text: str, *, model: str | None) -> ThinkingDelta:
         """Classify one ambiguous reasoning text chunk as a normalized delta."""
+        raw = self._capabilities.reasoning_representation(model) == "raw"
         return ThinkingDelta(
-            content_delta=text if self._capabilities.thinking == "raw" else None,
-            summary_delta=text if self._capabilities.thinking == "summary" else None,
+            content_delta=text if raw else None,
+            summary_delta=None if raw else text,
         )
 
     @abstractmethod

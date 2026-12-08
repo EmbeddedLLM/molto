@@ -203,7 +203,7 @@ This relocation matches how vLLM itself handles a `tool_result` image through it
 
 Translated streams read the choice with index zero, even when the server sends other choices in separate chunks. Native streams retain all choices. A transition between reasoning and visible text closes the active part. Tool-call deltas use their call index. The first chunk for a call supplies its ID and function name. See [Chat fields and signatures](../reasoning.md#chat-fields-and-signatures) for reasoning aliases, Google thought markers, and signature attachments.
 
-Use a provider profile matching the selected server. The base URL only sets its destination.
+Select the provider matching the server. The base URL only sets its destination.
 
 The first native chunk supplies response ID, creation time, model, and source service-tier metadata. A supported `finish_reason` closes active parts, while a late usage chunk can update semantic usage before the normalized response ends. The stream must contain at least one chunk and a supported finish reason.
 

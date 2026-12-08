@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections import deque
 from collections.abc import AsyncIterator
 from contextlib import aclosing
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from typing import Any, Literal, NoReturn
 
 from httpx import Response
@@ -15,7 +15,7 @@ from openai import NotFoundError as OpenAINotFoundError
 from openai.types.responses import ResponseStreamEvent
 from pydantic import BaseModel, ValidationError
 
-from molto.providers import ChatReasoningField, ProviderCapabilities
+from molto.providers import ClientCapabilities
 from molto.types.exceptions import (
     AuthenticationError,
     ContextLengthExceededError,
@@ -409,6 +409,7 @@ class ResponsesClient(
 
     DEFAULT_BASE_URL = "https://api.openai.com/v1"
     REQUEST_MODEL = OpenAIResponsesCreateRequest
+    THINKING = "summary"
 
     def _reasoning_part(self, item: Any) -> Thinking:
         """Project a Responses reasoning item snapshot into a normalized part."""
@@ -943,16 +944,7 @@ class ChatCompletionsClient(
     # input endpoint rejects them, although its own SDK output carries them, opts in.
     OMIT_NULL_MESSAGE_FIELDS = False
     OMIT_INCLUDE_OBFUSCATION = False
-    REASONING_FIELD: ChatReasoningField = "reasoning_content"
-    SIGNATURE_NAMESPACE: str | None = None
-
-    @classmethod
-    def resolve_capabilities(cls, profile: ProviderCapabilities) -> ProviderCapabilities:
-        return replace(
-            profile,
-            chat_reasoning_field=profile.chat_reasoning_field or cls.REASONING_FIELD,
-            chat_signature_namespace=profile.chat_signature_namespace or cls.SIGNATURE_NAMESPACE,
-        )
+    THINKING = "summary"
 
     def _request_kwargs(
         self, request: OpenAIChatCompletionsCreateRequest | dict[str, Any]
@@ -1086,14 +1078,11 @@ class ChatCompletionsClient(
 
     @classmethod
     def _messages(
-        cls, request: NormalizedRequest, *, capabilities: ProviderCapabilities | None = None
+        cls, request: NormalizedRequest, *, capabilities: ClientCapabilities | None = None
     ) -> list[dict[str, Any]]:
-        namespace = (
-            capabilities.chat_signature_namespace if capabilities else None
-        ) or cls.SIGNATURE_NAMESPACE
-        reasoning_field = (
-            capabilities.chat_reasoning_field if capabilities else None
-        ) or cls.REASONING_FIELD
+        capabilities = capabilities or cls._build_capabilities()
+        namespace = capabilities.chat_signature_namespace
+        reasoning_field = capabilities.chat_reasoning_field
 
         def is_prefix(part: Any) -> bool:
             return bool(
@@ -1272,7 +1261,7 @@ class ChatCompletionsClient(
 
     @classmethod
     def _native_request(
-        cls, request: NormalizedRequest, *, capabilities: ProviderCapabilities | None = None
+        cls, request: NormalizedRequest, *, capabilities: ClientCapabilities | None = None
     ) -> OpenAIChatCompletionsCreateRequest:
         cls._validate_request(request)
         stream_options: dict[str, Any] = {}
@@ -1357,12 +1346,12 @@ class ChatCompletionsClient(
     async def _events(self, request: NormalizedRequest) -> AsyncIterator[ModelResponseStreamEvent]:
         native_request = self._native_request(request, capabilities=self._capabilities)
         async with aclosing(self.native_events(native_request)) as native_events:
-            async with aclosing(self._normalize_stream(native_events)) as events:
+            async with aclosing(self._normalize_stream(native_events, request.model)) as events:
                 async for event in events:
                     yield event
 
     async def _normalize_stream(
-        self, native_events: AsyncIterator[OpenAIChatCompletionsStreamChunk]
+        self, native_events: AsyncIterator[OpenAIChatCompletionsStreamChunk], model: str | None
     ) -> AsyncIterator[ModelResponseStreamEvent]:
         """Normalize native chunks without owning their transport lifecycle."""
         response_metadata: ResponseStartEvent | None = None
@@ -1390,7 +1379,7 @@ class ChatCompletionsClient(
             nonlocal active_part, pending_signature
             if active_part == "thinking":
                 part: Thinking | TextOutput = self._classify_thinking(
-                    part_text, signature=pending_signature
+                    part_text, model=model, signature=pending_signature
                 )
             elif active_part == "text":
                 part = TextOutput(content=part_text)
@@ -1465,7 +1454,7 @@ class ChatCompletionsClient(
                         part_text += reasoning_delta
                         yield PartDeltaEvent(
                             index=active_part_index,
-                            delta=self._classify_thinking_delta(reasoning_delta),
+                            delta=self._classify_thinking_delta(reasoning_delta, model=model),
                         )
                     if signature:
                         pending_signature = signature

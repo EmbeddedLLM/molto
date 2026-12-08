@@ -1,9 +1,7 @@
 """OpenRouter Responses transport and explicit reasoning interpretation."""
 
-from dataclasses import replace
 from typing import Any
 
-from molto.providers import ProviderCapabilities
 from molto.types.normalized import Thinking
 from molto.upstream.openai import ResponsesClient
 
@@ -11,10 +9,8 @@ from molto.upstream.openai import ResponsesClient
 class OpenRouterResponsesClient(ResponsesClient):
     DEFAULT_BASE_URL = "https://openrouter.ai/api/v1"
     REQUIRED_API_KEY = "OPENROUTER_API_KEY"
-
-    @classmethod
-    def resolve_capabilities(cls, profile: ProviderCapabilities) -> ProviderCapabilities:
-        return replace(profile, thinking="raw")
+    # OpenRouter serves closed and open-weight models on one endpoint.
+    THINKING = None
 
     def _reasoning_part(self, item: Any) -> Thinking:
         part = super()._reasoning_part(item)

@@ -11,7 +11,7 @@ from openai.types.responses import Response as OpenAIResponse
 
 from molto import Molto
 from molto.adapters.openai import OpenAIResponsesAdapter
-from molto.providers import PROVIDER_CAPABILITIES
+from molto.providers import ClientCapabilities
 from molto.types.exceptions import UnsupportedInput
 from molto.types.normalized import PartEndEvent, ResponseEndEvent, SearchCall, TextOutput
 from molto.types.openai_responses import OpenAIResponsesCreateRequest
@@ -198,14 +198,12 @@ async def test_recorded_anthropic_search_translates_sdk_semantics(stream: bool):
 async def test_recorded_anthropic_search_preserves_ir_usage_and_citation_state():
     """Ensures native search counts and opaque citation state remain available before reduction."""
     reference = collect_sdk_response("messages", await _sdk_events())
-    capabilities = PROVIDER_CAPABILITIES["anthropic"]
+    capabilities = ClientCapabilities(thinking="summary")
     request = OpenAIResponsesAdapter(capabilities).normalize_request(
         OpenAIResponsesCreateRequest(**_responses_body(True))
     )
     async with _get_http_client([SEARCH], "messages") as http_client:
-        client = AnthropicMessagesClient(
-            http_client, api_key="test-api-key", capabilities=capabilities
-        )
+        client = AnthropicMessagesClient(http_client, api_key="test-api-key")
         events = [event async for event in client.events(request)]
     assert isinstance(events[-1], ResponseEndEvent)
     assert events[-1].usage.web_search_requests == (
