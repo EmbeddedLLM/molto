@@ -168,7 +168,7 @@ Native usage is preserved. Token translation is unchanged. Reported search count
 
 ## Preserving Anthropic search history
 
-`Molto.responses(endpoint="messages", provider="anthropic")` retains observed Anthropic search state in a typed `extra_content.anthropic` extension. Omitting `provider` selects Anthropic by default for this endpoint. This is a Molto extension to Responses, not a standard OpenAI field. It follows the provider-namespaced `extra_content` convention illustrated by [Google](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/migrate/openai/examples#extra-content-examples).
+`Molto.responses(endpoint="messages")` retains observed Anthropic search state in a typed `extra_content.anthropic` extension whenever the Messages upstream returns it. Anthropic, the default provider for this endpoint, returns it. This is a Molto extension to Responses, not a standard OpenAI field. It follows the provider-namespaced `extra_content` convention illustrated by [Google](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/migrate/openai/examples#extra-content-examples).
 
 | Responses location                 | Fields in `extra_content.anthropic`                                     |
 | ---------------------------------- | ----------------------------------------------------------------------- |

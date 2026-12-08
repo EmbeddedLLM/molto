@@ -10,7 +10,7 @@ from molto.upstream.openai import ChatCompletionsClient, ResponsesClient
 class BedrockResponsesClient(ResponsesClient):
     REQUIRED_API_KEY = "AWS_BEARER_TOKEN_BEDROCK"
     REQUIRES_BASE_URL = True
-    # Bedrock serves closed and open-weight models on each protocol.
+    # Bedrock serves closed and open-weight models on its OpenAI-compatible protocols.
     THINKING = None
 
 
@@ -26,7 +26,6 @@ class BedrockMessagesClient(AnthropicMessagesClient):
 
     REQUIRED_API_KEY = "AWS_BEARER_TOKEN_BEDROCK"
     REQUIRES_BASE_URL = True
-    THINKING = None
 
     def _make_anthropic_client(self) -> AsyncAnthropic:
         if not self._api_key:

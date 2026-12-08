@@ -12,10 +12,10 @@ from openai.types.responses import Response as OpenAIResponse
 
 from molto import Molto
 from molto.adapters.openai import OpenAIResponsesAdapter
-from molto.providers import ClientCapabilities
 from molto.types.normalized import PartEndEvent, ResponseEndEvent, SearchCall, TextOutput
 from molto.types.openai_responses import OpenAIResponsesCreateRequest
 from molto.upstream.anthropic import AnthropicMessagesClient
+from molto.upstream.openai import OpenAIResponsesClient
 from molto.utils.io import json_loads
 from molto.utils.test import assert_stream_lifecycle, collect_sdk_response
 from tests.core.test_interface import _get_http_client, _read_cassette
@@ -198,7 +198,7 @@ async def test_recorded_anthropic_search_translates_sdk_semantics(stream: bool):
 async def test_recorded_anthropic_search_preserves_ir_usage_and_citation_state():
     """Ensures native search counts and opaque citation state remain available before reduction."""
     reference = collect_sdk_response("messages", await _sdk_events())
-    capabilities = ClientCapabilities(thinking="summary")
+    capabilities = OpenAIResponsesClient._build_capabilities()
     request = OpenAIResponsesAdapter(capabilities).normalize_request(
         OpenAIResponsesCreateRequest(**_responses_body(True))
     )
@@ -228,14 +228,11 @@ async def test_recorded_anthropic_search_preserves_ir_usage_and_citation_state()
     ]
 
 
-# Anthropic's response to the first field it rejected in a live request
-# (req_011Chp1rX95RTJReeKHvz1iq, 2026-12-08) that replayed a real search with `"N/A"` state.
-_PLACEHOLDER_STATE_ERROR = {
-    "type": "error",
-    "error": {
-        "type": "invalid_request_error",
-        "message": "messages.1.content.2.citations.0: Invalid `encrypted_index` in `text` block",
-    },
+# Anthropic's messages for `"N/A"` state in live requests on 2026-12-08:
+# req_011Chp1khM5aVzzrLZNczczu (source) and req_011Chp1rX95RTJReeKHvz1iq (citation).
+_PLACEHOLDER_STATE_ERRORS = {
+    "encrypted_content": "messages.1.content.0: Invalid `encrypted_content` in `search_result` block",
+    "encrypted_index": "messages.1.content.2.citations.0: Invalid `encrypted_index` in `text` block",
 }
 
 
@@ -289,10 +286,11 @@ async def test_recorded_history_forwards_missing_search_state_to_provider(
 
     def reject(request: Request) -> Response:
         requests.append(request)
-        return Response(400, json=_PLACEHOLDER_STATE_ERROR)
+        error = {"type": "invalid_request_error", "message": _PLACEHOLDER_STATE_ERRORS[field]}
+        return Response(400, json={"type": "error", "error": error})
 
     async with AsyncClient(transport=MockTransport(reject)) as http_client:
-        with pytest.raises(AnthropicBadRequestError, match="Invalid `encrypted_index`"):
+        with pytest.raises(AnthropicBadRequestError, match=f"Invalid `{field}`"):
             await Molto(http_client=http_client).responses(
                 body=body, endpoint="messages", api_key="test-api-key"
             )

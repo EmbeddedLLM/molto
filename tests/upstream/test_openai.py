@@ -65,28 +65,17 @@ from molto.upstream.openai import (
     _search_parts,
 )
 from molto.upstream.registry import CLIENTS
+from molto.upstream.vllm import VLLMResponsesClient
 from molto.utils.test import collect_sdk_response
 
-OPENAI_CAPABILITIES = ClientCapabilities(thinking="summary")
-VLLM_CAPABILITIES = ClientCapabilities(thinking="raw")
-
-
-class RawOpenAIResponsesClient(OpenAIResponsesClient):
-    """`OpenAIResponsesClient` classifying unlabeled reasoning as raw text."""
-
-    THINKING = "raw"
+OPENAI_CAPABILITIES = OpenAIResponsesClient._build_capabilities()
+VLLM_CAPABILITIES = VLLMResponsesClient._build_capabilities()
 
 
 class RawOpenAIChatCompletionsClient(OpenAIChatCompletionsClient):
     """`OpenAIChatCompletionsClient` classifying unlabeled reasoning as raw text."""
 
     THINKING = "raw"
-
-
-def _client_with(client_type, capabilities, http_client):
-    """Build `client_type` with the reasoning classification that `capabilities` names."""
-    client_class = type(client_type.__name__, (client_type,), {"THINKING": capabilities.thinking})
-    return client_class(http_client)
 
 
 def _unexpected_http(request: httpx.Request) -> httpx.Response:
@@ -2232,16 +2221,14 @@ async def test_responses_events_start_signed_reasoning_part_immediately(
 
 
 @pytest.mark.parametrize(
-    ("capabilities", "added_content", "added_summary", "expected_part"),
+    ("added_content", "added_summary", "expected_part"),
     [
         (
-            VLLM_CAPABILITIES,
             [{"type": "reasoning_text", "text": "Initial"}],
             [],
             Thinking(content="Initial", summary="", id="rs_123"),
         ),
         (
-            OPENAI_CAPABILITIES,
             [],
             [{"type": "summary_text", "text": "Summary"}],
             Thinking(content="", summary="Summary", id="rs_123"),
@@ -2251,7 +2238,6 @@ async def test_responses_events_start_signed_reasoning_part_immediately(
 )
 async def test_responses_events_preserve_reasoning_added_snapshot(
     monkeypatch: pytest.MonkeyPatch,
-    capabilities: ClientCapabilities,
     added_content: list[dict[str, object]],
     added_summary: list[dict[str, object]],
     expected_part: Thinking,
@@ -2276,7 +2262,7 @@ async def test_responses_events_preserve_reasoning_added_snapshot(
         )
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(_unexpected_http)) as http_client:
-        client = _client_with(OpenAIResponsesClient, capabilities, http_client)
+        client = OpenAIResponsesClient(http_client)
         monkeypatch.setattr(client, "native_events", stub_native_events)
         stream = client.events(NormalizedRequest(model="m"))
         first = await anext(stream)
@@ -2427,7 +2413,7 @@ async def test_responses_events_preserve_reasoning_added_snapshot_and_deltas(
             yield event
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(_unexpected_http)) as http_client:
-        client = RawOpenAIResponsesClient(http_client)
+        client = OpenAIResponsesClient(http_client)
         monkeypatch.setattr(client, "native_events", stub_native_events)
         events = [event async for event in client.events(NormalizedRequest(model="m"))]
 
@@ -2456,7 +2442,7 @@ async def test_responses_events_start_empty_reasoning_immediately(
         )
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(_unexpected_http)) as http_client:
-        client = RawOpenAIResponsesClient(http_client)
+        client = OpenAIResponsesClient(http_client)
         monkeypatch.setattr(client, "native_events", stub_native_events)
         stream = client.events(NormalizedRequest(model="m"))
         assert await anext(stream) == PartStartEvent(
@@ -2500,7 +2486,7 @@ async def test_responses_events_complete_reasoning_part_without_deltas(
             yield event
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(_unexpected_http)) as http_client:
-        client = RawOpenAIResponsesClient(http_client)
+        client = OpenAIResponsesClient(http_client)
         monkeypatch.setattr(client, "native_events", stub_native_events)
         events = [event async for event in client.events(NormalizedRequest(model="m"))]
 
@@ -2755,7 +2741,6 @@ async def test_responses_events_translate_non_empty_part_added_snapshots(
 
     async def collect(
         selected_events: list[OpenAIResponsesStreamEvent],
-        capabilities: ClientCapabilities,
     ) -> list[ModelResponseStreamEvent]:
         async def stub_native_events(
             native_request: OpenAIResponsesCreateRequest,
@@ -2766,13 +2751,13 @@ async def test_responses_events_translate_non_empty_part_added_snapshots(
         async with httpx.AsyncClient(
             transport=httpx.MockTransport(_unexpected_http)
         ) as http_client:
-            client = _client_with(OpenAIResponsesClient, capabilities, http_client)
+            client = OpenAIResponsesClient(http_client)
             monkeypatch.setattr(client, "native_events", stub_native_events)
             return [event async for event in client.events(NormalizedRequest(model="m"))]
 
     events = [
-        *(await collect(native_events[:3], VLLM_CAPABILITIES)),
-        *(await collect(native_events[3:], OPENAI_CAPABILITIES)),
+        *(await collect(native_events[:3])),
+        *(await collect(native_events[3:])),
     ]
 
     assert events == [
@@ -3308,15 +3293,15 @@ async def test_chat_completions_events_reject_noncontiguous_tool_call_deltas(
 
 
 @pytest.mark.parametrize(
-    ("capabilities", "thinking_delta", "thinking"),
+    ("client_type", "thinking_delta", "thinking"),
     [
         (
-            VLLM_CAPABILITIES,
+            RawOpenAIChatCompletionsClient,
             ThinkingDelta(content_delta="Think"),
             Thinking(content="Think", summary=""),
         ),
         (
-            OPENAI_CAPABILITIES,
+            OpenAIChatCompletionsClient,
             ThinkingDelta(summary_delta="Think"),
             Thinking(content="", summary="Think"),
         ),
@@ -3324,7 +3309,7 @@ async def test_chat_completions_events_reject_noncontiguous_tool_call_deltas(
 )
 async def test_chat_completions_events_translate_native_sdk_chunks(
     monkeypatch: pytest.MonkeyPatch,
-    capabilities: ClientCapabilities,
+    client_type: type[OpenAIChatCompletionsClient],
     thinking_delta: ThinkingDelta,
     thinking: Thinking,
 ):
@@ -3354,7 +3339,7 @@ async def test_chat_completions_events_translate_native_sdk_chunks(
             yield chunk
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(_unexpected_http)) as http_client:
-        client = _client_with(OpenAIChatCompletionsClient, capabilities, http_client)
+        client = client_type(http_client)
         monkeypatch.setattr(client, "native_events", stub_native_events)
 
         events = [

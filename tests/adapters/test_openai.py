@@ -38,8 +38,9 @@ from molto.types.openai_responses import (
 )
 from molto.upstream.openai import OpenAIChatCompletionsClient, OpenAIResponsesClient
 from molto.upstream.registry import CLIENTS
+from molto.upstream.vllm import VLLMResponsesClient
 
-_CAPABILITIES = ClientCapabilities(thinking="summary")
+_CAPABILITIES = OpenAIResponsesClient._build_capabilities()
 
 
 @pytest.mark.parametrize(
@@ -151,7 +152,9 @@ def test_responses_normalizes_assistant_messages_without_flattening_parts():
 
 def test_chat_normalizes_complete_assistant_messages_without_flattening_parts():
     """Ensures Chat retains multipart, reasoning-only, empty, and adjacent assistant messages."""
-    request = OpenAIChatCompletionsAdapter(ClientCapabilities(thinking="raw")).normalize_request(
+    request = OpenAIChatCompletionsAdapter(
+        VLLMResponsesClient._build_capabilities()
+    ).normalize_request(
         OpenAIChatCompletionsCreateRequest(
             model="m",
             messages=[
@@ -729,7 +732,7 @@ async def test_responses_response_projection_rejects_missing_terminal_event() ->
 
 
 async def test_chat_response_projection_accumulates_projected_chunks() -> None:
-    adapter, request = _chat_adapter(ClientCapabilities(thinking="raw"))
+    adapter, request = _chat_adapter(VLLMResponsesClient._build_capabilities())
 
     response = await adapter.project_response(
         adapter.project_events(
@@ -850,7 +853,7 @@ async def test_chat_response_projection_handles_completion_without_content() -> 
 async def test_chat_projection_carries_either_reasoning_representation(
     provider, part, deltas, expected
 ) -> None:
-    """Ensures Chat reasoning carries raw text or a summary whatever the provider profile."""
+    """Ensures Chat reasoning carries raw text or a summary whatever the client classification."""
     adapter, request = _chat_adapter(CLIENTS[provider, "responses"]._build_capabilities())
     completed = Thinking(
         content=part.content + "".join(delta.content_delta or "" for delta in deltas),
@@ -896,14 +899,14 @@ async def test_chat_response_projection_rejects_missing_finish_reason() -> None:
     ("capabilities", "part", "added_type", "done_types", "field"),
     [
         (
-            ClientCapabilities(thinking="raw"),
+            VLLMResponsesClient._build_capabilities(),
             Thinking(content="Raw thought", summary=""),
             "response.content_part.added",
             ("response.reasoning_text.done", "response.content_part.done"),
             "content",
         ),
         (
-            ClientCapabilities(thinking="summary"),
+            OpenAIResponsesClient._build_capabilities(),
             Thinking(content="", summary="Summary", signature="opaque-state"),
             "response.reasoning_summary_part.added",
             ("response.reasoning_summary_text.done", "response.reasoning_summary_part.done"),
@@ -961,7 +964,7 @@ async def test_responses_projection_completes_thinking_text_arriving_without_del
     ),
     [
         (
-            ClientCapabilities(thinking="summary"),
+            OpenAIResponsesClient._build_capabilities(),
             Thinking(content="", summary="", signature=None),
             (
                 ThinkingDelta(summary_delta="I am"),
@@ -977,7 +980,7 @@ async def test_responses_projection_completes_thinking_text_arriving_without_del
             "summary",
         ),
         (
-            ClientCapabilities(thinking="raw"),
+            VLLMResponsesClient._build_capabilities(),
             Thinking(content="", summary="", signature=None),
             (
                 ThinkingDelta(content_delta="I am"),
@@ -989,7 +992,7 @@ async def test_responses_projection_completes_thinking_text_arriving_without_del
             "content",
         ),
         (
-            ClientCapabilities(thinking="raw"),
+            VLLMResponsesClient._build_capabilities(),
             Thinking(content="I", summary="", signature=None),
             (
                 ThinkingDelta(content_delta=" am"),
@@ -1039,7 +1042,7 @@ async def test_responses_projection_preserves_streamed_reasoning(
 
 
 async def test_responses_projection_preserves_signature_only_reasoning_snapshots() -> None:
-    adapter, request = _responses_adapter(ClientCapabilities(thinking="summary"))
+    adapter, request = _responses_adapter(OpenAIResponsesClient._build_capabilities())
 
     events = [
         event
@@ -1076,7 +1079,8 @@ async def test_responses_projection_preserves_signature_only_reasoning_snapshots
 
 
 @pytest.mark.parametrize(
-    "capabilities", [ClientCapabilities(thinking="summary"), ClientCapabilities(thinking="raw")]
+    "capabilities",
+    [OpenAIResponsesClient._build_capabilities(), VLLMResponsesClient._build_capabilities()],
 )
 @pytest.mark.parametrize("populated_start", [True, False])
 async def test_responses_projection_preserves_both_text_lifecycles(
@@ -1344,7 +1348,7 @@ async def test_responses_projection_generates_prefixed_item_ids(
             {"role": "assistant", "content": None, "reasoning_content": ""},
         ),
         (
-            ClientCapabilities(thinking="raw"),
+            VLLMResponsesClient._build_capabilities(),
             Thinking(content="Raw thought", summary=""),
             {"role": "assistant", "content": None, "reasoning_content": "Raw thought"},
         ),
@@ -1450,7 +1454,7 @@ async def test_chat_projection_preserves_non_empty_later_part_starts() -> None:
 async def test_responses_projection_seeds_lifecycle_from_non_empty_part_starts() -> None:
     # A non-empty start snapshot opens the Responses text lifecycle with that
     # text, keeping the stream consistent with the completed item.
-    adapter, request = _responses_adapter(ClientCapabilities(thinking="raw"))
+    adapter, request = _responses_adapter(VLLMResponsesClient._build_capabilities())
 
     events = [
         event

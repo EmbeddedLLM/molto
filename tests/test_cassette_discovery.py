@@ -242,7 +242,7 @@ def test_missing_responses_reference_is_rejected(tmp_path: Path) -> None:
 
 
 def test_unknown_provider_requires_a_declared_provider(tmp_path: Path) -> None:
-    """Ensures a new filename cannot silently use the endpoint's default provider profile."""
+    """Ensures a new filename cannot silently use the endpoint's default provider."""
     with pytest.raises(ValueError, match="Unsupported provider 'unregistered'.*update Provider"):
         parse_cassette(tmp_path / "simple_text" / "unregistered-responses-stream-00.yaml")
 

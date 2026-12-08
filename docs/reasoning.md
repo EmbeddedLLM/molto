@@ -16,9 +16,9 @@ Responses and Messages request builders accept unsigned summaries and omit absen
 
 ## Reasoning classification
 
-Each upstream client declares how it classifies text that Chat or Messages leaves unlabeled. The classification applies to provider output and to application-supplied continuation. The OpenAI, Anthropic, and Gemini clients use `summary`. The vLLM, Together, and Fireworks clients use `raw`.
+Each upstream client declares how it classifies text that Chat or Messages leaves unlabeled. The classification applies to provider output and to application-supplied continuation. The OpenAI, Anthropic, Gemini, and Bedrock Messages clients use `summary`; Bedrock's Messages API serves only Claude. The vLLM, Together, and Fireworks clients use `raw`.
 
-OpenRouter and Bedrock serve closed and open-weight models on the same endpoints, so their clients classify by the request's model name:
+OpenRouter, and Bedrock Responses and Chat, serve closed and open-weight models on the same endpoints, so their clients classify by the request's model name:
 
 - A name containing `gpt-oss` is raw.
 - A name containing `claude`, `gemini`, or `gpt`, or an OpenAI o-series name such as `o3` or `openai/o4-mini`, is a summary.

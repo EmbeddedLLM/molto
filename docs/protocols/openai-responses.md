@@ -121,7 +121,7 @@ Neither native result path crosses the normalized representation. The stream ret
 
 Native passthrough forwards `include` and `store` unchanged. Their behavior-neutral treatment described below applies only when Responses is translated to Chat Completions or Messages.
 
-Unknown top-level body properties reach the SDK through `extra_body`; explicit caller `extra_body` overrides take precedence. Molto's own `extra_content.anthropic` search extension still requires its Anthropic Messages destination and is rejected on native Responses routes. See the [shared input policy](../README.md#cross-protocol-contract) for model serialization and null handling.
+Unknown top-level body properties reach the SDK through `extra_body`; explicit caller `extra_body` overrides take precedence. Molto's own `extra_content.anthropic` search extension is forwarded unchanged, like any other property, and the provider decides whether to accept it. See the [shared input policy](../README.md#cross-protocol-contract) for model serialization and null handling.
 
 Native Responses transport yields the parsed SDK event. Missing or null `input_tokens_details.cache_write_tokens` remains unknown. An explicit zero remains zero.
 
@@ -350,7 +350,7 @@ An upstream `response.incomplete` with missing or null `incomplete_details`, or 
 
 Declare `{"type":"web_search"}` in `tools`. Translation to Messages supports allowed domains, approximate location, and search budgets; explicit context size is rejected.
 
-Messages search calls and results become `web_search_call` items, and citations become local URL ranges. With an Anthropic Messages upstream, sources and URL citations also carry the typed `extra_content.anthropic` extension, preserving original encrypted state and source metadata for continuation. Clients must retain it when replaying output in `input`. Other upstream routes receive the history too, and their provider decides whether to accept it. The extension is not forwarded in standard OpenAI upstream requests. Search errors mark the linked item as failed; `pause_turn` produces an incomplete response. See [Hosted web search](../web-search.md) for extension fields, mappings, attribution losses, and continuation limits.
+Messages search calls and results become `web_search_call` items, and citations become local URL ranges. When a Messages upstream returns encrypted search state, as Anthropic does, sources and URL citations also carry the typed `extra_content.anthropic` extension, preserving that state and source metadata for continuation. Clients must retain it when replaying output in `input`. Translated Messages and native Responses routes forward the history to any provider, which decides whether to accept it. A translated Chat upstream still rejects all search history. The extension is not forwarded in standard OpenAI upstream requests. Search errors mark the linked item as failed; `pause_turn` produces an incomplete response. See [Hosted web search](../web-search.md) for extension fields, mappings, attribution losses, and continuation limits.
 
 Translated Messages history sends `"N/A"` for missing search-source and citation state and leaves validation to the provider. Anthropic rejects that placeholder. Retain the provider metadata or explicitly use text-only history.
 

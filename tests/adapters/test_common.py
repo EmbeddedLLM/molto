@@ -4,11 +4,11 @@ import pytest
 
 from molto.adapters.anthropic import AnthropicMessagesAdapter
 from molto.adapters.openai import OpenAIChatCompletionsAdapter, OpenAIResponsesAdapter
-from molto.providers import ClientCapabilities
 from molto.types.anthropic_messages import AnthropicMessagesCreateRequest
 from molto.types.normalized import ResponseEndEvent, ResponseStartEvent, TerminationReason
 from molto.types.openai_chat_completions import OpenAIChatCompletionsCreateRequest
 from molto.types.openai_responses import OpenAIResponsesCreateRequest
+from molto.upstream.openai import OpenAIResponsesClient
 
 
 @pytest.mark.parametrize(
@@ -43,7 +43,7 @@ async def test_termination_projections(
             id="resp_123", created_at=1, model="m", termination_reason=termination_reason
         )
 
-    chat = OpenAIChatCompletionsAdapter(ClientCapabilities(thinking="summary"))
+    chat = OpenAIChatCompletionsAdapter(OpenAIResponsesClient._build_capabilities())
     request = chat.normalize_request(
         OpenAIChatCompletionsCreateRequest(
             messages=[{"role": "user", "content": "Hi"}], model="m", stream=True
@@ -52,7 +52,7 @@ async def test_termination_projections(
     chat_events = [event async for event in chat.project_events(normalized_events(), request)]
     assert chat_events[-1].choices[0].finish_reason == chat_reason
 
-    messages = AnthropicMessagesAdapter(ClientCapabilities(thinking="summary"))
+    messages = AnthropicMessagesAdapter(OpenAIResponsesClient._build_capabilities())
     request = messages.normalize_request(
         AnthropicMessagesCreateRequest(
             messages=[{"role": "user", "content": "Hi"}],
@@ -67,7 +67,7 @@ async def test_termination_projections(
     terminal_delta = next(event for event in message_events if event.type == "message_delta")
     assert terminal_delta.delta.stop_reason == messages_reason
 
-    responses = OpenAIResponsesAdapter(ClientCapabilities(thinking="summary"))
+    responses = OpenAIResponsesAdapter(OpenAIResponsesClient._build_capabilities())
     request = responses.normalize_request(
         OpenAIResponsesCreateRequest(input="Hi", model="m", stream=True)
     )

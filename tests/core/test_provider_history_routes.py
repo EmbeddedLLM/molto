@@ -9,7 +9,6 @@ from openai import AsyncOpenAI
 from openai.lib.streaming.chat import ChatCompletionStreamState
 
 from molto import Molto
-from molto.providers import ClientCapabilities
 from molto.types.exceptions import UnsupportedInput
 from molto.types.normalized import (
     AssistantInput,
@@ -23,6 +22,7 @@ from molto.types.normalized import (
     ToolCall,
 )
 from molto.upstream.gemini import GeminiChatCompletionsClient
+from molto.upstream.vllm import VLLMResponsesClient
 from molto.utils.io import dumps_sse, json_loads
 from molto.utils.test import collect_sdk_response
 
@@ -341,9 +341,9 @@ def test_unknown_reasoning_format_on_raw_history_is_omitted():
             }
         ],
     )
-    normalized = OpenAIResponsesAdapter(ClientCapabilities(thinking="raw")).normalize_request(
-        request
-    )
+    normalized = OpenAIResponsesAdapter(
+        VLLMResponsesClient._build_capabilities()
+    ).normalize_request(request)
     assert normalized.input == [Thinking(id="rs_1", content=" Think\n", summary="")]
 
 

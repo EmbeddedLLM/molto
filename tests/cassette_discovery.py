@@ -65,14 +65,17 @@ class Cassette:
     turn: int
 
 
-def _provider_thinking(provider: Provider) -> str | None:
-    """Return a provider's declared reasoning classification for fixture validation.
+def _provider_thinking(provider: Provider, endpoint: Endpoint) -> str | None:
+    """Return the declared reasoning classification for fixture validation.
 
-    Matched fixtures label a provider's profile on any protocol, including pairs
-    without a registered client, so the value comes from any client of that provider.
+    Matched fixtures may label a provider on a protocol without a registered client,
+    such as `anthropic-responses`. Those fall back to any client of that provider.
     Mixed-model hosts declare `None`, which matches neither fixed scenario profile.
     """
-    return next(client.THINKING for (name, _), client in CLIENTS.items() if name == provider)
+    client = CLIENTS.get((provider, endpoint))
+    if client is None:
+        client = next(client for (name, _), client in CLIENTS.items() if name == provider)
+    return client.THINKING
 
 
 def parse_cassette(path: Path) -> Cassette:
@@ -235,7 +238,7 @@ def public_conversations(root: Path) -> tuple[Conversation, ...]:
             raise ValueError(f"Error scenario in {root}; use matched error assertions instead")
         if conversation.endpoint not in scenario_protocols[scenario]:
             raise ValueError(f"Unsupported endpoint in {conversation.id}")
-        thinking = _provider_thinking(conversation.provider)
+        thinking = _provider_thinking(conversation.provider, conversation.endpoint)
         if (scenario == "reasoning_raw" and thinking != "raw") or (
             scenario in ENCRYPTED_SCENARIOS and thinking != "summary"
         ):

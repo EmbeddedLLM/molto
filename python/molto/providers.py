@@ -10,15 +10,16 @@ ChatReasoningField: TypeAlias = Literal["reasoning_content", "reasoning"]
 ReasoningRepresentation: TypeAlias = Literal["raw", "summary"]
 
 # OpenAI o-series names, optionally after a vendor or region prefix such as
-# `openai/o4-mini` or `us.openai.o3`.
-_O_SERIES = re.compile(r"(^|[/.])o\d")
+# `openai/o4-mini` or `us.openai.o3`. The trailing boundary keeps opaque IDs
+# that merely contain `/o7x2`, such as an inference profile ID, from matching.
+_O_SERIES = re.compile(r"(^|[/.])o\d+(-|$)")
 
 
 def model_reasoning_representation(model: str) -> ReasoningRepresentation:
     """Classify a model's unlabeled reasoning text by its name.
 
-    Hosts such as OpenRouter and Bedrock serve closed models, which expose
-    reasoning summaries, next to open-weight models, which expose raw reasoning.
+    OpenRouter, and Bedrock's OpenAI-compatible protocols, serve closed models,
+    which expose reasoning summaries, next to open-weight models, which expose raw reasoning.
     Names that identify no closed model family, such as an inference profile ARN,
     fall back to raw.
     """
@@ -36,8 +37,8 @@ class ClientCapabilities:
 
     # `None` classifies by model name, for hosts that serve mixed model families.
     thinking: ReasoningRepresentation | None
-    chat_reasoning_field: ChatReasoningField = "reasoning_content"
-    extra_content_namespace: str | None = None
+    chat_reasoning_field: ChatReasoningField
+    extra_content_namespace: str | None
 
     def reasoning_representation(self, model: str | None) -> ReasoningRepresentation:
         """Classify unlabeled Chat or Messages reasoning text for `model`."""

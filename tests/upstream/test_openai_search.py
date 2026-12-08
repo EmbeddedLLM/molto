@@ -7,7 +7,6 @@ import pytest
 from openai.types.responses import Response
 from pydantic import BaseModel
 
-from molto.providers import ClientCapabilities
 from molto.types.exceptions import UnsupportedInput
 from molto.types.normalized import (
     AssistantInput,
@@ -26,7 +25,7 @@ from molto.types.normalized import (
 from molto.upstream.openai import OpenAIChatCompletionsClient, OpenAIResponsesClient
 from tests.core.test_interface import _get_http_client, _matched_cassette_path, _read_cassette
 
-CAPABILITIES = ClientCapabilities(thinking="summary")
+CAPABILITIES = OpenAIResponsesClient._build_capabilities()
 
 
 def _response(output=None, **extra):

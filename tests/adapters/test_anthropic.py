@@ -41,9 +41,11 @@ from molto.types.normalized import (
     Usage,
     UserInput,
 )
+from molto.upstream.openai import OpenAIResponsesClient
+from molto.upstream.vllm import VLLMResponsesClient
 from molto.utils.io import read_yaml
 
-_CAPABILITIES = ClientCapabilities(thinking="summary")
+_CAPABILITIES = OpenAIResponsesClient._build_capabilities()
 
 
 def _request(**overrides) -> AnthropicMessagesCreateRequest:
@@ -71,7 +73,7 @@ def test_normalization_preserves_unsigned_raw_history(signature_fields):
             }
         ]
     )
-    normalized = _normalize(request, ClientCapabilities(thinking="raw"))
+    normalized = _normalize(request, VLLMResponsesClient._build_capabilities())
     assert normalized.input == [
         AssistantInput(content=[Thinking(content="Raw thought", summary="", signature=None)])
     ]
@@ -89,7 +91,7 @@ def test_normalization_preserves_summary_history(signature_fields: dict[str, str
         ]
     )
 
-    normalized = _normalize(request, ClientCapabilities(thinking="summary"))
+    normalized = _normalize(request, OpenAIResponsesClient._build_capabilities())
     assert normalized.input == [
         AssistantInput(
             content=[
@@ -507,7 +509,7 @@ _MESSAGE_END = ResponseEndEvent(id="msg_123", created_at=1, model="m", terminati
 @pytest.mark.parametrize(
     ("capabilities", "delta"),
     [
-        (ClientCapabilities(thinking="raw"), ThinkingDelta(content_delta="raw")),
+        (VLLMResponsesClient._build_capabilities(), ThinkingDelta(content_delta="raw")),
         (_CAPABILITIES, ThinkingDelta(summary_delta="summary")),
     ],
     ids=["raw", "summary"],
@@ -555,7 +557,7 @@ async def test_projection_skips_empty_thinking_delta() -> None:
 
 async def test_projection_supports_official_empty_summary_start() -> None:
     """Ensures signed summaries preserve their text and signature under both output policies."""
-    adapter, request = _adapter(ClientCapabilities(thinking="summary"))
+    adapter, request = _adapter(OpenAIResponsesClient._build_capabilities())
 
     events = [
         event
@@ -626,7 +628,7 @@ async def test_projection_streams_first_representation_per_block(first) -> None:
 @pytest.mark.parametrize("signature", [None, ""])
 async def test_projection_preserves_unsigned_summary_completion(signature: str | None) -> None:
     """Ensures missing output signatures do not discard streamed reasoning summaries."""
-    adapter, request = _adapter(ClientCapabilities(thinking="summary"))
+    adapter, request = _adapter(OpenAIResponsesClient._build_capabilities())
 
     events = [
         event

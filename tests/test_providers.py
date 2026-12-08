@@ -12,6 +12,7 @@ from molto.providers import (
 )
 from molto.types.normalized import ModelResponseStreamEvent, NormalizedRequest
 from molto.upstream.anthropic import AnthropicMessagesClient
+from molto.upstream.openai import OpenAIResponsesClient
 from molto.upstream.registry import CLIENTS
 
 
@@ -19,7 +20,8 @@ def test_registered_clients_declare_reasoning_classification() -> None:
     """Ensures each client classifies unlabeled reasoning as agreed for its provider.
 
     Closed-model vendors expose summaries and open-weight hosts expose raw text.
-    OpenRouter and Bedrock serve both kinds, so they classify by model name (`None`).
+    OpenRouter and Bedrock's OpenAI-compatible protocols serve both kinds, so they
+    classify by model name (`None`). Bedrock's Messages API serves only Claude.
     """
     assert {pair: client.THINKING for pair, client in CLIENTS.items()} == {
         ("openai", "responses"): "summary",
@@ -36,7 +38,7 @@ def test_registered_clients_declare_reasoning_classification() -> None:
         ("openrouter", "responses"): None,
         ("bedrock", "responses"): None,
         ("bedrock", "chat/completions"): None,
-        ("bedrock", "messages"): None,
+        ("bedrock", "messages"): "summary",
     }
 
 
@@ -48,6 +50,8 @@ def test_registered_clients_declare_reasoning_classification() -> None:
         ("o3", "summary"),
         ("openai/o4-mini", "summary"),
         ("us.openai.o3", "summary"),
+        ("o3-2025-04-16", "summary"),
+        ("o1-preview", "summary"),
         ("claude-sonnet-4-6", "summary"),
         ("global.anthropic.claude-haiku-4-5-20251001-v1:0", "summary"),
         ("anthropic/claude-opus-4.5", "summary"),
@@ -59,6 +63,7 @@ def test_registered_clients_declare_reasoning_classification() -> None:
         ("deepseek-r1", "raw"),
         ("nvidia/nemotron-3.5-lightning:free", "raw"),
         ("arn:aws:bedrock:us-west-2:123456789012:application-inference-profile/abc123", "raw"),
+        ("arn:aws:bedrock:us-west-2:123456789012:application-inference-profile/o7x2kq", "raw"),
         ("", "raw"),
     ],
 )
@@ -85,14 +90,18 @@ def test_declared_classification_overrides_model_name(
     thinking: str | None, model: str | None, expected: str
 ) -> None:
     """Ensures a declared classification wins and only `None` falls back to the model name."""
-    capabilities = ClientCapabilities(thinking=thinking)  # type: ignore[arg-type]
+    capabilities = ClientCapabilities(
+        thinking=thinking,  # type: ignore[arg-type]
+        chat_reasoning_field="reasoning_content",
+        extra_content_namespace=None,
+    )
     assert capabilities.reasoning_representation(model) == expected
 
 
 def test_client_capabilities_are_immutable() -> None:
     """Ensures resolved capabilities cannot be mutated after a client builds them."""
     with pytest.raises(FrozenInstanceError):
-        ClientCapabilities(thinking="raw").thinking = "summary"  # type: ignore[misc]
+        OpenAIResponsesClient._build_capabilities().thinking = "raw"  # type: ignore[misc]
 
 
 def test_default_provider_is_separate_from_endpoint_selection() -> None:
@@ -140,10 +149,11 @@ async def test_provider_selects_capabilities_independently_of_endpoint_and_base_
         base_url=base_url,
     )
 
-    assert captured == {
-        "capabilities": CLIENTS[provider, "messages"]._build_capabilities(),
-        "base_url": base_url,
-    }
+    thinking = captured.pop("capabilities").thinking
+    assert (thinking, captured) == (
+        "summary" if provider == "anthropic" else "raw",
+        {"base_url": base_url},
+    )
     await client.aclose()
 
 
