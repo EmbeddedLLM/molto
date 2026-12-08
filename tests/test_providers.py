@@ -52,6 +52,10 @@ def test_registered_clients_declare_reasoning_classification() -> None:
         ("us.openai.o3", "summary"),
         ("o3-2025-04-16", "summary"),
         ("o1-preview", "summary"),
+        # OpenRouter variants select providers for the same model.
+        ("openai/o3:nitro", "summary"),
+        ("openai/o3:floor", "summary"),
+        ("openai/o3-mini:free", "summary"),
         ("claude-sonnet-4-6", "summary"),
         ("global.anthropic.claude-haiku-4-5-20251001-v1:0", "summary"),
         ("anthropic/claude-opus-4.5", "summary"),
@@ -59,6 +63,7 @@ def test_registered_clients_declare_reasoning_classification() -> None:
         ("google/gemini-3-flash", "summary"),
         ("openai/gpt-oss-120b", "raw"),
         ("openai.gpt-oss-20b", "raw"),
+        ("openai/gpt-oss-120b:nitro", "raw"),
         ("qwen3-coder", "raw"),
         ("deepseek-r1", "raw"),
         ("nvidia/nemotron-3.5-lightning:free", "raw"),

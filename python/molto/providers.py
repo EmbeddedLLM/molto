@@ -10,9 +10,10 @@ ChatReasoningField: TypeAlias = Literal["reasoning_content", "reasoning"]
 ReasoningRepresentation: TypeAlias = Literal["raw", "summary"]
 
 # OpenAI o-series names, optionally after a vendor or region prefix such as
-# `openai/o4-mini` or `us.openai.o3`. The trailing boundary keeps opaque IDs
-# that merely contain `/o7x2`, such as an inference profile ID, from matching.
-_O_SERIES = re.compile(r"(^|[/.])o\d+(-|$)")
+# `openai/o4-mini` or `us.openai.o3`, or before an OpenRouter variant such as `:nitro`.
+# The trailing boundary keeps opaque IDs that merely contain `/o7x2`,
+# such as an inference profile ID, from matching.
+_O_SERIES = re.compile(r"(^|[/.])o\d+(-|:|$)")
 
 
 def model_reasoning_representation(model: str) -> ReasoningRepresentation:

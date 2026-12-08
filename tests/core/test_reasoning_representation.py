@@ -84,3 +84,53 @@ async def test_raw_history_preserves_signatures_on_the_wire(provider, endpoint, 
         assert item["extra_content"] == {"issuer": {"thought_signature": "synthetic-state"}}
         assert (item.get("reasoning_content") or item.get("reasoning") or "") == thinking
     assert body == before
+
+
+@pytest.mark.parametrize(
+    ("model", "summary"),
+    [
+        ("openai/o3", True),
+        ("openai/o3:nitro", True),
+        ("openai/o3:floor", True),
+        ("openai/gpt-oss-120b:nitro", False),
+    ],
+)
+async def test_openrouter_variants_keep_the_model_reasoning_label(model, summary):
+    """Ensures an OpenRouter `:nitro` or `:floor` variant sends history like its base model.
+
+    The variants select providers for the same model. Guards against `openai/o3:nitro`
+    sending `reasoning_text` where `openai/o3` sends `summary_text`.
+    """
+    recording = read_yaml(
+        Path(__file__).parents[1] / "cassettes/matched/simple_text/openai-responses-stream-00.yaml"
+    )
+    requests = []
+
+    def handle(request):
+        requests.append(json_loads(request.content))
+        return httpx.Response(
+            200,
+            content="".join(recording["response"]["sse"]),
+            headers={"content-type": "text/event-stream"},
+        )
+
+    async with Molto(
+        http_client=httpx.AsyncClient(transport=httpx.MockTransport(handle))
+    ) as client:
+        await client.chat_completions(
+            {
+                "model": model,
+                "messages": [
+                    {"role": "user", "content": "Hi"},
+                    {"role": "assistant", "content": "Hello", "reasoning_content": "Thought"},
+                ],
+            },
+            provider="openrouter",
+            endpoint="responses",
+            api_key="test-key",
+            base_url="https://example.test",
+        )
+    reasoning = next(item for item in requests[0]["input"] if item.get("type") == "reasoning")
+    text = [{"type": "summary_text" if summary else "reasoning_text", "text": "Thought"}]
+    assert reasoning.get("summary") == (text if summary else [])
+    assert reasoning.get("content", []) == ([] if summary else text)

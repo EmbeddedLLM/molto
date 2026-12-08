@@ -21,7 +21,7 @@ Each upstream client declares how it classifies text that Chat or Messages leave
 OpenRouter, and Bedrock Responses and Chat, serve closed and open-weight models on the same endpoints, so their clients classify by the request's model name:
 
 - A name containing `gpt-oss` is raw.
-- A name containing `claude`, `gemini`, or `gpt`, or an OpenAI o-series name such as `o3` or `openai/o4-mini`, is a summary.
+- A name containing `claude`, `gemini`, or `gpt`, or an OpenAI o-series name such as `o3`, `openai/o4-mini`, or the OpenRouter variant `openai/o3:nitro`, is a summary.
 - Any other name is raw. This includes names that hide the model family, such as a Bedrock application inference profile ARN.
 
 The selected client and the model determine the classification. A base URL does not select it.
@@ -34,7 +34,7 @@ Native same-protocol requests bypass reasoning translation.
 
 Chat accepts both `reasoning_content` and `reasoning`. The configured nonempty field takes precedence when both occur. vLLM and Bedrock Chat default to `reasoning`. Other Chat clients default to `reasoning_content`. Set `chat_reasoning_field="reasoning_content"` on the Molto call for an older vLLM server. The selected spelling controls translated output and outgoing Chat history.
 
-When `extra_content.<namespace>.thought` is `true` under the configured namespace, its associated content is reasoning. False or absent markers, and markers under any other namespace, leave the text visible. Literal `<reasoning>` tags in normal content remain visible text.
+When `extra_content.<namespace>.thought` is `true` under the configured namespace, its associated content is reasoning. False or absent markers, and markers under any other namespace, leave the text visible. The OpenAI Chat client is stricter: OpenAI's API defines no `extra_content`, so it raises `UnsupportedInput` for `extra_content` outside the configured namespace in output as well as history. Literal `<reasoning>` tags in normal content remain visible text.
 
 Use `extra_content_namespace` to select the issuer's Chat extension. For example, `extra_content_namespace="google"` maps `extra_content.google.thought` and `extra_content.google.thought_signature`. Translated history rejects `extra_content` under any other key, so history marked for one namespace cannot reach a client configured for another. Gemini selects `google` by default. The namespace identifies the wire field. It does not establish that another provider accepts the token. Signed history or output projected into Chat requires a namespace.
 

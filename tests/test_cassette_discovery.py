@@ -270,6 +270,38 @@ def test_reasoning_profile_must_match_the_scenario(
 
 
 @pytest.mark.parametrize(
+    ("scenario", "provider", "endpoint", "model", "compatible"),
+    [
+        ("reasoning_raw", "openrouter", "responses", "nvidia/nemotron-3.5-lightning:free", True),
+        ("reasoning_raw", "bedrock", "chat_completions", "openai.gpt-oss-20b", True),
+        ("reasoning_encrypted", "bedrock", "responses", "global.openai.gpt-5.6-luna", True),
+        ("reasoning_raw", "openrouter", "responses", "openai/o3:nitro", False),
+        ("reasoning_encrypted", "bedrock", "responses", "openai.gpt-oss-20b", False),
+    ],
+)
+def test_mixed_model_host_profile_follows_the_recorded_model(
+    tmp_path: Path, scenario: str, provider: str, endpoint: str, model: str, compatible: bool
+) -> None:
+    """Ensures mixed-model hosts are validated by the recorded model, as the runtime classifies them.
+
+    Guards against rejecting every OpenRouter and Bedrock Responses or Chat reasoning recording
+    because those clients declare no fixed classification.
+    """
+    directory = tmp_path / "native" / scenario
+    directory.mkdir(parents=True)
+    (directory / f"{provider}-{endpoint}-stream-00.yaml").write_text(
+        f"request:\n  body:\n    model: {model}\n"
+    )
+
+    if compatible:
+        (conversation,) = public_conversations(tmp_path / "native")
+        assert conversation.provider == provider
+    else:
+        with pytest.raises(ValueError, match="Incompatible provider reasoning profile"):
+            public_conversations(tmp_path / "native")
+
+
+@pytest.mark.parametrize(
     "scenario",
     [
         "reasoning_encrypted",
