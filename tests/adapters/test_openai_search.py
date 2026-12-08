@@ -3,7 +3,6 @@
 import pytest
 
 from molto.adapters.openai import OpenAIChatCompletionsAdapter, OpenAIResponsesAdapter
-from molto.providers import PROVIDER_CAPABILITIES
 from molto.types.exceptions import UnsupportedInput
 from molto.types.normalized import (
     AssistantInput,
@@ -25,7 +24,7 @@ from molto.types.openai_chat_completions import OpenAIChatCompletionsCreateReque
 from molto.types.openai_responses import OpenAIResponsesCreateRequest
 from molto.upstream.openai import OpenAIResponsesClient
 
-CAPABILITIES = PROVIDER_CAPABILITIES["openai"]
+CAPABILITIES = OpenAIResponsesClient._build_capabilities()
 
 
 async def _events(parts, reason="stop"):

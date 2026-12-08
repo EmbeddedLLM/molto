@@ -1,0 +1,132 @@
+filename: 2026-12-08-01a2561d-dbeb-7591-a8ff-a37bfd30dce0
+request:
+  body:
+    input:
+    - content:
+      - text: What is 17 * 23? Reply with only the number.
+        type: input_text
+      role: user
+    max_output_tokens: 2048
+    model: openai.gpt-oss-20b
+    reasoning:
+      effort: low
+      summary: detailed
+    stream: true
+  headers:
+    accept: application/json
+    accept-encoding: gzip, deflate
+    authorization: Bearer ***
+    connection: keep-alive
+    content-length: '233'
+    content-type: application/json
+    user-agent: AsyncOpenAI/Python 2.53.0
+  method: POST
+  path: /v1/responses
+  query_params: {}
+request_id: 01a2561d-dbeb-7591-a8ff-a37bfd30dce0
+response:
+  error_event: false
+  headers:
+    cache-control: no-cache
+    connection: keep-alive
+    content-type: text/event-stream
+    x-request-id: req_jjwcpgaoozlds733bydbet5ylzpvv7k2xgab6kvxhi3765aryjda
+  sse:
+  - 'data: {"response":{"background":false,"created_at":1796741128.0,"error":null,"id":"resp_lza2il7gj6zo4r5ob5yq3xigep4icz4jdq4p2azgxuqyaix2c7cq","incomplete_details":null,"instructions":null,"metadata":null,"model":"openai.gpt-oss-20b","object":"response","output":[],"parallel_tool_calls":true,"service_tier":"auto","status":"in_progress","temperature":1.0,"tool_choice":"auto","tools":[],"top_p":1.0,"truncation":"disabled"},"sequence_number":0,"type":"response.created"}
+
+    '
+  - '
+
+    '
+  - 'data: {"response":{"background":false,"created_at":1796741128.0,"error":null,"id":"resp_lza2il7gj6zo4r5ob5yq3xigep4icz4jdq4p2azgxuqyaix2c7cq","incomplete_details":null,"instructions":null,"metadata":null,"model":"openai.gpt-oss-20b","object":"response","output":[],"parallel_tool_calls":true,"service_tier":"auto","status":"in_progress","temperature":1.0,"tool_choice":"auto","tools":[],"top_p":1.0,"truncation":"disabled"},"sequence_number":1,"type":"response.in_progress"}
+
+    '
+  - '
+
+    '
+  - 'data: {"item":{"id":"msg_9ca0e9c551db47c5","status":"in_progress","summary":[],"type":"reasoning"},"output_index":0,"sequence_number":2,"type":"response.output_item.added"}
+
+    '
+  - '
+
+    '
+  - 'data: {"content_index":0,"item_id":"msg_9ca0e9c551db47c5","output_index":0,"part":{"text":"","type":"reasoning_text"},"sequence_number":3,"type":"response.reasoning_part.added"}
+
+    '
+  - '
+
+    '
+  - 'data: {"content_index":0,"delta":"Just multiply: 17*23 = 391.","item_id":"msg_9ca0e9c551db47c5","output_index":0,"sequence_number":4,"type":"response.reasoning_text.delta"}
+
+    '
+  - '
+
+    '
+  - 'data: {"content_index":0,"item_id":"msg_9ca0e9c551db47c5","output_index":0,"sequence_number":5,"text":"Just
+    multiply: 17*23 = 391.","type":"response.reasoning_text.done"}
+
+    '
+  - '
+
+    '
+  - 'data: {"content_index":0,"item_id":"msg_9ca0e9c551db47c5","output_index":0,"part":{"text":"Just
+    multiply: 17*23 = 391.","type":"reasoning_text"},"sequence_number":6,"type":"response.reasoning_part.done"}
+
+    '
+  - '
+
+    '
+  - 'data: {"item":{"content":[{"text":"Just multiply: 17*23 = 391.","type":"reasoning_text"}],"id":"msg_9ca0e9c551db47c5","status":"completed","summary":[],"type":"reasoning"},"output_index":0,"sequence_number":7,"type":"response.output_item.done"}
+
+    '
+  - '
+
+    '
+  - 'data: {"item":{"content":[],"id":"msg_948c8bb30d0a9c3d","role":"assistant","status":"in_progress","type":"message"},"output_index":1,"sequence_number":8,"type":"response.output_item.added"}
+
+    '
+  - '
+
+    '
+  - 'data: {"content_index":1,"item_id":"msg_948c8bb30d0a9c3d","output_index":1,"part":{"annotations":[],"logprobs":[],"text":"","type":"output_text"},"sequence_number":9,"type":"response.content_part.added"}
+
+    '
+  - '
+
+    '
+  - 'data: {"content_index":1,"delta":"391","item_id":"msg_948c8bb30d0a9c3d","logprobs":[],"output_index":1,"sequence_number":10,"type":"response.output_text.delta"}
+
+    '
+  - '
+
+    '
+  - 'data: {"content_index":1,"item_id":"msg_948c8bb30d0a9c3d","logprobs":[],"output_index":1,"sequence_number":11,"text":"391","type":"response.output_text.done"}
+
+    '
+  - '
+
+    '
+  - 'data: {"content_index":1,"item_id":"msg_948c8bb30d0a9c3d","output_index":1,"part":{"annotations":[],"text":"391","type":"output_text"},"sequence_number":12,"type":"response.content_part.done"}
+
+    '
+  - '
+
+    '
+  - 'data: {"item":{"content":[{"annotations":[],"text":"391","type":"output_text"}],"id":"msg_948c8bb30d0a9c3d","role":"assistant","status":"completed","type":"message"},"output_index":1,"sequence_number":13,"type":"response.output_item.done"}
+
+    '
+  - '
+
+    '
+  - 'data: {"response":{"background":false,"created_at":1796741128.0,"error":null,"id":"resp_lza2il7gj6zo4r5ob5yq3xigep4icz4jdq4p2azgxuqyaix2c7cq","incomplete_details":null,"instructions":null,"metadata":null,"model":"openai.gpt-oss-20b","object":"response","output":[{"content":[{"text":"Just
+    multiply: 17*23 = 391.","type":"reasoning_text"}],"id":"msg_9ca0e9c551db47c5","status":"completed","summary":[],"type":"reasoning"},{"content":[{"annotations":[],"text":"391","type":"output_text"}],"id":"msg_948c8bb30d0a9c3d","role":"assistant","status":"completed","type":"message"}],"parallel_tool_calls":true,"service_tier":"auto","status":"completed","temperature":1.0,"tool_choice":"auto","tools":[],"top_p":1.0,"truncation":"disabled","usage":{"input_tokens":81,"input_tokens_details":{"cached_tokens":0},"output_tokens":22,"output_tokens_details":{"reasoning_tokens":12},"total_tokens":103}},"sequence_number":14,"type":"response.completed"}
+
+    '
+  - '
+
+    '
+  status_code: 200
+  stream_status: complete
+  terminal_event: null
+timestamp: '2026-12-08T14:45:27.147589+00:00'
+upstream_url: https://bedrock-mantle.us-west-2.api.aws/v1/responses
