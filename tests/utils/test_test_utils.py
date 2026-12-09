@@ -7,7 +7,7 @@ import pytest
 from openai import AsyncOpenAI
 from pydantic import ValidationError
 
-from molto.utils.io import dumps_sse, load_sse, read_yaml
+from molto.utils.io import dumps_sse, read_yaml
 from molto.utils.test import (
     assert_contains_expected,
     reconstructable_anthropic_event,
@@ -160,16 +160,19 @@ def test_reconstructable_anthropic_event_preserves_stop_reason():
 
 def test_reconstructable_anthropic_event_keeps_present_diagnostics() -> None:
     """Ensures an omitted diagnostics field can match null but cannot hide reported data."""
-    cassette = read_yaml(
-        Path(__file__).parents[1]
-        / "cassettes/matched/tool_call_complex/anthropic-messages-stream-00.yaml"
-    )
-    start = load_sse(
-        next(line for line in cassette["response"]["sse"] if line.startswith("data:"))
-    )
-    assert start["type"] == "message_start" and start["message"]["diagnostics"] is None
+    start = {
+        "type": "message_start",
+        "message": {
+            "id": "msg_1",
+            "type": "message",
+            "role": "assistant",
+            "model": "test-model",
+            "content": [],
+            "usage": {"input_tokens": 1, "output_tokens": 0},
+        },
+    }
     expected = reconstructable_anthropic_event(dumps_sse(start))
-    del start["message"]["diagnostics"]
+    start["message"]["diagnostics"] = None
     assert reconstructable_anthropic_event(dumps_sse(start)) == expected
     start["message"]["diagnostics"] = {"detail": "reported"}
     assert reconstructable_anthropic_event(dumps_sse(start)) != expected

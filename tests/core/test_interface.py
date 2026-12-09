@@ -1171,7 +1171,7 @@ def _assert_matched_response(
         if reference.type == "function_call":
             assert expected_response.status == "completed"
             assert choice.finish_reason == "tool_calls"
-            assert choice.message.content in (None, "")
+            assert choice.message.content is None
             (call,) = choice.message.tool_calls
             assert call.type == "function"
             assert call.id == reference.call_id
