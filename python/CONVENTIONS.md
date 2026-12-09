@@ -53,7 +53,7 @@ Every conversational upstream client must subclass `BaseClient[NativeRequestT, N
 
 The public `events()` wrapper owns error interception; do not override it. Clients do not retain adapter request state. Pass normalized requests explicitly and keep downstream-native request handling in the adapter.
 
-Embedding clients inherit `BaseHTTPClient`, sharing transport and client ownership without artificial event methods. Keep vectors and embedding metadata in the separate embedding types. Native OpenAI embeddings return the SDK result directly; translated native-provider responses pass through the embedding response adapter. Preserve the SDK's omitted-encoding behavior and keep native task options distinct. Unknown token usage is `None`, not zero or billed units. See the [embedding contract](../docs/provider-embeddings.md).
+Embedding clients inherit `BaseHTTPClient`, sharing transport and client ownership without artificial event methods. Keep vectors and embedding metadata in the separate embedding types. Native OpenAI embeddings return the SDK result directly. Cohere and VoyageAI clients build the same SDK response from validated vectors, without an intermediate model. Preserve the SDK's omitted-encoding behavior and keep native task options distinct. Translated usage is the provider's input token count; a response without it fails validation. See the [embedding contract](../docs/provider-embeddings.md).
 
 ## Error translation
 

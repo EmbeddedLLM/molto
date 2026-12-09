@@ -18,6 +18,7 @@ from pydantic import SecretStr, ValidationError
 from molto import Molto
 from molto.configs import ENV_CONFIG
 from molto.types.embeddings import CohereEmbeddingOptions
+from molto.types.exceptions import UnsupportedInput
 from molto.types.openai_embeddings import (
     OpenAIEmbeddingsCreateRequest,
     OpenAIEmbeddingsResponse,
@@ -189,17 +190,22 @@ async def test_embeddings_rejects_unmodeled_body_fields(field: str) -> None:
 async def test_embeddings_rejects_incompatible_routes_before_http(
     endpoint: str, provider: str
 ) -> None:
-    """Ensures provider selection never silently switches the declared wire protocol."""
+    """Ensures provider selection never silently switches the declared wire protocol.
+
+    An unsupported route is a caller error, as on the conversational routes,
+    so it raises a plain `ValueError` rather than `UnsupportedInput`.
+    """
     async with Molto(
         http_client=AsyncClient(transport=MockTransport(lambda _: pytest.fail()))
     ) as molto:
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError) as error:
             await molto.embeddings(
                 {"model": "example", "input": "text"},
                 endpoint=endpoint,
                 provider=provider,
                 api_key="key",
             )
+    assert not isinstance(error.value, UnsupportedInput)
 
 
 @pytest.mark.parametrize(
@@ -240,16 +246,20 @@ async def test_embeddings_extra_body_retains_sdk_encoding_precedence(
 
 
 async def test_embeddings_rejects_native_provider_options_on_openai_route() -> None:
-    """Ensures a provider task option cannot be accepted on an incompatible native route."""
+    """Ensures a provider task option cannot be accepted on an incompatible native route.
+
+    The mismatched argument is a caller error, so it is not reported as `UnsupportedInput`.
+    """
     async with Molto(
         http_client=AsyncClient(transport=MockTransport(lambda _: pytest.fail()))
     ) as molto:
-        with pytest.raises(ValueError, match="options"):
+        with pytest.raises(ValueError, match="options") as error:
             await molto.embeddings(
                 {"model": "example", "input": "text"},
                 api_key="key",
                 options=CohereEmbeddingOptions(input_type="search_query"),
             )
+    assert not isinstance(error.value, UnsupportedInput)
 
 
 async def test_embeddings_extra_body_token_tuple_is_one_input() -> None:

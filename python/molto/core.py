@@ -26,7 +26,6 @@ from molto.types.anthropic_messages import (
     AnthropicMessagesStreamEvent,
 )
 from molto.types.embeddings import CohereEmbeddingOptions, VoyageEmbeddingOptions
-from molto.types.exceptions import UnsupportedInput
 from molto.types.openai_chat_completions import (
     OpenAIChatCompletionsCreateRequest,
     OpenAIChatCompletionsResponse,
@@ -194,15 +193,15 @@ class Molto:
         `endpoint` selects the wire protocol independently of `provider` and
         `base_url`. Cohere and Voyage task/truncation controls use their typed
         `options`; native provider metadata is retained in `provider_metadata`.
-        Unknown token usage is `None`, never an invented zero. See
+        Translated results report the provider's input token count as usage. See
         `docs/provider-embeddings.md` for supported forms and evidence limits.
         """
         request = OpenAIEmbeddingsCreateRequest.model_validate(body)
         if endpoint not in DEFAULT_EMBEDDING_PROVIDER:
-            raise UnsupportedInput(f"Unsupported embedding endpoint: {endpoint!r}.")
+            raise ValueError(f"Unsupported embedding endpoint: {endpoint!r}.")
         resolved_provider = provider or DEFAULT_EMBEDDING_PROVIDER[endpoint]
         if (resolved_provider, endpoint) not in EMBEDDING_CLIENTS:
-            raise UnsupportedInput(
+            raise ValueError(
                 f"Provider {resolved_provider!r} does not support embedding endpoint {endpoint!r}."
             )
         client_type = EMBEDDING_CLIENTS[resolved_provider, endpoint]
@@ -216,16 +215,14 @@ class Molto:
         try:
             if endpoint == "embeddings":
                 if options is not None:
-                    raise UnsupportedInput(
-                        "Native embedding options require their matching endpoint."
-                    )
+                    raise ValueError("Native embedding options require their matching endpoint.")
                 return await upstream.native_response(request)
             if endpoint == "cohere/embed":
                 if options is not None and not isinstance(options, CohereEmbeddingOptions):
-                    raise UnsupportedInput("Cohere embeddings require CohereEmbeddingOptions.")
+                    raise ValueError("Cohere embeddings require CohereEmbeddingOptions.")
             else:
                 if options is not None and not isinstance(options, VoyageEmbeddingOptions):
-                    raise UnsupportedInput("Voyage embeddings require VoyageEmbeddingOptions.")
+                    raise ValueError("Voyage embeddings require VoyageEmbeddingOptions.")
             return await upstream.response(request, options)
         except Exception as error:
             _raise_openai_error(error)
@@ -244,10 +241,6 @@ class Molto:
             return ENV_CONFIG.openai_api_key_plain
         if provider == "anthropic":
             return ENV_CONFIG.anthropic_api_key_plain
-        if provider == "cohere":
-            return ENV_CONFIG.cohere_api_key_plain
-        if provider == "voyageai":
-            return ENV_CONFIG.voyage_api_key_plain
         if provider in {"vllm", "infinity"}:
             return VLLM_DUMMY_API_KEY
         return None

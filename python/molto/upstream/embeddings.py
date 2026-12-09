@@ -225,6 +225,7 @@ def _text_input(request: OpenAIEmbeddingsCreateRequest) -> str | list[str]:
 
 class CohereEmbeddingsClient(_EmbeddingsClient):
     DEFAULT_BASE_URL = "https://api.cohere.com/v2"
+    REQUIRED_API_KEY = "COHERE_API_KEY"
     PATH = "/embed"
 
     async def response(
@@ -232,7 +233,7 @@ class CohereEmbeddingsClient(_EmbeddingsClient):
     ) -> OpenAIEmbeddingsResponse:
         value = _text_input(request)
         if options is None:
-            raise UnsupportedInput("Cohere requires explicit CohereEmbeddingOptions.input_type.")
+            raise ValueError("Cohere requires explicit CohereEmbeddingOptions.input_type.")
         body: dict[str, Any] = {
             "model": request.model,
             "texts": [value] if isinstance(value, str) else value,
@@ -278,6 +279,7 @@ class CohereEmbeddingsClient(_EmbeddingsClient):
 
 class VoyageAIEmbeddingsClient(_EmbeddingsClient):
     DEFAULT_BASE_URL = "https://api.voyageai.com/v1"
+    REQUIRED_API_KEY = "VOYAGE_API_KEY"
     PATH = "/embeddings"
 
     async def response(

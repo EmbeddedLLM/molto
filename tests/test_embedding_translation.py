@@ -288,17 +288,22 @@ async def test_unsupported_translation_is_local(endpoint, change):
     ],
 )
 async def test_native_task_options_are_not_interchangeable(endpoint, options):
-    """Ensures Cohere requires intent and options from another protocol cannot be silently reused."""
+    """Ensures Cohere requires intent and options from another protocol cannot be silently reused.
+
+    A missing or mismatched `options` argument is a caller error, not a translation rejection,
+    so it raises a plain `ValueError` rather than `UnsupportedInput`.
+    """
     async with Molto(
         httpx.AsyncClient(transport=httpx.MockTransport(lambda _: pytest.fail("HTTP")))
     ) as molto:
-        with pytest.raises(UnsupportedInput):
+        with pytest.raises(ValueError) as error:
             await molto.embeddings(
                 {"model": "model", "input": "hello"},
                 endpoint=endpoint,
                 api_key="test-key",
                 options=options,
             )
+    assert not isinstance(error.value, UnsupportedInput)
 
 
 @pytest.mark.parametrize("provider", ["cohere", "voyageai"])

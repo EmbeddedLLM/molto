@@ -39,14 +39,6 @@ class EnvConfig(BaseSettings):
     voyage_api_key: SecretStr = ""
 
     @property
-    def cohere_api_key_plain(self) -> str:
-        return self.cohere_api_key.get_secret_value()
-
-    @property
-    def voyage_api_key_plain(self) -> str:
-        return self.voyage_api_key.get_secret_value()
-
-    @property
     def anthropic_api_key_plain(self) -> str:
         return self.anthropic_api_key.get_secret_value()
 

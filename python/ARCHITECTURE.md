@@ -129,11 +129,11 @@ Upstream clients normalize recognized SDK failures as `APIException`; downstream
 
 ## Embeddings
 
-Embedding routes have separate `EmbeddingEndpoint` and `EmbeddingProvider` types. `embeddings` selects the OpenAI wire protocol; `cohere/embed` selects Cohere v2 Embed; `voyage/embeddings` selects VoyageAI's embedding protocol. These names select protocols, not literal URL paths. The coordinator selects a client from the embedding provider/protocol registry and rejects unregistered pairs. Infinity and vLLM clients require explicit destinations. It never infers protocol support from a URL or switches endpoints.
+Embedding routes have separate `EmbeddingEndpoint` and `EmbeddingProvider` types. `embeddings` selects the OpenAI wire protocol; `cohere/embed` selects Cohere v2 Embed; `voyage/embeddings` selects VoyageAI's embedding protocol. These names select protocols, not literal URL paths. The coordinator selects a client from the embedding provider/protocol registry and rejects unregistered pairs with `ValueError`, as on conversational routes. Infinity and vLLM clients require explicit destinations. It never infers protocol support from a URL or switches endpoints.
 
 `OpenAIEmbeddingsCreateRequest` tracks the pinned SDK's five body parameters. Strict scalar types preserve strings, batches, token IDs, and token batches without coercion. `CohereEmbeddingOptions` and `VoyageEmbeddingOptions` retain native task and truncation vocabularies rather than claiming equivalence between similarly named controls. Extra body fields remain request-scoped upstream transport options, applied after projection under the restrictions in the embedding guide.
 
-`BaseHTTPClient` owns the shared HTTP transport configuration, SDK construction, and URL joining. Conversational `BaseClient` adds reasoning capabilities and event lifecycle methods. Embedding clients inherit the transport without implementing artificial streams. Every SDK wrapper borrows the facade's HTTP client; only `Molto.aclose()` closes it.
+`BaseHTTPClient` owns the shared HTTP transport configuration, SDK construction, and URL joining. Conversational `BaseClient` adds the request model, `ClientCapabilities`, and event lifecycle methods. Embedding clients inherit the transport without implementing artificial streams. Every SDK wrapper borrows the facade's HTTP client; only `Molto.aclose()` closes it.
 
 The native embedding client delegates to `AsyncOpenAI.embeddings.create()` and returns its parsed response directly. In particular, omission of `encoding_format` remains omitted at the method boundary, allowing the SDK to request base64 and decode it to float32 values. Explicit base64 remains a string. Native indices, order, usage, model identity, and provider extensions remain intact.
 
