@@ -38,30 +38,6 @@ class EnvConfig(BaseSettings):
     together_ai_api_key: SecretStr = ""
     voyage_api_key: SecretStr = ""
 
-    @property
-    def anthropic_api_key_plain(self) -> str:
-        return self.anthropic_api_key.get_secret_value()
-
-    @property
-    def deepseek_api_key_plain(self) -> str:
-        return self.deepseek_api_key.get_secret_value()
-
-    @property
-    def gemini_api_key_plain(self) -> str:
-        return self.gemini_api_key.get_secret_value()
-
-    @property
-    def openai_api_key_plain(self) -> str:
-        return self.openai_api_key.get_secret_value()
-
-    @property
-    def openrouter_api_key_plain(self) -> str:
-        return self.openrouter_api_key.get_secret_value()
-
-    @property
-    def together_ai_api_key_plain(self) -> str:
-        return self.together_ai_api_key.get_secret_value()
-
 
 ENV_CONFIG = EnvConfig()
 

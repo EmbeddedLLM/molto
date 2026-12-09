@@ -46,7 +46,10 @@ class BaseHTTPClient:
         self.response_headers.update(headers)
 
     def _make_sdk_client(self) -> AsyncOpenAI:
-        if self.REQUIRED_API_KEY and not self._api_key:
+        # The OpenAI SDK reports a missing key itself, but always names OPENAI_API_KEY.
+        # Molto keeps that message for OpenAI, matching the native SDK.
+        # Other providers fail here first, so the message names their own variable.
+        if self.REQUIRED_API_KEY not in (None, "OPENAI_API_KEY") and not self._api_key:
             raise OpenAIError(f"Missing credentials. Set {self.REQUIRED_API_KEY} or pass api_key.")
         return AsyncOpenAI(
             api_key=self._api_key,

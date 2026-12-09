@@ -1,6 +1,6 @@
 """vLLM protocol clients sharing the canonical wire implementations."""
 
-from molto.upstream.anthropic import AnthropicMessagesClient
+from molto.upstream.anthropic import MessagesClient
 from molto.upstream.openai import ChatCompletionsClient, ResponsesClient
 
 
@@ -17,7 +17,7 @@ class VLLMChatCompletionsClient(ChatCompletionsClient):
     REASONING_FIELD = "reasoning"
 
 
-class VLLMMessagesClient(AnthropicMessagesClient):
+class VLLMMessagesClient(MessagesClient):
     """vLLM Messages transport and normalization."""
 
     THINKING = "raw"
