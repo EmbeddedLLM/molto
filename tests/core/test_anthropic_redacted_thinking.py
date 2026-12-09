@@ -206,8 +206,15 @@ async def test_redacted_reasoning_metadata_reaches_other_upstream_routes(
 
 
 @pytest.mark.parametrize("stream", [True, False])
-async def test_recorded_redacted_thinking_is_rejected_by_chat_completions(stream: bool):
-    """Ensures Chat Completions without a signature namespace rejects redacted thinking."""
+@pytest.mark.parametrize("namespace", [None, "anthropic"])
+async def test_recorded_redacted_thinking_is_rejected_by_chat_completions(
+    namespace: str | None, stream: bool
+):
+    """Ensures Chat Completions output rejects redacted thinking with or without a namespace.
+
+    A namespace gives Chat one message-level signature. Without the rejection,
+    the recorded blocks lose their type and all payloads except the last.
+    """
     native = _read_cassette(REDACTED)["request"]["body"]
     body = {
         "model": native["model"],
@@ -217,12 +224,52 @@ async def test_recorded_redacted_thinking_is_rejected_by_chat_completions(stream
         "stream": stream,
     }
     async with _get_http_client([REDACTED], "messages") as http_client:
-        with pytest.raises(ValueError, match="cannot preserve reasoning signatures"):
+        with pytest.raises(ValueError, match="cannot preserve redacted thinking"):
             result = await Molto(http_client=http_client).chat_completions(
-                body=body, endpoint="messages", api_key="test-api-key"
+                body=body,
+                endpoint="messages",
+                api_key="test-api-key",
+                extra_content_namespace=namespace,
             )
             if stream:
                 _ = [chunk async for chunk in result]
+
+
+@pytest.mark.parametrize("stream", [True, False])
+@pytest.mark.parametrize(
+    ("provider", "namespace"), [(None, None), (None, "anthropic"), ("gemini", None)]
+)
+async def test_redacted_reasoning_history_is_rejected_for_chat_upstreams(
+    provider: str | None, namespace: str | None, stream: bool
+):
+    """Ensures marked redacted history fails before transport to a Chat Completions upstream.
+
+    A namespace would send each recorded payload as a signature of that namespace,
+    for example `extra_content.google.thought_signature` for Gemini.
+    """
+    body = _responses_body(False)
+    async with _get_http_client([REDACTED], "messages") as http_client:
+        result = await Molto(http_client=http_client).responses(
+            body=body, endpoint="messages", api_key="test-api-key"
+        )
+    body["stream"] = stream
+    body["input"].extend(item.model_dump(exclude_none=True) for item in result.output)
+    requests = []
+
+    def handle(request: Request) -> Response:
+        requests.append(request)
+        return _fail_on_http(request)
+
+    async with AsyncClient(transport=MockTransport(handle)) as http_client:
+        with pytest.raises(UnsupportedInput, match="cannot represent redacted thinking"):
+            await Molto(http_client=http_client).responses(
+                body=body,
+                endpoint="chat/completions",
+                provider=provider,
+                api_key="test-api-key",
+                extra_content_namespace=namespace,
+            )
+    assert requests == []
 
 
 @pytest.mark.parametrize("stream", [True, False])

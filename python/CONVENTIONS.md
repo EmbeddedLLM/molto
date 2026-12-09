@@ -139,7 +139,7 @@ Keep raw content, summary text, and opaque reasoning state independent. Use `thi
 
 For complete Chat and Messages history parts, use raw content when present and otherwise use the summary. Stream only the first nonempty representation per part. Preserve signature replacement and attachment boundaries independently. See [Reasoning and signatures](../docs/reasoning.md).
 
-Redacted reasoning is a signature-only part with `Thinking.redacted` set. Emit its `extra_content.anthropic` marker on Responses output whenever the flag is set.
+Redacted reasoning is a signature-only part with `Thinking.redacted` set. Emit its `extra_content.anthropic` marker on Responses output whenever the flag is set. Reject it in the Chat projection and in the Chat request builder, with or without an `extra_content_namespace`.
 
 Map prompt-cache intent according to the [shared cache policy](../docs/README.md#prompt-caching). Keep positional markers in `CacheBreakpoint` on supported content parts, and use `NormalizedRequest.iter_cache_breakpoints()` for shared traversal. OpenAI marker presence resolves omitted mode and lifetime to implicit and `30m`; Messages maps that lifetime to `1h` for blocks and automatic caching. Explicit mode preserves markers while omitting automatic caching. Anthropic block-only input selects explicit mode. OpenAI projects every explicit request or block lifetime as one request-wide `30m` TTL, preserving mode and marker positions. This rounds `5m` up but weakens the requested `1h` minimum and collapses mixed lifetimes. Leave an omitted lifetime unspecified unless another explicit lifetime supplies the shared TTL; do not synthesize retention to approximate a minimum lifetime. Document retention and pricing differences.
 

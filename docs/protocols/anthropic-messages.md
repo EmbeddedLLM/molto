@@ -312,9 +312,9 @@ Anthropic can withhold part of the model's thinking in a `redacted_thinking` blo
 
 With a Responses downstream, each `redacted_thinking` block becomes one `reasoning` item in its original position. The item has an empty `summary`, the `data` value in `encrypted_content`, and the marker `extra_content.anthropic.type = "redacted_thinking"`. When the caller replays the item, Molto sends the original `redacted_thinking` block to Anthropic. See [Redacted reasoning](openai-responses.md#redacted-reasoning) for the item shape and the replay rules.
 
-The other translated routes cannot carry redacted thinking:
+The other translated routes reject redacted thinking:
 
-- A Chat Completions downstream has no form for the block. Without an `extra_content_namespace`, it raises `ValueError("Chat Completions cannot preserve reasoning signatures without extra_content_namespace.")`. With a namespace, Chat projects only the `data` value as a signature. The block type is lost, and a collected message keeps one signature for all blocks.
+- A Chat Completions downstream raises `ValueError("Chat Completions cannot preserve redacted thinking.")`, with or without an `extra_content_namespace`. Chat has one message-level signature and no field for the block type, so it cannot keep several blocks.
 - A Messages request with `redacted_thinking` history that targets a Responses or Chat Completions upstream raises `UnsupportedInput` before transport. The payload is Anthropic state, and no other provider can read it.
 
 Native Messages passthrough preserves the blocks unchanged.

@@ -309,7 +309,7 @@ Responses has no standard field that separates redacted reasoning from other enc
 
 - Replay the complete output items in `body.input`. Do not change `encrypted_content`. Anthropic validates the value and rejects a changed one with HTTP `400`.
 - On the next request, Molto sends `{"type": "redacted_thinking", "data": ...}` in the original position and does not forward `extra_content` itself.
-- Keep the upstream destination and provider fixed. Molto does not restrict the route: translated Messages restores the block for any provider, native Responses forwards the item unchanged, and the provider decides whether to accept it. A translated Chat Completions route handles the value as a signature and does not keep the block type.
+- Keep the upstream destination and provider fixed. Molto does not restrict the route: translated Messages restores the block for any provider, native Responses forwards the item unchanged, and the provider decides whether to accept it. A translated Chat Completions route raises `UnsupportedInput` before transport, with or without an `extra_content_namespace`.
 - On translated routes, unknown marker keys and values fail request validation. A marked item that also has summary or raw reasoning text, or that has no `encrypted_content`, is rejected.
 
 If a client drops the marker but keeps `encrypted_content`, Molto cannot identify the item as redacted. It then sends a `thinking` block with empty text and that value as the `signature`. Anthropic does not document that it accepts this form, so clients must keep the marker.

@@ -1033,6 +1033,10 @@ class ChatCompletionsClient(
 
         for index, part in enumerate(parts):
             if isinstance(part, Thinking):
+                # A redacted payload is provider state for a `redacted_thinking` block.
+                # A namespace would send it to the Chat upstream as an ordinary signature.
+                if part.redacted:
+                    raise UnsupportedInput("Chat Completions cannot represent redacted thinking.")
                 reasoning = part.content or part.summary
                 if reasoning and (text_parts or "tool_calls" in message):
                     raise UnsupportedInput(

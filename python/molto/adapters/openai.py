@@ -1512,6 +1512,11 @@ class OpenAIChatCompletionsAdapter(
                 # in the stream instead of waiting for deltas that may not exist.
                 if isinstance(normalized_event.part, Thinking):
                     part = normalized_event.part
+                    # Chat has one message-level signature and no field for the block type.
+                    # Projecting redacted blocks as signatures keeps only the last payload,
+                    # so replay cannot return the blocks that the provider issued.
+                    if part.redacted:
+                        raise ValueError("Chat Completions cannot preserve redacted thinking.")
                     selection = thinking_parts[normalized_event.index] = ReasoningTextStream()
                     start_text = selection.text(part.content, part.summary)
                     remember_signature(normalized_event.index, selection, part.signature)
