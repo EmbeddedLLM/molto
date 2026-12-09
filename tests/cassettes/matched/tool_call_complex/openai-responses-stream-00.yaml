@@ -1,0 +1,538 @@
+filename: 2026-12-09-01a259cf-efb8-72b3-80e6-da7098c4d71c
+request:
+  body:
+    input:
+    - content:
+      - text: 'Call submit_sample once with exactly these arguments in the given order:
+          {"count":7,"enabled":false,"label":"sample \"A\"","metadata":{"region":"west","revision":2},"note":null,"ratio":1.25,"tags":["red","blue"]}.
+          After the tool returns, reply with only the exact text of its result.'
+        type: input_text
+      role: user
+    max_output_tokens: 1024
+    model: gpt-5.6-luna
+    parallel_tool_calls: false
+    reasoning:
+      effort: none
+    stream: true
+    stream_options:
+      include_obfuscation: false
+    tool_choice:
+      name: submit_sample
+      type: function
+    tools:
+    - description: Submit a sample with its metadata.
+      name: submit_sample
+      parameters:
+        additionalProperties: false
+        properties:
+          count:
+            type: integer
+          enabled:
+            type: boolean
+          label:
+            type: string
+          metadata:
+            additionalProperties: false
+            properties:
+              region:
+                type: string
+              revision:
+                type: integer
+            required:
+            - region
+            - revision
+            type: object
+          note:
+            type:
+            - string
+            - 'null'
+          ratio:
+            type: number
+          tags:
+            items:
+              type: string
+            type: array
+        required:
+        - count
+        - enabled
+        - label
+        - metadata
+        - note
+        - ratio
+        - tags
+        type: object
+      strict: false
+      type: function
+  headers:
+    accept: application/json
+    accept-encoding: gzip, deflate, br
+    authorization: Bearer ***
+    connection: keep-alive
+    content-length: '1229'
+    content-type: application/json
+    user-agent: AsyncOpenAI/Python 2.53.0
+  method: POST
+  path: /v1/responses
+  query_params: {}
+request_id: 01a259cf-efb8-72b3-80e6-da7098c4d71c
+response:
+  error_event: false
+  headers:
+    cache-control: no-cache
+    connection: keep-alive
+    content-type: text/event-stream
+    x-request-id: req_539b461185fd482dad73ffa774e11b2e
+  sse:
+  - 'event: response.created
+
+    '
+  - 'data: {"type":"response.created","sequence_number":0,"response":{"input_transformations":[],"id":"resp_09e7bd32532de039006b190a3a8b1087d0bcf40ffe8b1194f6","object":"response","created_at":1796803130,"completed_at":null,"status":"in_progress","background":false,"frequency_penalty":0.0,"presence_penalty":0.0,"moderation":null,"model":"gpt-5.6-luna","access_programs":null,"previous_response_id":null,"instructions":null,"output":[],"error":null,"incomplete_details":null,"tools":[{"type":"function","name":"submit_sample","description":"Submit
+    a sample with its metadata.","parameters":{"type":"object","properties":{"count":{"type":"integer"},"enabled":{"type":"boolean"},"label":{"type":"string"},"metadata":{"type":"object","properties":{"region":{"type":"string"},"revision":{"type":"integer"}},"required":["region","revision"],"additionalProperties":false},"note":{"type":["string","null"]},"ratio":{"type":"number"},"tags":{"type":"array","items":{"type":"string"}}},"required":["count","enabled","label","metadata","note","ratio","tags"],"additionalProperties":false},"output_schema":null,"strict":false}],"tool_choice":{"type":"function","name":"submit_sample"},"parallel_tool_calls":false,"prompt_cache_key":null,"prompt_cache_retention":"24h","text":{"format":{"type":"text"},"verbosity":"medium"},"top_p":0.98,"top_logprobs":0,"temperature":1.0,"reasoning":{"effort":"none","context":"all_turns","summary":null,"mode":"standard"},"user":null,"usage":null,"tool_usage":{"image_gen":{"input_tokens":0,"output_tokens":0,"total_tokens":0,"input_tokens_details":{"text_tokens":0,"image_tokens":0},"output_tokens_details":{"image_tokens":0,"text_tokens":0}},"web_search":{"num_requests":0}},"safety_identifier":null,"store":true,"metadata":{},"max_output_tokens":1024,"max_tool_calls":null,"service_tier":"auto","truncation":"disabled","image":{"context_compression":"disabled"}}}
+
+    '
+  - '
+
+    '
+  - 'event: response.in_progress
+
+    '
+  - 'data: {"type":"response.in_progress","sequence_number":1,"response":{"input_transformations":[],"id":"resp_09e7bd32532de039006b190a3a8b1087d0bcf40ffe8b1194f6","object":"response","created_at":1796803130,"completed_at":null,"status":"in_progress","background":false,"frequency_penalty":0.0,"presence_penalty":0.0,"moderation":null,"model":"gpt-5.6-luna","access_programs":null,"previous_response_id":null,"instructions":null,"output":[],"error":null,"incomplete_details":null,"tools":[{"type":"function","name":"submit_sample","description":"Submit
+    a sample with its metadata.","parameters":{"type":"object","properties":{"count":{"type":"integer"},"enabled":{"type":"boolean"},"label":{"type":"string"},"metadata":{"type":"object","properties":{"region":{"type":"string"},"revision":{"type":"integer"}},"required":["region","revision"],"additionalProperties":false},"note":{"type":["string","null"]},"ratio":{"type":"number"},"tags":{"type":"array","items":{"type":"string"}}},"required":["count","enabled","label","metadata","note","ratio","tags"],"additionalProperties":false},"output_schema":null,"strict":false}],"tool_choice":{"type":"function","name":"submit_sample"},"parallel_tool_calls":false,"prompt_cache_key":null,"prompt_cache_retention":"24h","text":{"format":{"type":"text"},"verbosity":"medium"},"top_p":0.98,"top_logprobs":0,"temperature":1.0,"reasoning":{"effort":"none","context":"all_turns","summary":null,"mode":"standard"},"user":null,"usage":null,"tool_usage":{"image_gen":{"input_tokens":0,"output_tokens":0,"total_tokens":0,"input_tokens_details":{"text_tokens":0,"image_tokens":0},"output_tokens_details":{"image_tokens":0,"text_tokens":0}},"web_search":{"num_requests":0}},"safety_identifier":null,"store":true,"metadata":{},"max_output_tokens":1024,"max_tool_calls":null,"service_tier":"auto","truncation":"disabled","image":{"context_compression":"disabled"}}}
+
+    '
+  - '
+
+    '
+  - 'event: response.output_item.added
+
+    '
+  - 'data: {"type":"response.output_item.added","sequence_number":2,"output_index":0,"item":{"type":"function_call","id":"fc_09e7bd32532de039006b190a3b5b6487d0ac06fb6e5cda649e","call_id":"call_919c486d0a8242a496ad33c51d47af9d","name":"submit_sample","arguments":"","status":"in_progress"}}
+
+    '
+  - '
+
+    '
+  - 'event: response.function_call_arguments.delta
+
+    '
+  - 'data: {"type":"response.function_call_arguments.delta","sequence_number":3,"item_id":"fc_09e7bd32532de039006b190a3b5b6487d0ac06fb6e5cda649e","output_index":0,"delta":"{\""}
+
+    '
+  - '
+
+    '
+  - 'event: response.function_call_arguments.delta
+
+    '
+  - 'data: {"type":"response.function_call_arguments.delta","sequence_number":4,"item_id":"fc_09e7bd32532de039006b190a3b5b6487d0ac06fb6e5cda649e","output_index":0,"delta":"count"}
+
+    '
+  - '
+
+    '
+  - 'event: response.function_call_arguments.delta
+
+    '
+  - 'data: {"type":"response.function_call_arguments.delta","sequence_number":5,"item_id":"fc_09e7bd32532de039006b190a3b5b6487d0ac06fb6e5cda649e","output_index":0,"delta":"\":"}
+
+    '
+  - '
+
+    '
+  - 'event: response.function_call_arguments.delta
+
+    '
+  - 'data: {"type":"response.function_call_arguments.delta","sequence_number":6,"item_id":"fc_09e7bd32532de039006b190a3b5b6487d0ac06fb6e5cda649e","output_index":0,"delta":"7"}
+
+    '
+  - '
+
+    '
+  - 'event: response.function_call_arguments.delta
+
+    '
+  - 'data: {"type":"response.function_call_arguments.delta","sequence_number":7,"item_id":"fc_09e7bd32532de039006b190a3b5b6487d0ac06fb6e5cda649e","output_index":0,"delta":",\""}
+
+    '
+  - '
+
+    '
+  - 'event: response.function_call_arguments.delta
+
+    '
+  - 'data: {"type":"response.function_call_arguments.delta","sequence_number":8,"item_id":"fc_09e7bd32532de039006b190a3b5b6487d0ac06fb6e5cda649e","output_index":0,"delta":"enabled"}
+
+    '
+  - '
+
+    '
+  - 'event: response.function_call_arguments.delta
+
+    '
+  - 'data: {"type":"response.function_call_arguments.delta","sequence_number":9,"item_id":"fc_09e7bd32532de039006b190a3b5b6487d0ac06fb6e5cda649e","output_index":0,"delta":"\":"}
+
+    '
+  - '
+
+    '
+  - 'event: response.function_call_arguments.delta
+
+    '
+  - 'data: {"type":"response.function_call_arguments.delta","sequence_number":10,"item_id":"fc_09e7bd32532de039006b190a3b5b6487d0ac06fb6e5cda649e","output_index":0,"delta":"false"}
+
+    '
+  - '
+
+    '
+  - 'event: response.function_call_arguments.delta
+
+    '
+  - 'data: {"type":"response.function_call_arguments.delta","sequence_number":11,"item_id":"fc_09e7bd32532de039006b190a3b5b6487d0ac06fb6e5cda649e","output_index":0,"delta":",\""}
+
+    '
+  - '
+
+    '
+  - 'event: response.function_call_arguments.delta
+
+    '
+  - 'data: {"type":"response.function_call_arguments.delta","sequence_number":12,"item_id":"fc_09e7bd32532de039006b190a3b5b6487d0ac06fb6e5cda649e","output_index":0,"delta":"label"}
+
+    '
+  - '
+
+    '
+  - 'event: response.function_call_arguments.delta
+
+    '
+  - 'data: {"type":"response.function_call_arguments.delta","sequence_number":13,"item_id":"fc_09e7bd32532de039006b190a3b5b6487d0ac06fb6e5cda649e","output_index":0,"delta":"\":\""}
+
+    '
+  - '
+
+    '
+  - 'event: response.function_call_arguments.delta
+
+    '
+  - 'data: {"type":"response.function_call_arguments.delta","sequence_number":14,"item_id":"fc_09e7bd32532de039006b190a3b5b6487d0ac06fb6e5cda649e","output_index":0,"delta":"sample"}
+
+    '
+  - '
+
+    '
+  - 'event: response.function_call_arguments.delta
+
+    '
+  - 'data: {"type":"response.function_call_arguments.delta","sequence_number":15,"item_id":"fc_09e7bd32532de039006b190a3b5b6487d0ac06fb6e5cda649e","output_index":0,"delta":"
+    \\\""}
+
+    '
+  - '
+
+    '
+  - 'event: response.function_call_arguments.delta
+
+    '
+  - 'data: {"type":"response.function_call_arguments.delta","sequence_number":16,"item_id":"fc_09e7bd32532de039006b190a3b5b6487d0ac06fb6e5cda649e","output_index":0,"delta":"A"}
+
+    '
+  - '
+
+    '
+  - 'event: response.function_call_arguments.delta
+
+    '
+  - 'data: {"type":"response.function_call_arguments.delta","sequence_number":17,"item_id":"fc_09e7bd32532de039006b190a3b5b6487d0ac06fb6e5cda649e","output_index":0,"delta":"\\\""}
+
+    '
+  - '
+
+    '
+  - 'event: response.function_call_arguments.delta
+
+    '
+  - 'data: {"type":"response.function_call_arguments.delta","sequence_number":18,"item_id":"fc_09e7bd32532de039006b190a3b5b6487d0ac06fb6e5cda649e","output_index":0,"delta":"\",\""}
+
+    '
+  - '
+
+    '
+  - 'event: response.function_call_arguments.delta
+
+    '
+  - 'data: {"type":"response.function_call_arguments.delta","sequence_number":19,"item_id":"fc_09e7bd32532de039006b190a3b5b6487d0ac06fb6e5cda649e","output_index":0,"delta":"metadata"}
+
+    '
+  - '
+
+    '
+  - 'event: response.function_call_arguments.delta
+
+    '
+  - 'data: {"type":"response.function_call_arguments.delta","sequence_number":20,"item_id":"fc_09e7bd32532de039006b190a3b5b6487d0ac06fb6e5cda649e","output_index":0,"delta":"\":{\""}
+
+    '
+  - '
+
+    '
+  - 'event: response.function_call_arguments.delta
+
+    '
+  - 'data: {"type":"response.function_call_arguments.delta","sequence_number":21,"item_id":"fc_09e7bd32532de039006b190a3b5b6487d0ac06fb6e5cda649e","output_index":0,"delta":"region"}
+
+    '
+  - '
+
+    '
+  - 'event: response.function_call_arguments.delta
+
+    '
+  - 'data: {"type":"response.function_call_arguments.delta","sequence_number":22,"item_id":"fc_09e7bd32532de039006b190a3b5b6487d0ac06fb6e5cda649e","output_index":0,"delta":"\":\""}
+
+    '
+  - '
+
+    '
+  - 'event: response.function_call_arguments.delta
+
+    '
+  - 'data: {"type":"response.function_call_arguments.delta","sequence_number":23,"item_id":"fc_09e7bd32532de039006b190a3b5b6487d0ac06fb6e5cda649e","output_index":0,"delta":"west"}
+
+    '
+  - '
+
+    '
+  - 'event: response.function_call_arguments.delta
+
+    '
+  - 'data: {"type":"response.function_call_arguments.delta","sequence_number":24,"item_id":"fc_09e7bd32532de039006b190a3b5b6487d0ac06fb6e5cda649e","output_index":0,"delta":"\",\""}
+
+    '
+  - '
+
+    '
+  - 'event: response.function_call_arguments.delta
+
+    '
+  - 'data: {"type":"response.function_call_arguments.delta","sequence_number":25,"item_id":"fc_09e7bd32532de039006b190a3b5b6487d0ac06fb6e5cda649e","output_index":0,"delta":"revision"}
+
+    '
+  - '
+
+    '
+  - 'event: response.function_call_arguments.delta
+
+    '
+  - 'data: {"type":"response.function_call_arguments.delta","sequence_number":26,"item_id":"fc_09e7bd32532de039006b190a3b5b6487d0ac06fb6e5cda649e","output_index":0,"delta":"\":"}
+
+    '
+  - '
+
+    '
+  - 'event: response.function_call_arguments.delta
+
+    '
+  - 'data: {"type":"response.function_call_arguments.delta","sequence_number":27,"item_id":"fc_09e7bd32532de039006b190a3b5b6487d0ac06fb6e5cda649e","output_index":0,"delta":"2"}
+
+    '
+  - '
+
+    '
+  - 'event: response.function_call_arguments.delta
+
+    '
+  - 'data: {"type":"response.function_call_arguments.delta","sequence_number":28,"item_id":"fc_09e7bd32532de039006b190a3b5b6487d0ac06fb6e5cda649e","output_index":0,"delta":"},\""}
+
+    '
+  - '
+
+    '
+  - 'event: response.function_call_arguments.delta
+
+    '
+  - 'data: {"type":"response.function_call_arguments.delta","sequence_number":29,"item_id":"fc_09e7bd32532de039006b190a3b5b6487d0ac06fb6e5cda649e","output_index":0,"delta":"note"}
+
+    '
+  - '
+
+    '
+  - 'event: response.function_call_arguments.delta
+
+    '
+  - 'data: {"type":"response.function_call_arguments.delta","sequence_number":30,"item_id":"fc_09e7bd32532de039006b190a3b5b6487d0ac06fb6e5cda649e","output_index":0,"delta":"\":"}
+
+    '
+  - '
+
+    '
+  - 'event: response.function_call_arguments.delta
+
+    '
+  - 'data: {"type":"response.function_call_arguments.delta","sequence_number":31,"item_id":"fc_09e7bd32532de039006b190a3b5b6487d0ac06fb6e5cda649e","output_index":0,"delta":"null"}
+
+    '
+  - '
+
+    '
+  - 'event: response.function_call_arguments.delta
+
+    '
+  - 'data: {"type":"response.function_call_arguments.delta","sequence_number":32,"item_id":"fc_09e7bd32532de039006b190a3b5b6487d0ac06fb6e5cda649e","output_index":0,"delta":",\""}
+
+    '
+  - '
+
+    '
+  - 'event: response.function_call_arguments.delta
+
+    '
+  - 'data: {"type":"response.function_call_arguments.delta","sequence_number":33,"item_id":"fc_09e7bd32532de039006b190a3b5b6487d0ac06fb6e5cda649e","output_index":0,"delta":"ratio"}
+
+    '
+  - '
+
+    '
+  - 'event: response.function_call_arguments.delta
+
+    '
+  - 'data: {"type":"response.function_call_arguments.delta","sequence_number":34,"item_id":"fc_09e7bd32532de039006b190a3b5b6487d0ac06fb6e5cda649e","output_index":0,"delta":"\":"}
+
+    '
+  - '
+
+    '
+  - 'event: response.function_call_arguments.delta
+
+    '
+  - 'data: {"type":"response.function_call_arguments.delta","sequence_number":35,"item_id":"fc_09e7bd32532de039006b190a3b5b6487d0ac06fb6e5cda649e","output_index":0,"delta":"1"}
+
+    '
+  - '
+
+    '
+  - 'event: response.function_call_arguments.delta
+
+    '
+  - 'data: {"type":"response.function_call_arguments.delta","sequence_number":36,"item_id":"fc_09e7bd32532de039006b190a3b5b6487d0ac06fb6e5cda649e","output_index":0,"delta":"."}
+
+    '
+  - '
+
+    '
+  - 'event: response.function_call_arguments.delta
+
+    '
+  - 'data: {"type":"response.function_call_arguments.delta","sequence_number":37,"item_id":"fc_09e7bd32532de039006b190a3b5b6487d0ac06fb6e5cda649e","output_index":0,"delta":"25"}
+
+    '
+  - '
+
+    '
+  - 'event: response.function_call_arguments.delta
+
+    '
+  - 'data: {"type":"response.function_call_arguments.delta","sequence_number":38,"item_id":"fc_09e7bd32532de039006b190a3b5b6487d0ac06fb6e5cda649e","output_index":0,"delta":",\""}
+
+    '
+  - '
+
+    '
+  - 'event: response.function_call_arguments.delta
+
+    '
+  - 'data: {"type":"response.function_call_arguments.delta","sequence_number":39,"item_id":"fc_09e7bd32532de039006b190a3b5b6487d0ac06fb6e5cda649e","output_index":0,"delta":"tags"}
+
+    '
+  - '
+
+    '
+  - 'event: response.function_call_arguments.delta
+
+    '
+  - 'data: {"type":"response.function_call_arguments.delta","sequence_number":40,"item_id":"fc_09e7bd32532de039006b190a3b5b6487d0ac06fb6e5cda649e","output_index":0,"delta":"\":[\""}
+
+    '
+  - '
+
+    '
+  - 'event: response.function_call_arguments.delta
+
+    '
+  - 'data: {"type":"response.function_call_arguments.delta","sequence_number":41,"item_id":"fc_09e7bd32532de039006b190a3b5b6487d0ac06fb6e5cda649e","output_index":0,"delta":"red"}
+
+    '
+  - '
+
+    '
+  - 'event: response.function_call_arguments.delta
+
+    '
+  - 'data: {"type":"response.function_call_arguments.delta","sequence_number":42,"item_id":"fc_09e7bd32532de039006b190a3b5b6487d0ac06fb6e5cda649e","output_index":0,"delta":"\",\""}
+
+    '
+  - '
+
+    '
+  - 'event: response.function_call_arguments.delta
+
+    '
+  - 'data: {"type":"response.function_call_arguments.delta","sequence_number":43,"item_id":"fc_09e7bd32532de039006b190a3b5b6487d0ac06fb6e5cda649e","output_index":0,"delta":"blue"}
+
+    '
+  - '
+
+    '
+  - 'event: response.function_call_arguments.delta
+
+    '
+  - 'data: {"type":"response.function_call_arguments.delta","sequence_number":44,"item_id":"fc_09e7bd32532de039006b190a3b5b6487d0ac06fb6e5cda649e","output_index":0,"delta":"\"]"}
+
+    '
+  - '
+
+    '
+  - 'event: response.function_call_arguments.delta
+
+    '
+  - 'data: {"type":"response.function_call_arguments.delta","sequence_number":45,"item_id":"fc_09e7bd32532de039006b190a3b5b6487d0ac06fb6e5cda649e","output_index":0,"delta":"}"}
+
+    '
+  - '
+
+    '
+  - 'event: response.function_call_arguments.done
+
+    '
+  - 'data: {"type":"response.function_call_arguments.done","sequence_number":46,"item_id":"fc_09e7bd32532de039006b190a3b5b6487d0ac06fb6e5cda649e","output_index":0,"arguments":"{\"count\":7,\"enabled\":false,\"label\":\"sample
+    \\\"A\\\"\",\"metadata\":{\"region\":\"west\",\"revision\":2},\"note\":null,\"ratio\":1.25,\"tags\":[\"red\",\"blue\"]}"}
+
+    '
+  - '
+
+    '
+  - 'event: response.output_item.done
+
+    '
+  - 'data: {"type":"response.output_item.done","sequence_number":47,"output_index":0,"item":{"type":"function_call","id":"fc_09e7bd32532de039006b190a3b5b6487d0ac06fb6e5cda649e","call_id":"call_919c486d0a8242a496ad33c51d47af9d","name":"submit_sample","arguments":"{\"count\":7,\"enabled\":false,\"label\":\"sample
+    \\\"A\\\"\",\"metadata\":{\"region\":\"west\",\"revision\":2},\"note\":null,\"ratio\":1.25,\"tags\":[\"red\",\"blue\"]}","status":"completed"}}
+
+    '
+  - '
+
+    '
+  - 'event: response.completed
+
+    '
+  - 'data: {"type":"response.completed","sequence_number":48,"response":{"input_transformations":[],"id":"resp_09e7bd32532de039006b190a3a8b1087d0bcf40ffe8b1194f6","object":"response","created_at":1796803130,"completed_at":1796803131,"status":"completed","background":false,"frequency_penalty":0.0,"presence_penalty":0.0,"moderation":null,"model":"gpt-5.6-luna","access_programs":null,"previous_response_id":null,"instructions":null,"output":[{"type":"function_call","id":"fc_09e7bd32532de039006b190a3b5b6487d0ac06fb6e5cda649e","call_id":"call_919c486d0a8242a496ad33c51d47af9d","name":"submit_sample","arguments":"{\"count\":7,\"enabled\":false,\"label\":\"sample
+    \\\"A\\\"\",\"metadata\":{\"region\":\"west\",\"revision\":2},\"note\":null,\"ratio\":1.25,\"tags\":[\"red\",\"blue\"]}","status":"completed"}],"error":null,"incomplete_details":null,"tools":[{"type":"function","name":"submit_sample","description":"Submit
+    a sample with its metadata.","parameters":{"type":"object","properties":{"count":{"type":"integer"},"enabled":{"type":"boolean"},"label":{"type":"string"},"metadata":{"type":"object","properties":{"region":{"type":"string"},"revision":{"type":"integer"}},"required":["region","revision"],"additionalProperties":false},"note":{"type":["string","null"]},"ratio":{"type":"number"},"tags":{"type":"array","items":{"type":"string"}}},"required":["count","enabled","label","metadata","note","ratio","tags"],"additionalProperties":false},"output_schema":null,"strict":false}],"tool_choice":{"type":"function","name":"submit_sample"},"parallel_tool_calls":false,"prompt_cache_key":null,"prompt_cache_retention":"24h","text":{"format":{"type":"text"},"verbosity":"medium"},"top_p":0.98,"top_logprobs":0,"temperature":1.0,"reasoning":{"effort":"none","context":"all_turns","summary":null,"mode":"standard"},"user":null,"usage":{"input_tokens":226,"input_tokens_details":{"cached_tokens":0,"cache_write_tokens":0,"cache_write_tokens_details":{"ttl_30m_tokens":0,"ttl_12h_tokens":0}},"output_tokens":56,"output_tokens_details":{"reasoning_tokens":0},"total_tokens":282},"tool_usage":{"image_gen":{"input_tokens":0,"output_tokens":0,"total_tokens":0,"input_tokens_details":{"text_tokens":0,"image_tokens":0},"output_tokens_details":{"image_tokens":0,"text_tokens":0}},"web_search":{"num_requests":0}},"safety_identifier":null,"store":true,"metadata":{},"max_output_tokens":1024,"max_tool_calls":null,"service_tier":"default","truncation":"disabled","image":{"context_compression":"disabled"}}}
+
+    '
+  - '
+
+    '
+  status_code: 200
+  stream_status: complete
+  terminal_event: response.completed
+timestamp: '2026-12-09T07:58:49.272378+00:00'
+upstream_url: https://api.openai.com/v1/responses
