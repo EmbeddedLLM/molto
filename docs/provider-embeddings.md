@@ -1,8 +1,8 @@
 # Embeddings
 
-`await Molto.embeddings(...)` accepts an OpenAI-shaped embedding request and returns an OpenAI SDK `CreateEmbeddingResponse`. It supports dense text embeddings through five explicit provider integrations. It does not stream, split batches, tokenize, truncate, pool vectors, or submit asynchronous jobs. An ordinary asynchronous Python call waits for one upstream HTTP response.
+`await Molto.embeddings(...)` accepts an OpenAI-shaped embedding request and returns an OpenAI SDK `CreateEmbeddingResponse`. It supports dense text embeddings through five explicit provider integrations. It does not stream, split batches, tokenize, truncate, pool vectors, or submit asynchronous jobs. An ordinary asynchronous Python call returns one upstream HTTP response. Every route uses the OpenAI SDK transport, which may retry a failed request; see [Limits, errors, and lifecycle](#limits-errors-and-lifecycle).
 
-The implementation and offline coverage extend beyond the available live evidence. OpenAI, Cohere, and VoyageAI have successful live recordings. Matched OpenAI, Cohere, and VoyageAI recordings, aligned to the OpenAI result, also verify each translated request and result. Infinity and vLLM have pinned schema references and synthetic coverage, but **no live-tested server version or model**. These gaps remain part of [issue #93](https://github.com/EmbeddedLLM/molto/issues/93).
+The implementation and offline coverage extend beyond the available live evidence. OpenAI, Cohere, and VoyageAI have successful live recordings. Matched OpenAI, Cohere, and VoyageAI recordings, aligned to the OpenAI result, also verify each translated request and result. Infinity and vLLM have pinned schema references and synthetic coverage. A reviewer ran both locally with `all-MiniLM-L6-v2`, but those runs are not recorded, so they are **not cassette-backed evidence**. These gaps remain part of [issue #93](https://github.com/EmbeddedLLM/molto/issues/93).
 
 ## Public contract
 
@@ -46,8 +46,8 @@ The live captures under `tests/cassettes/embeddings/recorded/` were recorded on 
 | OpenAI | `embeddings`; `https://api.openai.com/v1/embeddings` | Bearer; `OPENAI_API_KEY` | Live `text-embedding-3-small`; parsed SDK 2.53.0 | Scalar/batched text, single/batched token IDs, omitted/float/base64 encoding, default 1536 and explicit 8 dimensions, `user`, native usage, 400/404 errors. |
 | Cohere | `cohere/embed`; `https://api.cohere.com/v2/embed` | Bearer; `COHERE_API_KEY` | Live `embed-v4.0`, API v2; official native response schema | Text query/document, classification/clustering, `truncate` values `NONE`/`START`/`END`, 256 dimensions, float/base64, billed-unit token counts, and recorded 404 model, 401 key, and 400 context-length errors. |
 | VoyageAI | `voyage/embeddings`; `https://api.voyageai.com/v1/embeddings` | Bearer; `VOYAGE_API_KEY` | Live recordings with `voyage-4-lite`: query/default/document intent, float/base64, dimensions, an unsupported-model 400, and a 401 key error; a 400 context-length error with `voyage-2` | Text query/document intent, dimensions, float/base64, truncation, and token totals. |
-| Infinity | `embeddings`; caller-supplied base ending in `/v1`, then `/embeddings` | Configured bearer or `DUMMY_KEY` | Schema pinned to **3.0.0**, commit `09acbe5`; no live server/model test | Synthetic dense text and token-ID forms, dimensions, encoding defaults/overrides, `user`, usage, and native errors. |
-| vLLM | `embeddings`; caller-supplied base ending in `/v1`, then `/embeddings` | Configured bearer or `DUMMY_KEY` | Schema pinned to **0.33.0**, commit `4ba787e`; configured server connection timed out | Synthetic dense text and token-ID forms, dimensions, encoding defaults/overrides, special-token/truncation controls, native indices, usage, IDs, timestamps, and errors. |
+| Infinity | `embeddings`; caller-supplied base ending in `/v1`, then `/embeddings` | Configured bearer or `DUMMY_KEY` | Schema pinned to **3.0.0**, commit `09acbe5`. A reviewer's local run with `all-MiniLM-L6-v2` on CPU, not recorded, matched the parsed OpenAI SDK result for single, batch, base64, and token input | Synthetic dense text and token-ID forms, dimensions, encoding defaults/overrides, `user`, usage, and native errors. In the local run, `dimensions=8` returned 8-wide vectors, and over-length input was truncated by the server. |
+| vLLM | `embeddings`; caller-supplied base ending in `/v1`, then `/embeddings` | Configured bearer or `DUMMY_KEY` | Schema pinned to **0.33.0**, commit `4ba787e`. A reviewer's local run with `all-MiniLM-L6-v2` on CUDA, not recorded, matched the parsed OpenAI SDK result for single, batch, base64, and token input, except the per-response `id` and `created` | Synthetic dense text and token-ID forms, dimensions, encoding defaults/overrides, special-token/truncation controls, native indices, usage, IDs, timestamps, and errors. In the local run, `dimensions` returned a `400` because the model does not support shortened vectors (it is not Matryoshka), and over-length input returned a `400` unless `truncate_prompt_tokens` was passed in `extra_body`. |
 
 The live captures establish only the listed model/options, not every value accepted by the schema. Cohere accepted all three truncation options, but these short inputs do not demonstrate actual truncation outcomes, other dimensions, or model limits.
 
@@ -99,6 +99,16 @@ Live Voyage recordings verify this request shape with `voyage-4-lite`.
 
 `VoyageEmbeddingsCreateRequest` adds optional `input_type="query"` or `"document"` and optional boolean `truncation`. A field from the other provider fails validation. Molto preserves the input string/list shape, maps `dimensions` to `output_dimension`, and requests float output data. It does not treat Voyage's boolean truncation as equivalent to Cohere's directional truncation. Omitted options leave the provider defaults intact. Both translated routes reject `user` and token-ID input because no supported semantic mapping exists.
 
+Over-length input is handled by each provider, and Molto never truncates it:
+
+- OpenAI has no truncation option and rejects an input longer than the model limit.
+- Cohere follows `truncate`. With `NONE`, recorded over-length input returns a `400`. When `truncate` is omitted, the Cohere default applies.
+- VoyageAI follows `truncation`. With `false`, recorded over-length input returns a `400`. When `truncation` is omitted, the Voyage default applies.
+- Infinity truncated over-length input itself in a reviewer's local run.
+- vLLM returned a `400` in a reviewer's local run, unless `truncate_prompt_tokens` was passed in `extra_body`.
+
+To make the result independent of the provider default, set `truncate` or `truncation` explicitly.
+
 On vLLM, compatible native extensions such as `add_special_tokens`, `truncate_prompt_tokens`, and `truncation_side` may be supplied in `extra_body`; they are forwarded unchanged. This is provider-specific transport, not a portable query/document abstraction. Molto never inserts textual query prefixes, prepends titles, or changes token sequences to imitate an option. Unknown native extensions remain the upstream service's responsibility.
 
 ## Modality and contextual boundaries
@@ -117,7 +127,9 @@ The translated request models reject non-text content objects and nested context
 
 ## Limits, errors, and lifecycle
 
-Providers and models own batch-size, token, dimension, and truncation limits. Molto forwards supported requests as one call and preserves upstream errors; it does not enforce a stale local model catalog or silently split an oversized batch. OpenAI currently documents 8192 tokens per input, at most 2048 inputs, and 300000 tokens across a request. Cohere documents at most 96 texts per call. Voyage limits depend on the model and request token total. Self-hosted limits depend on the selected model and server configuration. Consult the linked API references for current values.
+Providers and models own batch-size, token, dimension, and truncation limits. Molto forwards supported requests as one request and preserves upstream errors; it does not enforce a stale local model catalog or silently split an oversized batch. OpenAI currently documents 8192 tokens per input, at most 2048 inputs, and 300000 tokens across a request. Cohere documents at most 96 texts per call. Voyage limits depend on the model and request token total. Self-hosted limits depend on the selected model and server configuration. Consult the linked API references for current values.
+
+All five integrations, including Cohere and VoyageAI, send requests through the OpenAI SDK transport with its default retry policy. The SDK retries a connection error, a timeout, and a `408`, `409`, `429`, or `5xx` response up to twice, unless the response forbids it. A call can therefore send up to three upstream requests. Molto returns the last response or raises its error.
 
 OpenAI-compatible HTTP errors retain the SDK error contract and pass through Molto's existing recognized-error translation. Native Cohere/Voyage HTTP failures surface in the OpenAI error namespace with the real upstream request, response, status, and body retained. Neither provider sends an error code, so a context-length `400` stays the SDK's `BadRequestError` and does not become `ContextLengthExceededError`. Missing credentials fail locally before HTTP. An unregistered provider/endpoint pair, including an empty provider, raises `ValueError`. A typed body for another route raises `TypeError`, and a missing or foreign task field fails request validation. Unsupported translation raises `UnsupportedInput`; malformed output raises an output validation error.
 

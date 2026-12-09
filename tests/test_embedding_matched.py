@@ -17,7 +17,7 @@ from molto import Molto
 from molto.utils.io import read_yaml
 
 MATCHED = Path(__file__).parent / "cassettes" / "embeddings" / "matched"
-SCENARIOS = sorted(path.name for path in MATCHED.iterdir())
+SCENARIOS = ["documents-base64", "documents-float", "query-base64", "query-float"]
 ROUTES = {
     "cohere-cohere_embed.yaml": "cohere/embed",
     "voyageai-voyage_embeddings.yaml": "voyage/embeddings",
@@ -64,13 +64,15 @@ async def test_matched_openai_embeddings_native_parity(scenario):
     assert len(seen) == 1
 
 
+# The Voyage SDK always requests base64 on the wire, so Voyage has no float scenarios.
+# Every other pair must exist, so that a deleted cassette fails instead of skipping a case.
 @pytest.mark.parametrize(
     "scenario,filename",
     [
         (scenario, filename)
         for scenario in SCENARIOS
         for filename in ROUTES
-        if (MATCHED / scenario / filename).exists()
+        if not (filename.startswith("voyageai") and scenario.endswith("-float"))
     ],
 )
 async def test_matched_embeddings_translation(scenario, filename):

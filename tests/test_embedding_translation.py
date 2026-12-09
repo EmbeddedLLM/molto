@@ -472,16 +472,30 @@ async def test_cohere_ignores_unmodeled_embedding_fields():
     assert [item.embedding for item in result.data] == native["embeddings"]["float"]
 
 
-@pytest.mark.parametrize("indices", [[0, 0], [1, 2], [False, 1], ["0", 1]])
-async def test_voyage_invalid_indices_cannot_misassociate_inputs(indices):
-    """Ensures duplicate, missing, or non-integer native indices never associate vectors incorrectly."""
-    native = {"data": [{"index": index, "embedding": [0.5]} for index in indices]}
+@pytest.mark.parametrize(
+    ("indices", "error"),
+    [
+        ([0, 0], "indices do not match"),
+        ([1, 2], "indices do not match"),
+        ([False, 1], r"data\.0\.index"),
+        (["0", 1], r"data\.0\.index"),
+    ],
+)
+async def test_voyage_invalid_indices_cannot_misassociate_inputs(indices, error):
+    """Ensures duplicate, missing, or non-integer native indices never associate vectors incorrectly.
+
+    The response is otherwise valid, so each case fails on its indices and not on another field.
+    """
+    native = {
+        "data": [{"index": index, "embedding": [0.5]} for index in indices],
+        "usage": {"total_tokens": 2},
+    }
     async with Molto(
         httpx.AsyncClient(
             transport=httpx.MockTransport(lambda _: httpx.Response(200, json=native))
         )
     ) as molto:
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match=error):
             await molto.embeddings(
                 {"model": "voyage-3.5-lite", "input": ["first", "second"]},
                 endpoint="voyage/embeddings",
