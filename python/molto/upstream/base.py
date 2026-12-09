@@ -8,7 +8,6 @@ from openai import AsyncOpenAI, OpenAIError, omit
 from pydantic import BaseModel
 
 from molto.providers import ChatReasoningField, ClientCapabilities, ReasoningRepresentation
-from molto.types.exceptions import UnsupportedInput
 from molto.types.normalized import (
     ModelResponseStreamEvent,
     NormalizedRequest,
@@ -34,7 +33,7 @@ class BaseHTTPClient:
         extra_headers: Mapping[str, str] | None = None,
     ) -> None:
         if self.REQUIRES_BASE_URL and not base_url:
-            raise UnsupportedInput(f"{type(self).__name__} requires an explicit base_url.")
+            raise ValueError(f"{type(self).__name__} requires an explicit base_url.")
         self._http_client = http_client
         self._api_key = api_key
         self._base_url = base_url

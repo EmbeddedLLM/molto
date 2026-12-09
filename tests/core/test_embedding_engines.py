@@ -182,5 +182,5 @@ async def test_engine_preserves_response_order_and_indices(engine):
 async def test_engine_client_requires_explicit_destination(client_type):
     """Ensures self-hosted destination policy belongs to each client, even outside Molto."""
     async with AsyncClient() as http_client:
-        with pytest.raises(UnsupportedInput, match="explicit base_url"):
+        with pytest.raises(ValueError, match="explicit base_url"):
             client_type(http_client, api_key="engine-test-key")
