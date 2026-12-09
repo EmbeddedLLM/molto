@@ -8,7 +8,7 @@ from openai import AuthenticationError as OpenAIAuthenticationError
 from pydantic import SecretStr
 
 from molto import Molto
-from molto.configs import ENV_CONFIG
+from molto.configs import ENV_CONFIG, EnvConfig
 from molto.core import VLLM_DUMMY_API_KEY
 from molto.providers import (
     DEFAULT_PROVIDER_BY_ENDPOINT,
@@ -193,6 +193,24 @@ def test_registered_clients_declare_their_credential() -> None:
         ("togetherai", "chat/completions"): "TOGETHER_AI_API_KEY",
         ("gemini", "chat/completions"): "GEMINI_API_KEY",
     }
+
+
+@pytest.mark.parametrize(
+    "client_type",
+    sorted(
+        {client for client in CLIENTS.values() if client.REQUIRED_API_KEY},
+        key=lambda client: client.__name__,
+    ),
+)
+def test_required_api_key_names_a_secret_setting(client_type) -> None:
+    """Ensures each declared key name maps to a secret setting that Molto can read.
+
+    A name without a matching `EnvConfig` field would raise `AttributeError`
+    on every request that omits `api_key`, instead of failing at test time.
+    """
+    field = EnvConfig.model_fields.get(client_type.REQUIRED_API_KEY.lower())
+    assert field is not None
+    assert field.annotation is SecretStr
 
 
 @pytest.mark.parametrize(
