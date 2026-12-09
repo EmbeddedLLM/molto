@@ -162,7 +162,7 @@ def test_reconstructable_anthropic_event_keeps_present_diagnostics() -> None:
     """Ensures an omitted diagnostics field can match null but cannot hide reported data."""
     cassette = read_yaml(
         Path(__file__).parents[1]
-        / "cassettes/native/tool_call_complex/anthropic-messages-stream-00.yaml"
+        / "cassettes/matched/tool_call_complex/anthropic-messages-stream-00.yaml"
     )
     start = load_sse(
         next(line for line in cassette["response"]["sse"] if line.startswith("data:"))
