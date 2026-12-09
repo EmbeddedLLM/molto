@@ -9,7 +9,7 @@ request:
           After the tool returns, reply with only the exact text of its result.'
         type: text
       role: user
-    model: claude-haiku-4-5-20251001
+    model: gpt-5.6-luna
     stream: false
     thinking:
       type: disabled
@@ -76,7 +76,7 @@ response:
     content:
     - caller:
         type: direct
-      id: toolu_01YXZNssLmLSqDxVVJjo2LPd
+      id: call_2739990349a349d1900328f925f3a15f
       input:
         count: 7
         enabled: false
@@ -92,8 +92,8 @@ response:
       name: submit_sample
       type: tool_use
     diagnostics: null
-    id: msg_011ChqoEviXC4L5Qw3yeS5Uc
-    model: claude-haiku-4-5-20251001
+    id: resp_012292e841d59364006b190a65dc5887d092cfe6c507451409
+    model: gpt-5.6-luna
     role: assistant
     stop_details: null
     stop_reason: tool_use
@@ -106,8 +106,10 @@ response:
       cache_creation_input_tokens: 0
       cache_read_input_tokens: 0
       inference_geo: not_available
-      input_tokens: 868
-      output_tokens: 142
+      input_tokens: 226
+      output_tokens: 56
+      output_tokens_details:
+        thinking_tokens: 0
       service_tier: standard
       speed: standard
   headers:

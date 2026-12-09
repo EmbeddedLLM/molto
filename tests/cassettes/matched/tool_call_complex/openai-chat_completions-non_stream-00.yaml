@@ -88,27 +88,27 @@ response:
         - function:
             arguments: '{"count":7,"enabled":false,"label":"sample \"A\"","metadata":{"region":"west","revision":2},"note":null,"ratio":1.25,"tags":["red","blue"]}'
             name: submit_sample
-          id: call_LA34giMLJnnDkzrtkmEHvNSt
+          id: call_2739990349a349d1900328f925f3a15f
           type: function
-    created: 1796803166
-    id: chatcmpl-Et6sAC5K6Ycde8C4DHH5CHtlm6NOy
+    created: 1796803174
+    id: resp_012292e841d59364006b190a65dc5887d092cfe6c507451409
     model: gpt-5.6-luna
     object: chat.completion
     service_tier: default
     system_fingerprint: null
     usage:
-      completion_tokens: 55
+      completion_tokens: 56
       completion_tokens_details:
         accepted_prediction_tokens: 0
         audio_tokens: 0
         reasoning_tokens: 0
         rejected_prediction_tokens: 0
-      prompt_tokens: 230
+      prompt_tokens: 226
       prompt_tokens_details:
         audio_tokens: 0
         cache_write_tokens: 0
         cached_tokens: 0
-      total_tokens: 285
+      total_tokens: 282
   headers:
     connection: keep-alive
     content-type: application/json
