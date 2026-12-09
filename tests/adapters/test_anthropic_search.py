@@ -3,7 +3,6 @@
 import pytest
 
 from molto.adapters.anthropic import AnthropicMessagesAdapter
-from molto.providers import PROVIDER_CAPABILITIES
 from molto.types.anthropic_messages import AnthropicMessagesCreateRequest
 from molto.types.exceptions import UnsupportedInput
 from molto.types.normalized import (
@@ -27,6 +26,7 @@ from molto.types.normalized import (
     WebSearchTool,
     WebSearchToolChoice,
 )
+from molto.upstream.openai import OpenAIResponsesClient
 from molto.utils.web_search import (
     messages_text_blocks,
     search_call_from_messages,
@@ -36,7 +36,7 @@ from molto.utils.web_search import (
 
 def setup_adapter(citation_policy="drop"):
     adapter = AnthropicMessagesAdapter(
-        PROVIDER_CAPABILITIES["anthropic"], citation_policy=citation_policy
+        OpenAIResponsesClient._build_capabilities(), citation_policy=citation_policy
     )
     request = adapter.normalize_request(
         AnthropicMessagesCreateRequest(

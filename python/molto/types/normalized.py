@@ -282,11 +282,7 @@ class Thinking(ExtraModel):
     ] = "thinking"
 
     @model_validator(mode="after")
-    def _validate_representation(self) -> Self:
-        if self.content and self.summary:
-            raise ValueError("Thinking cannot contain both raw reasoning and a summary.")
-        if self.content and self.signature:
-            raise ValueError("A thinking signature cannot accompany raw reasoning.")
+    def _validate_redacted(self) -> Self:
         if self.redacted and (self.content or self.summary or not self.signature):
             raise ValueError("Redacted thinking must contain only a signature.")
         return self
@@ -650,14 +646,6 @@ class ThinkingDelta(ExtraModel):
         Field(description="Part delta type identifier, used as a discriminator."),
     ] = "thinking-delta"
 
-    @model_validator(mode="after")
-    def _validate_representation(self) -> Self:
-        if self.content_delta and self.summary_delta:
-            raise ValueError("A thinking delta cannot contain both raw reasoning and a summary.")
-        if self.content_delta and self.signature_delta:
-            raise ValueError("A signature delta cannot accompany raw reasoning.")
-        return self
-
 
 class ToolCallDelta(ExtraModel):
     """A partial update (delta) for a `ToolCall` to modify tool name, arguments, or tool call ID."""
@@ -692,9 +680,9 @@ class InputTokenDetails(ExtraModel):
         Field(description="The number of cached input tokens."),
     ] = 0
     cache_write_tokens: Annotated[
-        ZeroIfNoneInt,
-        Field(description="The number of input tokens written to a prompt cache."),
-    ] = 0
+        int | None,
+        Field(description="The reported number of input tokens written to a prompt cache."),
+    ] = None
 
 
 class OutputTokenDetails(ExtraModel):

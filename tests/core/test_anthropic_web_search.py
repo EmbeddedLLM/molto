@@ -5,16 +5,17 @@ from pathlib import Path
 
 import pytest
 from anthropic import AsyncAnthropic
+from anthropic import BadRequestError as AnthropicBadRequestError
 from httpx import AsyncClient, MockTransport, Request, Response
+from openai import BadRequestError as OpenAIBadRequestError
 from openai.types.responses import Response as OpenAIResponse
 
 from molto import Molto
 from molto.adapters.openai import OpenAIResponsesAdapter
-from molto.providers import PROVIDER_CAPABILITIES
-from molto.types.exceptions import UnsupportedInput
 from molto.types.normalized import PartEndEvent, ResponseEndEvent, SearchCall, TextOutput
 from molto.types.openai_responses import OpenAIResponsesCreateRequest
 from molto.upstream.anthropic import AnthropicMessagesClient
+from molto.upstream.openai import OpenAIResponsesClient
 from molto.utils.io import json_loads
 from molto.utils.test import assert_stream_lifecycle, collect_sdk_response
 from tests.core.test_interface import _get_http_client, _read_cassette
@@ -197,14 +198,12 @@ async def test_recorded_anthropic_search_translates_sdk_semantics(stream: bool):
 async def test_recorded_anthropic_search_preserves_ir_usage_and_citation_state():
     """Ensures native search counts and opaque citation state remain available before reduction."""
     reference = collect_sdk_response("messages", await _sdk_events())
-    capabilities = PROVIDER_CAPABILITIES["anthropic"]
+    capabilities = OpenAIResponsesClient._build_capabilities()
     request = OpenAIResponsesAdapter(capabilities).normalize_request(
         OpenAIResponsesCreateRequest(**_responses_body(True))
     )
     async with _get_http_client([SEARCH], "messages") as http_client:
-        client = AnthropicMessagesClient(
-            http_client, api_key="test-api-key", capabilities=capabilities
-        )
+        client = AnthropicMessagesClient(http_client, api_key="test-api-key")
         events = [event async for event in client.events(request)]
     assert isinstance(events[-1], ResponseEndEvent)
     assert events[-1].usage.web_search_requests == (
@@ -229,51 +228,92 @@ async def test_recorded_anthropic_search_preserves_ir_usage_and_citation_state()
     ]
 
 
+# Anthropic's messages for `"N/A"` state in live requests on 2026-12-08:
+# req_011Chp1khM5aVzzrLZNczczu (source) and req_011Chp1rX95RTJReeKHvz1iq (citation).
+_PLACEHOLDER_STATE_ERRORS = {
+    "encrypted_content": "messages.1.content.0: Invalid `encrypted_content` in `search_result` block",
+    "encrypted_index": "messages.1.content.2.citations.0: Invalid `encrypted_index` in `text` block",
+}
+
+
 @pytest.mark.parametrize("stream", [True, False])
 @pytest.mark.parametrize("state", [None, "", "N/A"])
 @pytest.mark.parametrize("part_kind", ["source", "citation"])
-async def test_recorded_history_rejects_missing_search_state_before_transport(
+async def test_recorded_history_forwards_missing_search_state_to_provider(
     stream: bool, state: str | None, part_kind: str
 ):
-    """Ensures SDK-serialized history with lost provider state fails before an Anthropic followup."""
-    requests = []
+    """Ensures lost search state reaches Anthropic, which rejects it, instead of failing locally.
+
+    A missing value becomes the `"N/A"` placeholder that the Messages schema requires.
+    Explicit values are forwarded unchanged. The unrecognized provider 400 is re-raised unchanged.
+    """
     body = _responses_body(stream)
-    async with _get_http_client([SEARCH], "messages", requests=requests) as http_client:
-        molto = Molto(http_client=http_client)
-        result = await molto.responses(body=body, endpoint="messages", api_key="test-api-key")
+    async with _get_http_client([SEARCH], "messages") as http_client:
+        result = await Molto(http_client=http_client).responses(
+            body=body, endpoint="messages", api_key="test-api-key"
+        )
         if stream:
             result = collect_sdk_response("responses", [event async for event in result])
-        restored = OpenAIResponse.model_validate_json(result.model_dump_json(exclude_none=True))
-        history = [item.model_dump(exclude_none=True) for item in restored.output]
-        if part_kind == "source":
-            target = next(
-                source
-                for item in history
-                if item["type"] == "web_search_call"
-                for source in item["action"]["sources"]
+    restored = OpenAIResponse.model_validate_json(result.model_dump_json(exclude_none=True))
+    history = [item.model_dump(exclude_none=True) for item in restored.output]
+    if part_kind == "source":
+        target = next(
+            source
+            for item in history
+            if item["type"] == "web_search_call"
+            for source in item["action"]["sources"]
+        )
+        field = "encrypted_content"
+    else:
+        target = next(
+            citation
+            for item in history
+            if item["type"] == "message"
+            for part in item["content"]
+            for citation in part["annotations"]
+        )
+        field = "encrypted_index"
+    if state is None:
+        del target["extra_content"]
+    else:
+        target["extra_content"]["anthropic"][field] = state
+    body["input"].extend(history)
+    body["input"].append({"role": "user", "content": "Continue."})
+    for key in ("tools", "tool_choice", "max_tool_calls"):
+        body.pop(key)
+
+    requests: list[Request] = []
+
+    def reject(request: Request) -> Response:
+        requests.append(request)
+        error = {"type": "invalid_request_error", "message": _PLACEHOLDER_STATE_ERRORS[field]}
+        return Response(400, json={"type": "error", "error": error})
+
+    async with AsyncClient(transport=MockTransport(reject)) as http_client:
+        with pytest.raises(AnthropicBadRequestError, match=f"Invalid `{field}`"):
+            await Molto(http_client=http_client).responses(
+                body=body, endpoint="messages", api_key="test-api-key"
             )
-            field = "encrypted_content"
-        else:
-            target = next(
-                citation
-                for item in history
-                if item["type"] == "message"
-                for part in item["content"]
-                for citation in part["annotations"]
-            )
-            field = "encrypted_index"
-        if state is None:
-            del target["extra_content"]
-        else:
-            target["extra_content"]["anthropic"][field] = state
-        body["input"].extend(history)
-        body["input"].append({"role": "user", "content": "Continue."})
-        # Continuation state is required even when no new search is declared.
-        for key in ("tools", "tool_choice", "max_tool_calls"):
-            body.pop(key)
-        with pytest.raises(UnsupportedInput, match=field):
-            await molto.responses(body=body, endpoint="messages", api_key="test-api-key")
     assert len(requests) == 1
+    assistant = json_loads(requests[0].content)["messages"][1]["content"]
+    if part_kind == "source":
+        values = [
+            source[field]
+            for block in assistant
+            if block["type"] == "web_search_tool_result"
+            for source in block["content"]
+            if source["url"] == target["url"]
+        ]
+    else:
+        values = [
+            citation[field]
+            for block in assistant
+            if block["type"] == "text"
+            for citation in block.get("citations") or []
+            if citation["url"] == target["url"]
+        ]
+    assert values
+    assert ("N/A" if state is None else state) in values
 
 
 @pytest.mark.parametrize("stream", [True, False])
@@ -371,58 +411,68 @@ async def test_recorded_search_history_preserves_provider_state(stream: bool):
     ]
 
 
-@pytest.mark.parametrize("stream", [True, False])
-@pytest.mark.parametrize("history_type", ["web_search_call", "message"])
-@pytest.mark.parametrize("history_container", [list, tuple, iter])
 @pytest.mark.parametrize(
-    ("endpoint", "provider"),
-    [
-        ("responses", None),
-        ("responses", "anthropic"),
-        ("chat/completions", None),
-        ("messages", "openai"),
-        ("messages", "vllm"),
-    ],
+    ("endpoint", "provider"), [("responses", None), ("responses", "vllm"), ("messages", "vllm")]
 )
-async def test_search_metadata_rejects_other_upstream_routes(
-    endpoint: str, provider: str | None, history_type: str, stream: bool, history_container
-):
-    """Ensures either source or citation state fails before transport when its Anthropic route changes."""
+async def test_search_metadata_reaches_other_upstream_routes(endpoint: str, provider: str | None):
+    """Ensures Anthropic search state reaches other routes for the provider to accept or reject.
+
+    Native Responses forwards the extension unchanged. Translated Messages restores the
+    encrypted source content and citation indices, as it does on the Anthropic route.
+    """
     body = _responses_body(False)
     async with _get_http_client([SEARCH], "messages") as http_client:
         result = await Molto(http_client=http_client).responses(
             body=body, endpoint="messages", api_key="test-api-key"
         )
-    body["stream"] = stream
-    body["input"].extend(
-        item.model_dump(exclude_none=True) for item in result.output if item.type == history_type
-    )
-    if endpoint == "responses":
-        # Native routing checks only Molto-owned metadata, even with provider extensions.
-        body["provider_option"] = True
-    for item in body["input"]:
-        if item.get("type") == "web_search_call":
-            item["action"]["sources"] = history_container(item["action"].get("sources", []))
-        elif item.get("type") == "message":
-            for part in item["content"]:
-                if part["type"] == "output_text":
-                    part["annotations"] = history_container(part["annotations"])
-            item["content"] = history_container(item["content"])
-    body["input"] = history_container(body["input"])
-    requests = []
+    history = [
+        item.model_dump(exclude_none=True)
+        for item in result.output
+        if item.type in {"web_search_call", "message"}
+    ]
+    body["input"].extend(history)
+    states = {
+        source["extra_content"]["anthropic"]["encrypted_content"]
+        for item in history
+        if item["type"] == "web_search_call"
+        for source in item["action"]["sources"]
+    } | {
+        annotation["extra_content"]["anthropic"]["encrypted_index"]
+        for item in history
+        if item["type"] == "message"
+        for part in item["content"]
+        for annotation in part.get("annotations", [])
+    }
+    assert states
+    requests: list[Request] = []
 
-    def handle(request: Request) -> Response:
+    def reject(request: Request) -> Response:
         requests.append(request)
-        raise AssertionError("Provider-specific search state must fail before HTTP")
+        error = {"type": "invalid_request_error", "message": "rejected"}
+        return Response(400, json={"type": "error", "error": error})
 
-    async with AsyncClient(transport=MockTransport(handle)) as http_client:
-        with pytest.raises(UnsupportedInput, match="extra_content"):
-            result = await Molto(http_client=http_client).responses(
+    async with AsyncClient(transport=MockTransport(reject)) as http_client:
+        with pytest.raises((OpenAIBadRequestError, AnthropicBadRequestError), match="rejected"):
+            await Molto(http_client=http_client).responses(
                 body=body, endpoint=endpoint, provider=provider, api_key="test-api-key"
             )
-            if stream:
-                _ = [event async for event in result]
-    assert requests == []
+    assert len(requests) == 1
+    sent = json_loads(requests[0].content)
+    if endpoint == "responses":
+        assert sent["input"] == body["input"]
+    else:
+        assistant = sent["messages"][1]["content"]
+        assert states == {
+            source["encrypted_content"]
+            for block in assistant
+            if block["type"] == "web_search_tool_result"
+            for source in block["content"]
+        } | {
+            citation["encrypted_index"]
+            for block in assistant
+            if block["type"] == "text"
+            for citation in block.get("citations") or []
+        }
 
 
 @pytest.mark.parametrize("stream", [True, False])

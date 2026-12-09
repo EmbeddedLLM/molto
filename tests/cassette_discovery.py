@@ -5,9 +5,14 @@ from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal, cast
+from typing import Literal, cast, get_args
 
-from molto.providers import DEFAULT_PROVIDER_BY_ENDPOINT, PROVIDER_CAPABILITIES, Endpoint, Provider
+from molto.providers import (
+    DEFAULT_PROVIDER_BY_ENDPOINT,
+    Endpoint,
+    Provider,
+    ReasoningRepresentation,
+)
 
 CASSETTE_DIR = Path(__file__).parent / "cassettes"
 Mode = Literal["stream", "non_stream"]
@@ -64,6 +69,18 @@ class Cassette:
     turn: int
 
 
+# The generic matched and native runners use each SDK's default URL and pass the
+# recorded body to the SDK unchanged. Other providers need a recorded URL or
+# request extensions that only the `upstream_ir/` runner restores.
+# Each value is the reasoning classification that provider's clients declare,
+# which the raw and encrypted reasoning scenarios require.
+GENERIC_REPLAY_THINKING: dict[Provider, ReasoningRepresentation] = {
+    "openai": "summary",
+    "anthropic": "summary",
+    "vllm": "raw",
+}
+
+
 def parse_cassette(path: Path) -> Cassette:
     match = _FILENAME.fullmatch(path.name)
     if match is None:
@@ -71,10 +88,8 @@ def parse_cassette(path: Path) -> Cassette:
             f"Invalid cassette filename {path}; expected provider-endpoint-mode-turn.yaml"
         )
     provider = match["provider"]
-    if provider not in PROVIDER_CAPABILITIES:
-        raise ValueError(
-            f"Unsupported provider profile {provider!r} in {path}; update PROVIDER_CAPABILITIES"
-        )
+    if provider not in get_args(Provider):
+        raise ValueError(f"Unsupported provider {provider!r} in {path}; update Provider")
     return Cassette(
         path,
         path.parent.name,
@@ -226,7 +241,12 @@ def public_conversations(root: Path) -> tuple[Conversation, ...]:
             raise ValueError(f"Error scenario in {root}; use matched error assertions instead")
         if conversation.endpoint not in scenario_protocols[scenario]:
             raise ValueError(f"Unsupported endpoint in {conversation.id}")
-        thinking = PROVIDER_CAPABILITIES[conversation.provider].thinking
+        thinking = GENERIC_REPLAY_THINKING.get(conversation.provider)
+        if thinking is None:
+            raise ValueError(
+                f"Unsupported provider in {conversation.id}; "
+                "replay its recordings from upstream_ir/"
+            )
         if (scenario == "reasoning_raw" and thinking != "raw") or (
             scenario in ENCRYPTED_SCENARIOS and thinking != "summary"
         ):

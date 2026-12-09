@@ -3,7 +3,9 @@
 from pathlib import Path
 
 import pytest
+from anthropic import BadRequestError as AnthropicBadRequestError
 from httpx import AsyncClient, MockTransport, Request, Response
+from openai import BadRequestError as OpenAIBadRequestError
 from openai.types.responses import Response as OpenAIResponse
 
 from molto import Molto
@@ -163,47 +165,49 @@ async def test_recorded_redacted_history_restores_native_blocks(stream: bool):
     assert result.output_text == followup_reference.content[-1].text
 
 
-@pytest.mark.parametrize("stream", [True, False])
 @pytest.mark.parametrize(
-    ("endpoint", "provider"),
-    [
-        ("responses", None),
-        ("responses", "anthropic"),
-        ("chat/completions", None),
-        ("messages", "openai"),
-        ("messages", "vllm"),
-    ],
+    ("endpoint", "provider"), [("responses", None), ("responses", "vllm"), ("messages", "vllm")]
 )
-async def test_redacted_reasoning_metadata_rejects_other_upstream_routes(
-    endpoint: str, provider: str | None, stream: bool
+async def test_redacted_reasoning_metadata_reaches_other_upstream_routes(
+    endpoint: str, provider: str | None
 ):
-    """Ensures marked redacted reasoning fails before transport when its Anthropic route changes."""
+    """Ensures marked redacted reasoning reaches other routes for the provider to accept or reject.
+
+    Native Responses forwards the marked items unchanged. Translated Messages restores the
+    `redacted_thinking` blocks, as it does on the Anthropic route.
+    """
+    native_reference = collect_sdk_response("messages", await _sdk_events(REDACTED))
     body = _responses_body(False)
     async with _get_http_client([REDACTED], "messages") as http_client:
         result = await Molto(http_client=http_client).responses(
             body=body, endpoint="messages", api_key="test-api-key"
         )
-    body["stream"] = stream
     body["input"].extend(item.model_dump(exclude_none=True) for item in result.output)
-    requests = []
+    requests: list[Request] = []
 
-    def handle(request: Request) -> Response:
+    def reject(request: Request) -> Response:
         requests.append(request)
-        return _fail_on_http(request)
+        error = {"type": "invalid_request_error", "message": "rejected"}
+        return Response(400, json={"type": "error", "error": error})
 
-    async with AsyncClient(transport=MockTransport(handle)) as http_client:
-        with pytest.raises(UnsupportedInput, match="extra_content"):
-            result = await Molto(http_client=http_client).responses(
+    async with AsyncClient(transport=MockTransport(reject)) as http_client:
+        with pytest.raises((OpenAIBadRequestError, AnthropicBadRequestError), match="rejected"):
+            await Molto(http_client=http_client).responses(
                 body=body, endpoint=endpoint, provider=provider, api_key="test-api-key"
             )
-            if stream:
-                _ = [event async for event in result]
-    assert requests == []
+    assert len(requests) == 1
+    sent = json_loads(requests[0].content)
+    if endpoint == "responses":
+        assert sent["input"] == body["input"]
+    else:
+        assert sent["messages"][1]["content"] == [
+            block.model_dump(exclude_none=True) for block in native_reference.content
+        ]
 
 
 @pytest.mark.parametrize("stream", [True, False])
 async def test_recorded_redacted_thinking_is_rejected_by_chat_completions(stream: bool):
-    """Ensures Chat Completions rejects redacted thinking, because it cannot carry opaque state."""
+    """Ensures Chat Completions without a signature namespace rejects redacted thinking."""
     native = _read_cassette(REDACTED)["request"]["body"]
     body = {
         "model": native["model"],
