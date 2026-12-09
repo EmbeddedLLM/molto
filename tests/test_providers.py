@@ -3,15 +3,20 @@ from dataclasses import FrozenInstanceError
 
 import httpx
 import pytest
+from anthropic import AuthenticationError as AnthropicAuthenticationError
+from openai import AuthenticationError as OpenAIAuthenticationError
+from pydantic import SecretStr
 
 from molto import Molto
+from molto.configs import ENV_CONFIG
+from molto.core import VLLM_DUMMY_API_KEY
 from molto.providers import (
     DEFAULT_PROVIDER_BY_ENDPOINT,
     ClientCapabilities,
     model_reasoning_representation,
 )
 from molto.types.normalized import ModelResponseStreamEvent, NormalizedRequest
-from molto.upstream.anthropic import AnthropicMessagesClient
+from molto.upstream.anthropic import MessagesClient
 from molto.upstream.openai import OpenAIResponsesClient
 from molto.upstream.registry import CLIENTS
 
@@ -135,7 +140,7 @@ async def test_provider_selects_capabilities_independently_of_endpoint_and_base_
     captured: dict[str, object] = {}
 
     def stub_events(
-        client: AnthropicMessagesClient,
+        client: MessagesClient,
         request: NormalizedRequest,
     ) -> AsyncIterator[ModelResponseStreamEvent]:
         captured["capabilities"] = client._capabilities
@@ -147,7 +152,7 @@ async def test_provider_selects_capabilities_independently_of_endpoint_and_base_
 
         return empty_stream()
 
-    monkeypatch.setattr(AnthropicMessagesClient, "events", stub_events)
+    monkeypatch.setattr(MessagesClient, "events", stub_events)
     client = Molto(http_client=httpx.AsyncClient())
     await client.responses(
         body={"input": "Question", "model": "m", "stream": True},
@@ -162,6 +167,70 @@ async def test_provider_selects_capabilities_independently_of_endpoint_and_base_
         {"base_url": base_url},
     )
     await client.aclose()
+
+
+def test_registered_clients_declare_their_credential() -> None:
+    """Ensures each hosted client names its own key and only self-hosted vLLM names none.
+
+    A client without a key name receives the non-secret placeholder.
+    A self-hosted client that inherited a hosted parent's name would instead
+    send that provider's real key to the caller's server.
+    """
+    assert {pair: client.REQUIRED_API_KEY for pair, client in CLIENTS.items()} == {
+        ("openai", "responses"): "OPENAI_API_KEY",
+        ("openai", "chat/completions"): "OPENAI_API_KEY",
+        ("anthropic", "messages"): "ANTHROPIC_API_KEY",
+        ("vllm", "responses"): None,
+        ("vllm", "chat/completions"): None,
+        ("vllm", "messages"): None,
+        ("bedrock", "responses"): "AWS_BEARER_TOKEN_BEDROCK",
+        ("bedrock", "chat/completions"): "AWS_BEARER_TOKEN_BEDROCK",
+        ("bedrock", "messages"): "AWS_BEARER_TOKEN_BEDROCK",
+        ("fireworks", "responses"): "FIREWORKS_API_KEY",
+        ("fireworks", "chat/completions"): "FIREWORKS_API_KEY",
+        ("openrouter", "responses"): "OPENROUTER_API_KEY",
+        ("togetherai", "responses"): "TOGETHER_AI_API_KEY",
+        ("togetherai", "chat/completions"): "TOGETHER_AI_API_KEY",
+        ("gemini", "chat/completions"): "GEMINI_API_KEY",
+    }
+
+
+@pytest.mark.parametrize(
+    ("coordinator", "endpoint"),
+    [
+        ("responses", "responses"),
+        ("chat_completions", "chat/completions"),
+        ("messages", "messages"),
+    ],
+)
+async def test_vllm_sends_placeholder_instead_of_configured_keys(
+    monkeypatch: pytest.MonkeyPatch, coordinator: str, endpoint: str
+) -> None:
+    """Ensures vLLM never receives the configured OpenAI or Anthropic key on any protocol."""
+    monkeypatch.setattr(ENV_CONFIG, "openai_api_key", SecretStr("configured-openai-key"))
+    monkeypatch.setattr(ENV_CONFIG, "anthropic_api_key", SecretStr("configured-anthropic-key"))
+    requests: list[httpx.Request] = []
+
+    def reject(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(401, json={"error": {"message": "unauthorized"}})
+
+    async with Molto(
+        http_client=httpx.AsyncClient(transport=httpx.MockTransport(reject))
+    ) as molto:
+        with pytest.raises((OpenAIAuthenticationError, AnthropicAuthenticationError)):
+            await getattr(molto, coordinator)(
+                body=_STREAMING_BODIES[coordinator],
+                endpoint=endpoint,
+                provider="vllm",
+                base_url="https://vllm.example/v1",
+            )
+
+    assert len(requests) == 1
+    headers = requests[0].headers
+    credential = headers.get("x-api-key") or headers["authorization"].removeprefix("Bearer ")
+    assert credential == VLLM_DUMMY_API_KEY
+    assert not any("configured-" in value for value in headers.values())
 
 
 _STREAMING_BODIES = {
