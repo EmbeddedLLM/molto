@@ -32,7 +32,7 @@ from molto.upstream.base import BaseClient
 from molto.upstream.registry import CLIENTS
 from molto.utils.io import request_to_dict
 
-VLLM_DUMMY_API_KEY = "EMPTY"
+DUMMY_KEY = "DUMMY_KEY"
 
 _CREDENTIAL_HEADERS = frozenset(
     {
@@ -165,20 +165,14 @@ class Molto:
         await self._http_client.aclose()
 
     @staticmethod
-    def _resolve_api_key(
-        client_type: type[BaseClient], provider: Provider, api_key: str | None
-    ) -> str | None:
+    def _resolve_api_key(client_type: type[BaseClient], api_key: str | None) -> str:
         if api_key is not None:
             return api_key
-        if client_type.REQUIRED_API_KEY:
-            return getattr(ENV_CONFIG, client_type.REQUIRED_API_KEY.lower()).get_secret_value()
-        if provider == "openai":
-            return ENV_CONFIG.openai_api_key_plain
-        if provider == "anthropic":
-            return ENV_CONFIG.anthropic_api_key_plain
-        if provider == "vllm":
-            return VLLM_DUMMY_API_KEY
-        return None
+        # A client that names no credential serves a self-hosted endpoint, such as vLLM.
+        # The SDKs still require a key, so it receives a placeholder that is not a secret.
+        if client_type.REQUIRED_API_KEY is None:
+            return DUMMY_KEY
+        return getattr(ENV_CONFIG, client_type.REQUIRED_API_KEY.lower()).get_secret_value()
 
     @staticmethod
     def _resolve_provider(endpoint: Endpoint, provider: Provider | None) -> Provider:
@@ -217,7 +211,7 @@ class Molto:
             raise ValueError("extra_content_namespace must be a nonempty namespace.")
         upstream = client_type(
             self._http_client,
-            api_key=self._resolve_api_key(client_type, provider, api_key),
+            api_key=self._resolve_api_key(client_type, api_key),
             base_url=base_url,
             extra_body=extra_body,
             extra_headers=_upstream_headers(extra_headers),

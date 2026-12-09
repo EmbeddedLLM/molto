@@ -318,14 +318,17 @@ def _image_block(part: ImageUrlInput) -> dict[str, Any]:
     }
 
 
-class AnthropicMessagesClient(
+class MessagesClient(
     BaseClient[
         AnthropicMessagesCreateRequest,
         AnthropicMessagesStreamEvent,
         AnthropicMessagesResponse,
     ]
 ):
-    """Anthropic Messages transport for native and normalized streaming paths."""
+    """Shared Messages transport for native and normalized streaming paths.
+
+    Every Messages provider client inherits this implementation.
+    """
 
     DEFAULT_BASE_URL = "https://api.anthropic.com"
     REQUEST_MODEL = AnthropicMessagesCreateRequest
@@ -497,7 +500,7 @@ class AnthropicMessagesClient(
                     if isinstance(part, SearchCall) and part.action != "search"
                 )
                 assistant_blocks.extend(
-                    AnthropicMessagesClient._assistant_blocks(
+                    MessagesClient._assistant_blocks(
                         [
                             part
                             for part in item.content
@@ -520,7 +523,7 @@ class AnthropicMessagesClient(
                 if isinstance(item, Thinking) and explicit_assistant:
                     flush_assistant()
                 has_thinking |= isinstance(item, Thinking)
-                assistant_blocks.extend(AnthropicMessagesClient._assistant_blocks([item], request))
+                assistant_blocks.extend(MessagesClient._assistant_blocks([item], request))
             elif isinstance(item, ToolReturn):
                 flush_assistant()
                 if item.outcome not in {"success", "failed"}:
@@ -937,3 +940,9 @@ class AnthropicMessagesClient(
                     body=error.body,
                 ) from error
         raise error
+
+
+class AnthropicMessagesClient(MessagesClient):
+    """Anthropic's own Messages API."""
+
+    REQUIRED_API_KEY = "ANTHROPIC_API_KEY"

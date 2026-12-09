@@ -261,14 +261,14 @@ async def test_placeholder_credentials_do_not_rewrite_recorded_content(
     monkeypatch, recording_dir, stream
 ):
     """Ensures the known dummy key is masked in credential fields without altering content."""
-    payload = {"input": "Reply EMPTY or Bearer EMPTY when the list is EMPTY.", "stream": stream}
-    response_text = "The list is EMPTY. Bearer EMPTY is a placeholder."
+    payload = {"input": "Repeat DUMMY_KEY and Bearer DUMMY_KEY verbatim.", "stream": stream}
+    response_text = "DUMMY_KEY. Bearer DUMMY_KEY is a placeholder."
     response_body = (
         f'data: {{"text": "{response_text}"}}\n\ndata: [DONE]\n\n' if stream else response_text
     )
 
     def handler(request):
-        assert request.headers["authorization"] == "Bearer EMPTY"
+        assert request.headers["authorization"] == "Bearer DUMMY_KEY"
         return httpx.Response(
             200,
             text=response_body,
@@ -281,9 +281,9 @@ async def test_placeholder_credentials_do_not_rewrite_recorded_content(
             transport=httpx.ASGITransport(app=recorder_proxy.app), base_url="http://proxy.test"
         ) as client:
             response = await client.post(
-                "/v1/responses?key=EMPTY",
+                "/v1/responses?key=DUMMY_KEY",
                 json=payload,
-                headers={"authorization": "Bearer EMPTY"},
+                headers={"authorization": "Bearer DUMMY_KEY"},
             )
 
     assert response.text == response_body
