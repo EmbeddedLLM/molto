@@ -342,10 +342,10 @@ class OpenAIResponsesAdapter(
         self,
         capabilities: ProviderCapabilities,
         *,
-        preserve_anthropic_search_metadata: bool = False,
+        preserve_anthropic_extra_content: bool = False,
     ) -> None:
         super().__init__(capabilities)
-        self._preserve_anthropic_search_metadata = preserve_anthropic_search_metadata
+        self._preserve_anthropic_extra_content = preserve_anthropic_extra_content
 
     @staticmethod
     def _translate_tool(tool: dict[str, Any]) -> FunctionTool | WebSearchTool:
@@ -416,12 +416,14 @@ class OpenAIResponsesAdapter(
                 raise UnsupportedInput("Reasoning content should only contain `reasoning_text`.")
             if not all(part.get("type") == "summary_text" for part in summary):
                 raise UnsupportedInput("Reasoning summary should only contain `summary_text`.")
+            metadata = (message.get("extra_content") or {}).get("anthropic") or {}
             return [
                 Thinking(
                     content="".join(part["text"] for part in content),
                     summary="".join(part["text"] for part in summary),
                     id=message.get("id"),
                     signature=message.get("encrypted_content") or None,
+                    redacted=metadata.get("type") == "redacted_thinking",
                 )
             ]
         if message_type == "function_call":
@@ -749,6 +751,11 @@ class OpenAIResponsesAdapter(
                     }
                     if part.signature:
                         item["encrypted_content"] = part.signature
+                    # Responses cannot distinguish redacted reasoning from other
+                    # encrypted reasoning. The Anthropic client needs the original
+                    # block type to replay `encrypted_content` in a valid block.
+                    if part.redacted and self._preserve_anthropic_extra_content:
+                        item["extra_content"] = {"anthropic": {"type": "redacted_thinking"}}
                 elif isinstance(part, ToolCall):
                     item_id = part.id or f"fc_{uuid4().hex}"
                     item = {
@@ -822,7 +829,7 @@ class OpenAIResponsesAdapter(
                             "annotation_index": count,
                             "annotation": citation_to_responses(
                                 normalized_event.delta.citation,
-                                include_anthropic_metadata=self._preserve_anthropic_search_metadata,
+                                include_anthropic_metadata=self._preserve_anthropic_extra_content,
                             ),
                         }
                     )
@@ -925,7 +932,7 @@ class OpenAIResponsesAdapter(
                         item["action"]["sources"] = [
                             search_source_to_responses(
                                 source,
-                                include_anthropic_metadata=self._preserve_anthropic_search_metadata,
+                                include_anthropic_metadata=self._preserve_anthropic_extra_content,
                             )
                             for source in part.sources
                         ]
@@ -988,6 +995,10 @@ class OpenAIResponsesAdapter(
                     }
                     if part.signature:
                         completed_item["encrypted_content"] = part.signature
+                    if part.redacted and self._preserve_anthropic_extra_content:
+                        completed_item["extra_content"] = {
+                            "anthropic": {"type": "redacted_thinking"}
+                        }
                     # An opaque or completely empty reasoning part has no text
                     # lifecycle to project; its completed item carries only the
                     # encrypted snapshot, when present.
@@ -1024,7 +1035,7 @@ class OpenAIResponsesAdapter(
                     annotations = [
                         citation_to_responses(
                             citation,
-                            include_anthropic_metadata=self._preserve_anthropic_search_metadata,
+                            include_anthropic_metadata=self._preserve_anthropic_extra_content,
                         )
                         for citation in part.citations
                     ]

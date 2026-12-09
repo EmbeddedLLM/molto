@@ -447,6 +447,8 @@ def test_user_input_preserves_ordered_text_and_image_parts():
     [
         {"content": "raw", "summary": "summary"},
         {"content": "raw", "summary": "", "signature": "opaque-state"},
+        {"content": "", "summary": "summary", "signature": "opaque-state", "redacted": True},
+        {"content": "", "summary": "", "redacted": True},
     ],
 )
 def test_thinking_rejects_contradictory_representations(values: dict) -> None:
@@ -469,5 +471,7 @@ def test_thinking_delta_rejects_contradictory_representations(values: dict) -> N
 def test_thinking_keeps_protocol_specific_valid_states() -> None:
     assert Thinking(content="", summary="summary").signature is None
     assert Thinking(content="", summary="", signature="opaque-state").signature == "opaque-state"
+    assert not Thinking(content="", summary="", signature="opaque-state").redacted
+    assert Thinking(content="", summary="", signature="opaque-state", redacted=True).redacted
     assert ThinkingDelta(summary_delta="summary").signature_delta is None
     assert ThinkingDelta(signature_delta="opaque-state").summary_delta is None

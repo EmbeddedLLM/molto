@@ -66,6 +66,16 @@ from typing_extensions import Required, TypedDict
 from molto.types.base import ExcludeNoneModel
 
 
+class AnthropicReasoningMetadataParam(TypedDict):
+    """Original Messages block type needed for Anthropic continuation."""
+
+    type: Literal["redacted_thinking"]
+
+
+class ResponseReasoningExtraContentParam(TypedDict):
+    anthropic: AnthropicReasoningMetadataParam
+
+
 class ResponseReasoningItemOptionalIDParam(ExcludeNoneModel):
     """Reasoning history accepted by compatible Responses APIs without an item ID."""
 
@@ -89,6 +99,10 @@ class ResponseReasoningItemOptionalIDParam(ExcludeNoneModel):
     status: Annotated[
         Literal["in_progress", "completed", "incomplete"] | None,
         Field(description="The reasoning item status."),
+    ] = None
+    extra_content: Annotated[
+        ResponseReasoningExtraContentParam | None,
+        Field(description="Original provider state alongside the native reasoning fields."),
     ] = None
 
 
@@ -385,20 +399,24 @@ class OpenAIResponsesCreateRequest(ExcludeNoneModel):
             return [cls._materialize_input(item) for item in value]
         return value
 
-    def has_anthropic_search_metadata(self) -> bool:
-        """Report provider-owned search state for upstream route validation."""
-        return has_anthropic_search_metadata(self.input)
+    def has_anthropic_extra_content(self) -> bool:
+        """Report provider-owned search or reasoning state for upstream route validation."""
+        return has_anthropic_extra_content(self.input)
 
 
-def has_anthropic_search_metadata(input: Any) -> bool:
+def has_anthropic_extra_content(input: Any) -> bool:
     """Detect Molto-owned state without validating unrelated native request fields."""
     if not isinstance(input, list):
         return False
     for item in input:
-        if isinstance(item, ResponseOutputMessageOptionalIDParam):
+        if isinstance(
+            item, (ResponseOutputMessageOptionalIDParam, ResponseReasoningItemOptionalIDParam)
+        ):
             item = item.model_dump()
         if not isinstance(item, dict):
             continue
+        if item.get("type") == "reasoning" and _has_anthropic_metadata(item):
+            return True
         if item.get("type") == "web_search_call":
             action = item.get("action")
             sources = action.get("sources") if isinstance(action, dict) else None

@@ -267,6 +267,15 @@ class Thinking(ExtraModel):
         str | None,
         Field(description="Provider-specific opaque state for the thinking."),
     ] = None
+    redacted: Annotated[
+        bool,
+        Field(
+            description=(
+                "Whether the provider withheld the reasoning text, "
+                "so that `signature` is its only representation."
+            ),
+        ),
+    ] = False
     content_type: Annotated[
         Literal["thinking"],
         Field(description="Content type identifier as a discriminator."),
@@ -278,6 +287,8 @@ class Thinking(ExtraModel):
             raise ValueError("Thinking cannot contain both raw reasoning and a summary.")
         if self.content and self.signature:
             raise ValueError("A thinking signature cannot accompany raw reasoning.")
+        if self.redacted and (self.content or self.summary or not self.signature):
+            raise ValueError("Redacted thinking must contain only a signature.")
         return self
 
 

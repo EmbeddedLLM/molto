@@ -594,6 +594,58 @@ async def test_client_preserves_signature_only_thinking_block(
     ]
 
 
+async def test_client_keeps_redacted_thinking_in_order_between_thinking_blocks(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Ensures redacted blocks keep their position among readable thinking and text.
+
+    Anthropic can mix both block types in one response, but no recording contains that case.
+    """
+    redacted = Thinking(content="", summary="", signature="opaque-data", redacted=True)
+    native_events = [
+        _MESSAGE_START,
+        {
+            "type": "content_block_start",
+            "index": 0,
+            "content_block": {"type": "thinking", "thinking": "", "signature": ""},
+        },
+        {
+            "type": "content_block_delta",
+            "index": 0,
+            "delta": {"type": "thinking_delta", "thinking": "Plan"},
+        },
+        {
+            "type": "content_block_delta",
+            "index": 0,
+            "delta": {"type": "signature_delta", "signature": "state"},
+        },
+        {"type": "content_block_stop", "index": 0},
+        {
+            "type": "content_block_start",
+            "index": 1,
+            "content_block": {"type": "redacted_thinking", "data": "opaque-data"},
+        },
+        {"type": "content_block_stop", "index": 1},
+        {"type": "content_block_start", "index": 2, "content_block": {"type": "text", "text": ""}},
+        {"type": "content_block_delta", "index": 2, "delta": {"type": "text_delta", "text": "Hi"}},
+        {"type": "content_block_stop", "index": 2},
+        *_MESSAGE_END_EVENTS,
+    ]
+
+    events = await _collect_client_events(
+        monkeypatch, native_events, PROVIDER_CAPABILITIES["anthropic"]
+    )
+
+    assert [event for event in events if isinstance(event, (PartStartEvent, PartEndEvent))] == [
+        PartStartEvent(index=0, part=Thinking(content="", summary="")),
+        PartEndEvent(index=0, part=Thinking(content="", summary="Plan", signature="state")),
+        PartStartEvent(index=1, part=redacted),
+        PartEndEvent(index=1, part=redacted),
+        PartStartEvent(index=2, part=TextOutput(content="")),
+        PartEndEvent(index=2, part=TextOutput(content="Hi")),
+    ]
+
+
 async def test_client_preserves_unsigned_summary_completion(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -1088,6 +1140,34 @@ def test_client_enables_adaptive_thinking_for_reasoning_history():
 
     assert body["thinking"] == {"type": "adaptive", "display": "summarized"}
     assert body["output_config"] == {"effort": "high"}
+
+
+def test_client_restores_redacted_thinking_history_in_order():
+    """Ensures redacted reasoning history returns to Anthropic as `redacted_thinking` blocks."""
+    body = AnthropicMessagesClient._native_request(
+        NormalizedRequest(
+            input=[
+                UserInput(content=[TextInput(content="Hello")]),
+                AssistantInput(
+                    content=[
+                        Thinking(content="", summary="Plan", signature="state"),
+                        Thinking(content="", summary="", signature="opaque-data", redacted=True),
+                        TextOutput(content="Answer"),
+                    ]
+                ),
+            ],
+            max_output_tokens=2048,
+            model="compatible-model",
+            stream=True,
+        ),
+        capabilities=PROVIDER_CAPABILITIES["anthropic"],
+    ).model_dump()
+
+    assert body["messages"][1]["content"] == [
+        {"type": "thinking", "thinking": "Plan", "signature": "state"},
+        {"type": "redacted_thinking", "data": "opaque-data"},
+        {"type": "text", "text": "Answer"},
+    ]
 
 
 def test_client_uses_summary_when_reasoning_history_omits_raw_content():

@@ -404,7 +404,9 @@ class AnthropicMessagesClient(
             capabilities is not None and capabilities.requires_search_history_state
         )
         for item in parts:
-            if isinstance(item, Thinking):
+            if isinstance(item, Thinking) and item.redacted:
+                blocks.append({"type": "redacted_thinking", "data": item.signature})
+            elif isinstance(item, Thinking):
                 representation = (
                     "raw"
                     if item.content
@@ -728,6 +730,10 @@ class AnthropicMessagesClient(
                         part: Thinking | TextOutput | ToolCall | SearchCall | SearchResult = (
                             self._classify_thinking(block.thinking, signature=block.signature)
                         )
+                    elif block.type == "redacted_thinking":
+                        part = Thinking(
+                            content="", summary="", signature=block.data, redacted=True
+                        )
                     elif block.type == "text":
                         part = TextOutput(content=block.text)
                         citations[event.index] = []
@@ -772,7 +778,9 @@ class AnthropicMessagesClient(
                         parts[event.index] = _PartState(part)
                         pending_thinking.add(event.index)
                     elif isinstance(part, Thinking):
-                        parts[event.index] = _PartState(part, block.thinking, part.signature or "")
+                        parts[event.index] = _PartState(
+                            part, part.content or part.summary, part.signature or ""
+                        )
                         yield start_part(event.index, part)
                     else:
                         parts[event.index] = _PartState(
@@ -849,7 +857,12 @@ class AnthropicMessagesClient(
                     if isinstance(part, Thinking):
                         completed_part: (
                             Thinking | TextOutput | ToolCall | SearchCall | SearchResult
-                        ) = self._classify_thinking(state.content, signature=state.signature)
+                        ) = (
+                            # A redacted block is complete at its start and has no deltas.
+                            part
+                            if part.redacted
+                            else self._classify_thinking(state.content, signature=state.signature)
+                        )
                     elif isinstance(part, SearchCall):
                         # JSON deltas replace the initial input snapshot, as in the SDK;
                         # partial parsing preserves interrupted calls without inventing results.

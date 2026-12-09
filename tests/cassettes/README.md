@@ -15,6 +15,7 @@ Discovery has separate purposes for each root:
 - `errors/` supplies only the explicitly registered `ERROR_SCENARIOS`. The Responses-only incomplete-result recordings retain their focused interface tests.
 - `upstream_ir/` retains its separate projection and continuation runner; archives and legacy provider directories do not join generic discovery.
 - `anthropic/web_search/` holds the [Anthropic hosted-search recordings](#anthropic-hosted-search-recordings) for their focused tests; it does not join generic discovery.
+- `anthropic/redacted_thinking/` holds the [Anthropic redacted-thinking recordings](#anthropic-redacted-thinking-recordings) for their focused tests; it does not join generic discovery.
 
 Each additional matched upstream provider runs against the canonical downstream companion and Responses reference, preferring the endpoint's default provider or requiring a unique available conversation. Native routes use that upstream provider's own request and SDK result. This preserves the existing routes without taking a cross-product of providers. Both native SDK runners pass the discovered provider explicitly. The existing native SDK baseline scenarios remain selected; other supported matched scenarios retain their native public-route assertions.
 
@@ -88,6 +89,19 @@ These unmodified Anthropic `claude-sonnet-4-6` recordings provide independent pr
 - `anthropic/web_search/*-01.yaml`: successful continuation of the same search with original source and citation state restored.
 
 `tests/core/test_anthropic_web_search.py` verifies SDK parity and exact history replay in both response modes. See the [provider metadata contract](../../docs/web-search.md#preserving-anthropic-search-history).
+
+### Anthropic redacted-thinking recordings
+
+These unmodified Anthropic `claude-sonnet-5-5` recordings provide independent provider evidence for `redacted_thinking` blocks:
+
+- `anthropic/redacted_thinking/anthropic-messages-stream-00.yaml`: a streamed response with three `redacted_thinking` blocks and one text block. The user message is Anthropic's documented test string that triggers redacted thinking.
+- `anthropic/redacted_thinking/anthropic-messages-stream-01.yaml`: the accepted continuation. Its request replays the three blocks unchanged, followed by the text block and a new user message.
+
+Both were recorded on 2026-12-08 from the official Anthropic API with `AsyncAnthropic/Python 0.121.0`, outside pytest, through `scripts/recorder_proxy.py` called in process with `httpx.ASGITransport`; the server version was not recorded. A standalone driver sent the two translated Responses requests with Molto, so each request body is the one that Molto builds for the Messages endpoint. The driver confirmed that the continuation request contains the first turn's `redacted_thinking` blocks unchanged. The proxy files were renamed without changing their bytes. Authorization is masked, and Anthropic API-key headers are excluded by the recorder's header whitelist.
+
+The number of redacted blocks is not stable between requests, so tests read it from the recording. The test string redacts all thinking; no recording contains `thinking` and `redacted_thinking` blocks together.
+
+`tests/core/test_anthropic_redacted_thinking.py` verifies native SDK parity, the translated Responses output in both response modes, exact history replay, and the routes that reject redacted thinking. See the [redacted reasoning contract](../../docs/protocols/openai-responses.md#redacted-reasoning).
 
 ## Error cassettes
 

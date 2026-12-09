@@ -620,6 +620,89 @@ async def test_response_projection_preserves_raw_tool_arguments(protocol, argume
         assert tool_call.function.arguments == arguments
 
 
+@pytest.mark.parametrize("preserve", [True, False])
+async def test_responses_marks_redacted_reasoning_only_on_the_preserving_route(preserve: bool):
+    """Ensures the redacted marker is emitted only where the coordinator accepts it as history."""
+    adapter = OpenAIResponsesAdapter(_CAPABILITIES, preserve_anthropic_extra_content=preserve)
+    request = adapter.normalize_request(
+        OpenAIResponsesCreateRequest(input="Question", model="m", stream=True)
+    )
+    part = Thinking(content="", summary="", signature="opaque-data", redacted=True)
+
+    response = await adapter.project_response(
+        adapter.project_events(
+            _stream(
+                _RESPONSE_START,
+                PartStartEvent(index=0, part=part),
+                PartEndEvent(index=0, part=part),
+                _RESPONSE_END,
+            ),
+            request,
+        ),
+        request,
+    )
+
+    [item] = response.output
+    assert item.encrypted_content == "opaque-data"
+    assert item.model_dump().get("extra_content") == (
+        {"anthropic": {"type": "redacted_thinking"}} if preserve else None
+    )
+
+
+def test_responses_normalizes_only_marked_reasoning_history_as_redacted():
+    """Ensures the marker restores redacted reasoning without changing other encrypted reasoning."""
+    adapter = OpenAIResponsesAdapter(_CAPABILITIES, preserve_anthropic_extra_content=True)
+
+    request = adapter.normalize_request(
+        OpenAIResponsesCreateRequest(
+            input=[
+                {
+                    "type": "reasoning",
+                    "summary": [],
+                    "encrypted_content": "opaque-data",
+                    "extra_content": {"anthropic": {"type": "redacted_thinking"}},
+                },
+                {"type": "reasoning", "summary": [], "encrypted_content": "state"},
+            ],
+            model="m",
+        )
+    )
+
+    assert request.input == [
+        Thinking(content="", summary="", signature="opaque-data", redacted=True),
+        Thinking(content="", summary="", signature="state"),
+    ]
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {
+            "summary": [{"type": "summary_text", "text": "Plan"}],
+            "encrypted_content": "opaque-data",
+        },
+        {"summary": []},
+    ],
+)
+def test_responses_rejects_marked_reasoning_history_with_text_or_without_state(fields: dict):
+    """Ensures a redacted marker cannot discard reasoning text or replace missing opaque state."""
+    adapter = OpenAIResponsesAdapter(_CAPABILITIES, preserve_anthropic_extra_content=True)
+
+    with pytest.raises(UnsupportedInput, match="Redacted thinking"):
+        adapter.normalize_request(
+            OpenAIResponsesCreateRequest(
+                input=[
+                    {
+                        "type": "reasoning",
+                        "extra_content": {"anthropic": {"type": "redacted_thinking"}},
+                        **fields,
+                    }
+                ],
+                model="m",
+            )
+        )
+
+
 async def test_responses_response_projection_returns_terminal_response() -> None:
     adapter, request = _responses_adapter(_CAPABILITIES)
 

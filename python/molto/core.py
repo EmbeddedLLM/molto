@@ -27,7 +27,7 @@ from molto.types.openai_responses import (
     OpenAIResponsesCreateRequest,
     OpenAIResponsesResponse,
     OpenAIResponsesStreamEvent,
-    has_anthropic_search_metadata,
+    has_anthropic_extra_content,
 )
 from molto.upstream.anthropic import AnthropicMessagesClient
 from molto.upstream.openai import OpenAIChatCompletionsClient, OpenAIResponsesClient
@@ -218,9 +218,9 @@ class Molto:
 
         if endpoint == "responses":
             body = request_to_dict(body)
-            if has_anthropic_search_metadata(body.get("input")):
+            if has_anthropic_extra_content(body.get("input")):
                 raise UnsupportedInput(
-                    "Anthropic search extra_content requires endpoint='messages' "
+                    "Anthropic extra_content requires endpoint='messages' "
                     "and provider='anthropic'."
                 )
             upstream = OpenAIResponsesClient(
@@ -240,14 +240,13 @@ class Molto:
             return await adapter.project_native_response(upstream.native_response(body))
 
         request = OpenAIResponsesCreateRequest.model_validate(body)
-        preserve_search_metadata = endpoint == "messages" and resolved_provider == "anthropic"
-        if request.has_anthropic_search_metadata() and not preserve_search_metadata:
+        preserve_extra_content = endpoint == "messages" and resolved_provider == "anthropic"
+        if request.has_anthropic_extra_content() and not preserve_extra_content:
             raise UnsupportedInput(
-                "Anthropic search extra_content requires endpoint='messages' "
-                "and provider='anthropic'."
+                "Anthropic extra_content requires endpoint='messages' and provider='anthropic'."
             )
         adapter = OpenAIResponsesAdapter(
-            capabilities, preserve_anthropic_search_metadata=preserve_search_metadata
+            capabilities, preserve_anthropic_extra_content=preserve_extra_content
         )
         normalized_request = adapter.normalize_request(request)
         if endpoint == "chat/completions":

@@ -132,12 +132,12 @@ def test_search_history_metadata_survives_repeated_serialization(metadata_locati
 
     request = OpenAIResponsesCreateRequest(input=history, model="claude-sonnet-4-6")
 
-    assert request.has_anthropic_search_metadata() is (metadata_location != "none")
+    assert request.has_anthropic_extra_content() is (metadata_location != "none")
     assert request.model_dump()["input"] == history
     assert request.model_dump()["input"] == history
     restored = OpenAIResponsesCreateRequest.model_validate_json(request.model_dump_json())
     assert restored.model_dump()["input"] == history
-    assert restored.has_anthropic_search_metadata() is (metadata_location != "none")
+    assert restored.has_anthropic_extra_content() is (metadata_location != "none")
 
 
 @pytest.mark.parametrize(
@@ -235,7 +235,7 @@ def test_search_extension_preserves_other_sdk_actions_and_annotations():
 
     request = OpenAIResponsesCreateRequest(input=history, model="gpt-4o-mini")
 
-    assert not request.has_anthropic_search_metadata()
+    assert not request.has_anthropic_extra_content()
     assert request.model_dump()["input"] == history
     assert request.model_dump()["input"] == history
 
@@ -514,3 +514,51 @@ def test_function_arguments_done_accepts_omitted_redundant_name():
     )
 
     assert event.name is None
+
+
+def _redacted_reasoning_history():
+    return [
+        {
+            "type": "reasoning",
+            "summary": [],
+            "encrypted_content": "opaque-reasoning",
+            "extra_content": {"anthropic": {"type": "redacted_thinking"}},
+        }
+    ]
+
+
+def test_reasoning_history_metadata_survives_repeated_serialization():
+    """Ensures the redacted-reasoning marker survives JSON history replay and route detection."""
+    history = _redacted_reasoning_history()
+
+    request = OpenAIResponsesCreateRequest(input=history, model="claude-sonnet-4-6")
+
+    assert request.has_anthropic_extra_content()
+    assert request.model_dump()["input"] == history
+    restored = OpenAIResponsesCreateRequest.model_validate_json(request.model_dump_json())
+    assert restored.model_dump()["input"] == history
+    assert restored.has_anthropic_extra_content()
+    del history[0]["extra_content"]
+    assert not OpenAIResponsesCreateRequest(
+        input=history, model="claude-sonnet-4-6"
+    ).has_anthropic_extra_content()
+
+
+@pytest.mark.parametrize(
+    "metadata",
+    [
+        {},
+        {"anthropic": {}},
+        {"anthropic": {"type": "thinking"}},
+        {"anthropic": {"type": "redacted_thinking", "data": "opaque"}},
+        {"openai": {"type": "redacted_thinking"}},
+        {"anthropic": {"type": "redacted_thinking"}, "unknown": {}},
+    ],
+)
+def test_reasoning_history_rejects_invalid_extra_content(metadata):
+    """Ensures malformed or unknown reasoning-state fields fail during request validation."""
+    history = _redacted_reasoning_history()
+    history[0]["extra_content"] = metadata
+
+    with pytest.raises(ValidationError):
+        OpenAIResponsesCreateRequest(input=history, model="claude-sonnet-4-6")
