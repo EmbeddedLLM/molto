@@ -7,7 +7,7 @@ import pytest
 from openai import AsyncOpenAI
 from pydantic import ValidationError
 
-from molto.utils.io import dumps_sse, read_yaml
+from molto.utils.io import dumps_sse, load_sse, read_yaml
 from molto.utils.test import (
     assert_contains_expected,
     reconstructable_anthropic_event,
@@ -156,6 +156,23 @@ def test_reconstructable_anthropic_event_preserves_stop_reason():
     assert reconstructable_anthropic_event(dumps_sse(event)) != (
         reconstructable_anthropic_event(dumps_sse(different_reason))
     )
+
+
+def test_reconstructable_anthropic_event_keeps_present_diagnostics() -> None:
+    """Ensures an omitted diagnostics field can match null but cannot hide reported data."""
+    cassette = read_yaml(
+        Path(__file__).parents[1]
+        / "cassettes/matched/tool_call_complex/anthropic-messages-stream-00.yaml"
+    )
+    start = load_sse(
+        next(line for line in cassette["response"]["sse"] if line.startswith("data:"))
+    )
+    assert start["type"] == "message_start" and start["message"]["diagnostics"] is None
+    expected = reconstructable_anthropic_event(dumps_sse(start))
+    del start["message"]["diagnostics"]
+    assert reconstructable_anthropic_event(dumps_sse(start)) == expected
+    start["message"]["diagnostics"] = {"detail": "reported"}
+    assert reconstructable_anthropic_event(dumps_sse(start)) != expected
 
 
 def test_reconstructable_chat_completions_chunks_preserve_each_delta():
@@ -334,6 +351,20 @@ def test_reconstructable_responses_event_preserves_missing_cache_write_count(
     event["response"]["usage"]["input_tokens_details"].pop("cache_write_tokens", None)
     actual = reconstructable_responses_event(dumps_sse(event), body)
     assert "cache_write_tokens" not in actual["response"]["usage"]["input_tokens_details"]
+
+
+def test_reconstructable_responses_event_keeps_cache_writes_by_ttl(
+    incomplete_responses_event: tuple[dict[str, Any], dict[str, Any]],
+) -> None:
+    """Ensures comparing zero cache writes cannot hide a reported per-TTL count."""
+    event, body = deepcopy(incomplete_responses_event)
+    details = event["response"]["usage"]["input_tokens_details"]
+    assert details["cache_write_tokens"] == 0
+    expected = reconstructable_responses_event(dumps_sse(event), body)
+    details["cache_write_tokens_details"] = {"ttl_30m_tokens": 0, "ttl_12h_tokens": 0}
+    assert reconstructable_responses_event(dumps_sse(event), body) == expected
+    details["cache_write_tokens_details"]["ttl_30m_tokens"] = 1
+    assert reconstructable_responses_event(dumps_sse(event), body) != expected
 
 
 @pytest.mark.parametrize(
