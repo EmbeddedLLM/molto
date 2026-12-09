@@ -2,12 +2,13 @@
 """
 Record matched embedding cassettes through `scripts/recorder_proxy.py` with each provider's SDK.
 
-Run outside pytest from the repository root. The Cohere and Voyage SDKs are not project
-dependencies, so add them for this run only:
+Run outside pytest from the repository root. API keys come from Molto's `ENV_CONFIG`,
+which reads the environment and `.env`. The Cohere and Voyage SDKs are not project
+dependencies, so add them for this run only. The `test` extra provides the proxy's FastAPI:
 
 ```bash
-uv run --with cohere==7.3.2 --with voyageai==0.6.0 \
-    python scripts/record_embedding_cassettes.py --env-file .env
+uv run --extra test --with cohere==7.3.2 --with voyageai==0.6.0 \
+    python scripts/record_embedding_cassettes.py
 ```
 
 Each provider gets its own proxy process. The proxy and the SDKs do not retry,
@@ -29,6 +30,8 @@ from pathlib import Path
 
 import yaml
 
+from molto.configs import ENV_CONFIG
+
 OUTPUT_DIR = Path("tests/cassettes/embeddings/matched")
 QUERY = ["Where do penguins live?"]
 DOCUMENTS = ["Penguins live in the Southern Hemisphere.", "Polar bears live in the Arctic."]
@@ -46,21 +49,27 @@ SCENARIOS = {
 }
 
 
-def read_env(path: Path) -> dict[str, str]:
-    values = {}
-    for line in path.read_text().splitlines():
-        name, sep, value = line.partition("=")
-        if sep and not line.lstrip().startswith("#"):
-            values[name.strip()] = value.strip().strip("\"'")
-    return values
+def api_key(name: str) -> str:
+    key = getattr(ENV_CONFIG, name.lower()).get_secret_value()
+    if not key:
+        sys.exit(f"{name} is not set in the environment or .env.")
+    return key
 
 
-def wait_for_port(port: int, timeout: float = 30) -> None:
+def port_in_use(port: int) -> bool:
+    with socket.socket() as sock:
+        return sock.connect_ex(("127.0.0.1", port)) == 0
+
+
+def wait_for_proxy(proxy: subprocess.Popen, port: int, timeout: float = 30) -> None:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
-        with socket.socket() as sock:
-            if sock.connect_ex(("127.0.0.1", port)) == 0:
-                return
+        # A proxy that failed to start must stop the run. Otherwise a request with
+        # a real key could reach another process that listens on the same port.
+        if proxy.poll() is not None:
+            raise RuntimeError(f"Recorder proxy exited before it listened on port {port}.")
+        if port_in_use(port):
+            return
         time.sleep(0.2)
     raise TimeoutError(f"Recorder proxy did not start on port {port}.")
 
@@ -75,6 +84,8 @@ def record_provider(
     secret: str,
 ) -> None:
     """Run one proxy for `target` and move each new recording into its scenario directory."""
+    if port_in_use(port):
+        raise RuntimeError(f"Port {port} is already in use. Choose another with --port.")
     incoming = Path(tempfile.mkdtemp(prefix=".incoming-", dir=output_dir))
     proxy = subprocess.Popen(
         [
@@ -87,7 +98,7 @@ def record_provider(
         ]
     )
     try:
-        wait_for_port(port)
+        wait_for_proxy(proxy, port)
         for scenario, call in calls.items():
             try:
                 call(f"http://127.0.0.1:{port}")
@@ -95,7 +106,9 @@ def record_provider(
                 print(f"{scenario}/{filename}: {type(error).__name__}")
             (recording,) = incoming.glob("*.yaml")
             raw = recording.read_bytes()
-            assert secret.encode() not in raw
+            # An explicit check, because `python -O` removes assertions.
+            if secret.encode() in raw:
+                raise RuntimeError(f"{scenario}/{filename}: the recording contains the API key.")
             status = yaml.safe_load(raw)["response"]["status_code"]
             destination = output_dir / scenario / filename
             destination.parent.mkdir(parents=True, exist_ok=True)
@@ -110,18 +123,16 @@ def record_provider(
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--env-file", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path, default=OUTPUT_DIR)
     parser.add_argument("--port", type=int, default=8090)
     parser.add_argument("--providers", nargs="+", default=["openai", "cohere", "voyageai"])
     args = parser.parse_args()
-    env = read_env(args.env_file)
     args.output_dir.mkdir(parents=True, exist_ok=True)
 
     if "openai" in args.providers:
         from openai import OpenAI
 
-        key = env["OPENAI_API_KEY"]
+        key = api_key("OPENAI_API_KEY")
 
         def openai_call(texts, encoding):
             return lambda base: OpenAI(
@@ -148,7 +159,7 @@ def main() -> None:
     if "cohere" in args.providers:
         import cohere
 
-        key = env["COHERE_API_KEY"]
+        key = api_key("COHERE_API_KEY")
 
         def cohere_call(texts, encoding, input_type):
             return lambda base: cohere.ClientV2(api_key=key, base_url=base).embed(
@@ -176,7 +187,7 @@ def main() -> None:
     if "voyageai" in args.providers:
         import voyageai
 
-        key = env["VOYAGE_API_KEY"]
+        key = api_key("VOYAGE_API_KEY")
 
         # The Voyage SDK always requests base64 on the wire and decodes it locally,
         # so it can only produce the base64 scenarios.

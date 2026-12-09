@@ -14,7 +14,6 @@ from httpx import AsyncClient, MockTransport, Request, Response
 from openai import AsyncOpenAI
 
 from molto import Molto
-from molto.types.embeddings import CohereEmbeddingOptions, VoyageEmbeddingOptions
 from molto.utils.io import read_yaml
 
 MATCHED = Path(__file__).parent / "cassettes" / "embeddings" / "matched"
@@ -47,17 +46,11 @@ async def _reference(openai: dict[str, Any]) -> dict[str, Any]:
     return parsed.model_dump()
 
 
-def _options(endpoint: str, wire: dict[str, Any]):
-    if endpoint == "cohere/embed":
-        return CohereEmbeddingOptions(input_type=wire["input_type"], truncate=wire["truncate"])
-    return VoyageEmbeddingOptions(input_type=wire["input_type"], truncation=wire["truncation"])
-
-
-def _without_provider_metadata(result: dict[str, Any]) -> dict[str, Any]:
-    result.pop("provider_metadata", None)
-    for item in result["data"]:
-        item.pop("provider_metadata", None)
-    return result
+# The provider task fields that each translated request adds to the OpenAI request.
+TASK_FIELDS = {
+    "cohere/embed": ("input_type", "truncate"),
+    "voyage/embeddings": ("input_type", "truncation"),
+}
 
 
 @pytest.mark.parametrize("scenario", SCENARIOS)
@@ -91,11 +84,14 @@ async def test_matched_embeddings_translation(scenario, filename):
     endpoint = ROUTES[filename]
     seen = []
     async with Molto(http_client=_client(cassette, seen)) as molto:
+        wire = cassette["request"]["body"]
         actual = await molto.embeddings(
-            openai["request"]["body"],
+            {
+                **openai["request"]["body"],
+                **{field: wire[field] for field in TASK_FIELDS[endpoint]},
+            },
             endpoint=endpoint,
             api_key="key",
-            options=_options(endpoint, cassette["request"]["body"]),
         )
-    assert _without_provider_metadata(actual.model_dump()) == await _reference(openai)
+    assert actual.model_dump() == await _reference(openai)
     assert len(seen) == 1

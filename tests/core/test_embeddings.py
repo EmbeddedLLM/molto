@@ -17,7 +17,7 @@ from pydantic import SecretStr, ValidationError
 
 from molto import Molto
 from molto.configs import ENV_CONFIG
-from molto.types.embeddings import CohereEmbeddingOptions
+from molto.types.embeddings import CohereEmbeddingsCreateRequest
 from molto.types.exceptions import UnsupportedInput
 from molto.types.openai_embeddings import (
     OpenAIEmbeddingsCreateRequest,
@@ -132,12 +132,19 @@ def test_embeddings_public_schema_tracks_sdk() -> None:
     assert request.model_dump() == {"model": "example", "input": "text"}
 
 
+# Cohere requires an input type, so every Cohere request in these tests carries one.
+TASK_FIELDS = {"cohere/embed": {"input_type": "search_query"}, "voyage/embeddings": {}}
+
+
+@pytest.mark.parametrize("endpoint", TASK_FIELDS)
 @pytest.mark.parametrize(
     "input_value",
     [True, 1, 1.5, [True], [1.5], [[False]], [[1.5]], [1, "text"], {"text": "value"}],
 )
-async def test_embeddings_rejects_coerced_inputs_before_http(input_value: object) -> None:
-    """Ensures invalid token and text forms cannot be silently coerced into different inputs."""
+async def test_translated_embeddings_reject_coerced_inputs_before_http(
+    endpoint: str, input_value: object
+) -> None:
+    """Ensures translated routes never coerce invalid token and text forms into different inputs."""
     calls = []
 
     def unexpected(request: Request) -> Response:
@@ -146,34 +153,88 @@ async def test_embeddings_rejects_coerced_inputs_before_http(input_value: object
 
     async with Molto(http_client=AsyncClient(transport=MockTransport(unexpected))) as molto:
         with pytest.raises(ValidationError):
-            await molto.embeddings({"model": "example", "input": input_value}, api_key="key")
+            await molto.embeddings(
+                {"model": "example", "input": input_value, **TASK_FIELDS[endpoint]},
+                endpoint=endpoint,
+                api_key="key",
+            )
     assert calls == []
 
 
-@pytest.mark.parametrize("input_value", [[True], [1.5], [1, "text"], {"text": "value"}])
-async def test_embeddings_rejects_invalid_extra_body_inputs_before_http(
-    input_value: object,
+@pytest.mark.parametrize("endpoint", TASK_FIELDS)
+@pytest.mark.parametrize("field", ["stream", "title", "unknown"])
+async def test_translated_embeddings_reject_unmodeled_body_fields(
+    endpoint: str, field: str
 ) -> None:
-    """Ensures transport overrides cannot bypass strict input semantics with a valid typed body."""
+    """Ensures a translated route never silently drops a body field it cannot send."""
     async with Molto(
         http_client=AsyncClient(transport=MockTransport(lambda _: pytest.fail()))
     ) as molto:
         with pytest.raises(ValidationError):
             await molto.embeddings(
-                {"model": "example", "input": "valid text"},
+                {"model": "example", "input": "text", **TASK_FIELDS[endpoint], field: True},
+                endpoint=endpoint,
                 api_key="key",
-                extra_body={"input": input_value},
             )
 
 
-@pytest.mark.parametrize("field", ["stream", "input_type", "truncate", "title", "unknown"])
-async def test_embeddings_rejects_unmodeled_body_fields(field: str) -> None:
-    """Ensures embedding options cannot disappear through a permissive request model."""
+async def test_native_embeddings_forward_unknown_fields_and_nulls() -> None:
+    """Ensures the native route sends a dictionary body as the SDK would, like the chat routes.
+
+    Unknown top-level fields travel through the SDK's `extra_body`, explicit nulls stay,
+    and invalid values reach the provider, which owns their validation.
+    """
+    cassette = _recording("batch-float")
+    body = {
+        "model": "example",
+        "input": [True, "text"],
+        "user": None,
+        "input_type": "query",
+        "truncate_prompt_tokens": 8,
+    }
+    sent = []
+
+    def respond(request: Request) -> Response:
+        sent.append(json.loads(request.content))
+        return Response(200, json=cassette["response"]["body"], request=request)
+
+    async with AsyncClient(transport=MockTransport(respond)) as reference_client:
+        reference = await AsyncOpenAI(
+            api_key="key", http_client=reference_client, max_retries=0
+        ).embeddings.create(
+            model="example",
+            input=[True, "text"],
+            user=None,
+            extra_body={"input_type": "query", "truncate_prompt_tokens": 8},
+        )
+    async with Molto(http_client=AsyncClient(transport=MockTransport(respond))) as molto:
+        actual = await molto.embeddings(body, api_key="key")
+    assert sent[1] == sent[0]
+    assert {"user": None, "input_type": "query", "truncate_prompt_tokens": 8}.items() <= sent[
+        1
+    ].items()
+    assert actual.model_dump() == reference.model_dump()
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        CohereEmbeddingsCreateRequest(model="example", input="text", input_type="search_query"),
+        CreateEmbeddingResponse(
+            data=[], model="example", object="list", usage={"prompt_tokens": 0, "total_tokens": 0}
+        ),
+    ],
+)
+async def test_native_embeddings_reject_other_models(body: Any) -> None:
+    """Ensures the native route accepts only a dictionary or `OpenAIEmbeddingsCreateRequest`.
+
+    Validating another Pydantic model through attributes would silently drop its other fields.
+    """
     async with Molto(
         http_client=AsyncClient(transport=MockTransport(lambda _: pytest.fail()))
     ) as molto:
-        with pytest.raises(ValidationError):
-            await molto.embeddings({"model": "example", "input": "text", field: True})
+        with pytest.raises(TypeError, match="body must be"):
+            await molto.embeddings(body, api_key="key")
 
 
 @pytest.mark.parametrize(
@@ -185,6 +246,8 @@ async def test_embeddings_rejects_unmodeled_body_fields(field: str) -> None:
         ("cohere/embed", "openai"),
         ("voyage/embeddings", "openai"),
         ("embeddings", "unknown"),
+        ("embeddings", ""),
+        ("unknown", "openai"),
     ],
 )
 async def test_embeddings_rejects_incompatible_routes_before_http(
@@ -194,18 +257,20 @@ async def test_embeddings_rejects_incompatible_routes_before_http(
 
     An unsupported route is a caller error, as on the conversational routes,
     so it raises a plain `ValueError` rather than `UnsupportedInput`.
+    An empty provider never selects the default one. The route is checked
+    before the body, so an invalid body cannot hide the route error.
     """
     async with Molto(
         http_client=AsyncClient(transport=MockTransport(lambda _: pytest.fail()))
     ) as molto:
         with pytest.raises(ValueError) as error:
             await molto.embeddings(
-                {"model": "example", "input": "text"},
+                {"model": "example", "input": "text", "unknown": True},
                 endpoint=endpoint,
                 provider=provider,
                 api_key="key",
             )
-    assert not isinstance(error.value, UnsupportedInput)
+    assert not isinstance(error.value, (UnsupportedInput, ValidationError))
 
 
 @pytest.mark.parametrize(
@@ -243,23 +308,6 @@ async def test_embeddings_extra_body_retains_sdk_encoding_precedence(
     assert actual.model_dump(mode="python", warnings=False) == reference.model_dump(
         mode="python", warnings=False
     )
-
-
-async def test_embeddings_rejects_native_provider_options_on_openai_route() -> None:
-    """Ensures a provider task option cannot be accepted on an incompatible native route.
-
-    The mismatched argument is a caller error, so it is not reported as `UnsupportedInput`.
-    """
-    async with Molto(
-        http_client=AsyncClient(transport=MockTransport(lambda _: pytest.fail()))
-    ) as molto:
-        with pytest.raises(ValueError, match="options") as error:
-            await molto.embeddings(
-                {"model": "example", "input": "text"},
-                api_key="key",
-                options=CohereEmbeddingOptions(input_type="search_query"),
-            )
-    assert not isinstance(error.value, UnsupportedInput)
 
 
 async def test_embeddings_extra_body_token_tuple_is_one_input() -> None:
@@ -424,7 +472,7 @@ async def test_embedding_routes_select_provider_protocol_client(
     ) as molto:
         with pytest.raises(SelectedClient):
             await molto.embeddings(
-                {"model": "example", "input": "text"},
+                {"model": "example", "input": "text", **TASK_FIELDS.get(endpoint, {})},
                 endpoint=endpoint,
                 provider=provider,
                 api_key="test-key",

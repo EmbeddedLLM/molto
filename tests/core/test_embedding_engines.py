@@ -7,12 +7,11 @@ from pathlib import Path
 import pytest
 from httpx import AsyncClient, MockTransport, Request, Response
 from openai import AsyncOpenAI, AuthenticationError, BadRequestError
-from pydantic import SecretStr, ValidationError
+from pydantic import SecretStr
 
 from molto import Molto
 from molto.configs import ENV_CONFIG, EnvConfig
 from molto.core import DUMMY_KEY
-from molto.types.exceptions import UnsupportedInput
 from molto.upstream.embeddings import InfinityEmbeddingsClient, VLLMEmbeddingsClient
 from molto.upstream.registry import EMBEDDING_CLIENTS
 
@@ -92,38 +91,6 @@ async def test_engine_requires_explicit_destination(engine):
     ) as molto:
         with pytest.raises(ValueError, match="base_url"):
             await molto.embeddings({"model": "test", "input": "text"}, provider=engine)
-
-
-@pytest.mark.parametrize("engine", ENGINES)
-@pytest.mark.parametrize(
-    "extra_body",
-    [
-        {"encoding_format": "tensor"},
-        {"encoding_format": "bytes"},
-        {"encoding_format": "bytes_only"},
-        {"embed_dtype": "float16"},
-        {"endianness": "big"},
-        {"messages": [{"role": "user", "content": "text"}]},
-        {"late_chunking_params": {"chunk_size": 2}},
-        {"input": [{"role": "user", "content": "text"}]},
-    ],
-)
-async def test_engine_rejects_non_dense_protocol_modes(engine, extra_body):
-    """Ensures unsupported tensor, multimodal and contextual modes fail without HTTP."""
-
-    def unexpected_request(request: Request) -> Response:
-        pytest.fail("Unsupported modes must fail before HTTP")
-
-    async with Molto(
-        http_client=AsyncClient(transport=MockTransport(unexpected_request))
-    ) as molto:
-        with pytest.raises((UnsupportedInput, ValidationError)):
-            await molto.embeddings(
-                {"model": "test", "input": "text"},
-                provider=engine,
-                base_url="https://engine.example/v1",
-                extra_body=extra_body,
-            )
 
 
 @pytest.mark.parametrize("engine", ENGINES)

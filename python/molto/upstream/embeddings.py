@@ -1,8 +1,6 @@
 """Native OpenAI transport and text-only Cohere/Voyage embedding protocols."""
 
 import base64
-import binascii
-import sys
 from typing import Any, NoReturn
 
 from openai import APIStatusError, AsyncOpenAI, OpenAIError
@@ -11,7 +9,13 @@ from openai import NotFoundError as OpenAINotFoundError
 from openai.types import Embedding
 from openai.types.create_embedding_response import Usage
 
-from molto.types.embeddings import CohereEmbeddingOptions, EmbeddingVector, VoyageEmbeddingOptions
+from molto.types.embeddings import (
+    CohereEmbeddingsCreateRequest,
+    CohereEmbedResponse,
+    EmbeddingVector,
+    VoyageEmbeddingsCreateRequest,
+    VoyageEmbeddingsResponse,
+)
 from molto.types.exceptions import (
     AuthenticationError,
     ContextLengthExceededError,
@@ -26,76 +30,33 @@ from molto.types.openai_embeddings import (
 from molto.upstream.base import BaseHTTPClient
 
 
-def _validate_dense_options(body: dict[str, Any]) -> None:
-    """Reject known alternate representations that are not dense float32 vectors."""
-    for field, allowed in (
-        ("encoding_format", (None, "float", "base64")),
-        ("output_dtype", (None, "float")),
-        ("embed_dtype", (None, "float32")),
-        ("endianness", (None, "native", sys.byteorder)),
-    ):
-        if body.get(field) not in allowed:
-            raise UnsupportedInput(f"Unsupported embedding {field}: {body[field]!r}.")
-    if body.get("embedding_types") not in (None, ["float"], ["base64"]):
-        raise UnsupportedInput("Only one float or base64 embedding representation is supported.")
-    if body.get("task") == "token_embed":
-        raise UnsupportedInput("Token embeddings are not one dense vector per input.")
-    if body.get("stream"):
-        raise UnsupportedInput("Streaming embeddings are not supported.")
-    for field in ("messages", "images", "inputs", "late_chunking_params"):
-        if body.get(field) is not None:
-            raise UnsupportedInput(f"Embedding {field} is not supported by the text contract.")
-
-
-def _input_count(value: Any) -> int:
-    if isinstance(value, str) or (isinstance(value, list) and value and type(value[0]) is int):
-        return 1
-    return len(value)
-
-
-def _validate_vectors(
-    vectors: list[Any], *, count: int, dimensions: int | None, encoding: str | None
-) -> None:
-    """Check correspondence and reject multi-vector output without reordering it."""
-    if (
-        len(vectors) != count
-        or any(type(item.index) is not int for item in vectors)
-        or {item.index for item in vectors} != set(range(count))
-    ):
+def _check_indices(vectors: list[EmbeddingVector], count: int) -> None:
+    """Reject duplicate or missing indices, which would associate vectors with the wrong input."""
+    if sorted(item.index for item in vectors) != list(range(count)):
         raise ValueError("Embedding response indices do not match the requested inputs.")
+
+
+def _check_translated_vectors(
+    vectors: list[EmbeddingVector], *, count: int, dimensions: int | None, encoding: str | None
+) -> None:
+    """Check that a translated result answers the wire request that Molto sent."""
+    _check_indices(vectors, count)
     for item in vectors:
-        vector = item.embedding
-        if isinstance(vector, str):
-            if encoding != "base64":
-                raise ValueError("Expected a dense float embedding, received encoded output.")
-            try:
-                raw = base64.b64decode(vector, validate=True)
-            except (ValueError, binascii.Error) as error:
-                raise ValueError("Invalid base64 embedding.") from error
-            if len(raw) % 4:
-                raise ValueError("Base64 embedding is not a float32 vector.")
-            size = len(raw) // 4
-        elif isinstance(vector, list) and all(type(value) in (float, int) for value in vector):
-            if encoding == "base64":
-                raise ValueError("Expected a base64 embedding, received float output.")
-            size = len(vector)
-        else:
-            raise ValueError("Embedding output must contain one dense vector per input.")
+        encoded = isinstance(item.embedding, str)
+        if encoded != (encoding == "base64"):
+            raise ValueError("Embedding output does not match the requested encoding.")
+        size = len(base64.b64decode(item.embedding)) // 4 if encoded else len(item.embedding)
         if dimensions is not None and size != dimensions:
             raise ValueError("Embedding output dimensions do not match the request.")
 
 
 def _openai_response(
-    *,
-    model: str,
-    vectors: list[EmbeddingVector],
-    input_tokens: Any,
-    provider_metadata: dict[str, Any],
+    *, model: str, vectors: list[EmbeddingVector], input_tokens: int
 ) -> OpenAIEmbeddingsResponse:
     """Express a translated embedding result as the OpenAI SDK response.
 
     An embedding request has no output tokens, so the provider's input token count
-    is both `prompt_tokens` and `total_tokens`. `Usage` validation rejects a missing count.
+    is both `prompt_tokens` and `total_tokens`.
     `model_construct` matches the SDK's own parsing, which keeps base64 strings
     that the `list[float]` annotation of `Embedding.embedding` does not describe.
     """
@@ -104,17 +65,11 @@ def _openai_response(
         model=model,
         data=[
             Embedding.model_construct(
-                object="embedding",
-                index=item.index,
-                embedding=item.embedding,
-                **(
-                    {"provider_metadata": item.provider_metadata} if item.provider_metadata else {}
-                ),
+                object="embedding", index=item.index, embedding=item.embedding
             )
             for item in vectors
         ],
         usage=Usage(prompt_tokens=input_tokens, total_tokens=input_tokens),
-        provider_metadata=provider_metadata,
     )
 
 
@@ -170,37 +125,22 @@ class EmbeddingsClient(_EmbeddingsHTTPClient):
     """
 
     DEFAULT_BASE_URL = "https://api.openai.com/v1"
+    REQUEST_MODEL = OpenAIEmbeddingsCreateRequest
     PATH = "/embeddings"
 
-    async def native_response(
-        self, request: OpenAIEmbeddingsCreateRequest
-    ) -> OpenAIEmbeddingsResponse:
-        body = request.model_dump()
-        effective_body = {**body, **(self._extra_body or {})}
-        _validate_dense_options(effective_body)
-        effective_request = OpenAIEmbeddingsCreateRequest.model_validate(
-            {
-                key: effective_body[key]
-                for key in OpenAIEmbeddingsCreateRequest.model_fields
-                if key in effective_body
-            }
-        )
+    async def native_response(self, body: dict[str, Any]) -> OpenAIEmbeddingsResponse:
         try:
-            response = await self._sdk_client().embeddings.create(
-                **body, extra_body=self._extra_body, extra_headers=self._extra_headers
-            )
+            response = await self._sdk_client().embeddings.create(**self._request_kwargs(body))
         except Exception as error:
             self._handle_error(error)
-        # The SDK decodes omitted encoding on the caller's behalf. Validate the
-        # parsed representation, preserving the native SDK object and extensions.
-        _validate_vectors(
-            response.data,
-            count=_input_count(effective_request.input),
-            dimensions=effective_request.dimensions,
-            encoding=(
-                effective_request.encoding_format if request.encoding_format is not None else None
-            ),
-        )
+        # Native passthrough does not validate the request, and `extra_body` may replace
+        # its input or dimensions, so only the response itself is checked.
+        # The SDK builds its models without validation. Each item must still be
+        # one dense vector with a distinct index, so that no input is misassociated.
+        vectors = [
+            EmbeddingVector(index=item.index, embedding=item.embedding) for item in response.data
+        ]
+        _check_indices(vectors, len(vectors))
         return response
 
 
@@ -235,71 +175,61 @@ def _text_input(request: OpenAIEmbeddingsCreateRequest) -> str | list[str]:
 
 class CohereEmbeddingsClient(_EmbeddingsHTTPClient):
     DEFAULT_BASE_URL = "https://api.cohere.com/v2"
+    REQUEST_MODEL = CohereEmbeddingsCreateRequest
     REQUIRED_API_KEY = "COHERE_API_KEY"
     PATH = "/embed"
 
-    async def response(
-        self, request: OpenAIEmbeddingsCreateRequest, options: CohereEmbeddingOptions | None
-    ) -> OpenAIEmbeddingsResponse:
+    async def response(self, request: CohereEmbeddingsCreateRequest) -> OpenAIEmbeddingsResponse:
         value = _text_input(request)
-        if options is None:
-            raise ValueError("Cohere requires explicit CohereEmbeddingOptions.input_type.")
         body: dict[str, Any] = {
             "model": request.model,
             "texts": [value] if isinstance(value, str) else value,
             "embedding_types": [request.encoding_format or "float"],
-            **options.model_dump(),
+            **request.model_dump(include={"input_type", "truncate"}),
         }
         if request.dimensions is not None:
             body["output_dimension"] = request.dimensions
         body.update(self._extra_body or {})
-        _validate_dense_options(body)
-        texts = body["texts"]
-        if not isinstance(texts, list) or not all(isinstance(text, str) for text in texts):
-            raise UnsupportedInput("Cohere texts must remain a list of strings.")
-        encoding = (body.get("embedding_types") or ["float"])[0]
-        result = await self._post(body)
+        encoding = body["embedding_types"][0]
+        result = CohereEmbedResponse.model_validate(await self._post(body))
         representations = {"float", "base64", "int8", "uint8", "binary", "ubinary"}
         if any(
             key in representations and key != encoding and value is not None
-            for key, value in result["embeddings"].items()
+            for key, value in result.embeddings.items()
         ):
             raise ValueError("Cohere returned multiple embedding representations.")
-        data = [
-            EmbeddingVector(index=index, embedding=vector)
-            for index, vector in enumerate(result["embeddings"][encoding])
+        rows = result.embeddings.get(encoding)
+        if not isinstance(rows, list):
+            raise ValueError(f"Cohere returned no {encoding} embeddings.")
+        vectors = [
+            EmbeddingVector(index=index, embedding=vector) for index, vector in enumerate(rows)
         ]
-        _validate_vectors(
-            data, count=len(texts), dimensions=body.get("output_dimension"), encoding=encoding
+        _check_translated_vectors(
+            vectors,
+            count=len(body["texts"]),
+            dimensions=body.get("output_dimension"),
+            encoding=encoding,
         )
-        metadata = {key: value for key, value in result.items() if key != "embeddings"}
-        embedding_metadata = {
-            key: value for key, value in result["embeddings"].items() if key != encoding
-        }
-        if embedding_metadata:
-            metadata["embeddings"] = embedding_metadata
         # Cohere returns no model identity, so the effective requested model is reported.
         return _openai_response(
             model=body["model"],
-            vectors=data,
-            input_tokens=result.get("meta", {}).get("billed_units", {}).get("input_tokens"),
-            provider_metadata=metadata,
+            vectors=vectors,
+            input_tokens=result.meta.billed_units.input_tokens,
         )
 
 
 class VoyageAIEmbeddingsClient(_EmbeddingsHTTPClient):
     DEFAULT_BASE_URL = "https://api.voyageai.com/v1"
+    REQUEST_MODEL = VoyageEmbeddingsCreateRequest
     REQUIRED_API_KEY = "VOYAGE_API_KEY"
     PATH = "/embeddings"
 
-    async def response(
-        self, request: OpenAIEmbeddingsCreateRequest, options: VoyageEmbeddingOptions | None
-    ) -> OpenAIEmbeddingsResponse:
+    async def response(self, request: VoyageEmbeddingsCreateRequest) -> OpenAIEmbeddingsResponse:
         body: dict[str, Any] = {
             "model": request.model,
             "input": _text_input(request),
             "output_dtype": "float",
-            **(options.model_dump() if options is not None else {}),
+            **request.model_dump(include={"input_type", "truncation"}),
         }
         if request.dimensions is not None:
             body["output_dimension"] = request.dimensions
@@ -307,36 +237,15 @@ class VoyageAIEmbeddingsClient(_EmbeddingsHTTPClient):
         if request.encoding_format == "base64":
             body["encoding_format"] = "base64"
         body.update(self._extra_body or {})
-        _validate_dense_options(body)
-        if body.get("encoding_format") == "float":
-            raise UnsupportedInput("Voyage encoding_format uses null for float output.")
-        value = body["input"]
-        if not isinstance(value, str) and not (
-            isinstance(value, list) and all(isinstance(item, str) for item in value)
-        ):
-            raise UnsupportedInput("Voyage input must remain text or a list of texts.")
-        result = await self._post(body)
-        data = [
-            EmbeddingVector(
-                index=item["index"],
-                embedding=item["embedding"],
-                provider_metadata={
-                    key: value
-                    for key, value in item.items()
-                    if key not in {"index", "embedding", "object"}
-                },
-            )
-            for item in result["data"]
-        ]
-        _validate_vectors(
-            data,
-            count=_input_count(value),
+        result = VoyageEmbeddingsResponse.model_validate(await self._post(body))
+        _check_translated_vectors(
+            result.data,
+            count=1 if isinstance(body["input"], str) else len(body["input"]),
             dimensions=body.get("output_dimension"),
             encoding=body.get("encoding_format"),
         )
         return _openai_response(
-            model=result.get("model", body["model"]),
-            vectors=data,
-            input_tokens=result.get("usage", {}).get("total_tokens"),
-            provider_metadata={key: value for key, value in result.items() if key != "data"},
+            model=result.model or body["model"],
+            vectors=result.data,
+            input_tokens=result.usage.total_tokens,
         )

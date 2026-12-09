@@ -43,7 +43,7 @@ OpenAI captures include text and token-ID inputs, single inputs and batches, omi
 
 `scripts/record_embedding_cassettes.py` records the scenarios through `scripts/recorder_proxy.py`, with SDK retries disabled. The unchanged recordings are committed first. `scripts/match_embedding_cassettes.py` then copies the requested model, the vectors, the response model, and the input token count from the OpenAI cassette into each Cohere and Voyage cassette. Every other field stays as recorded. The script rejects a pair whose inputs, dimensions, or encoding differ.
 
-`tests/test_embedding_matched.py` sends each OpenAI request through every route. It asserts the exact upstream request against the provider cassette and compares the result with the OpenAI SDK's parsed reference response, excluding `provider_metadata`.
+`tests/test_embedding_matched.py` sends each OpenAI request through every route. It asserts the exact upstream request against the provider cassette and compares the result with the OpenAI SDK's parsed reference response.
 
 ## Recorded cassettes
 

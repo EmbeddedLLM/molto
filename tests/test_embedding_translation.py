@@ -8,11 +8,11 @@ import httpx
 import pytest
 import yaml
 from openai import AuthenticationError, BadRequestError, NotFoundError
-from pydantic import SecretStr
+from pydantic import SecretStr, ValidationError
 
 from molto import Molto
 from molto.configs import ENV_CONFIG
-from molto.types.embeddings import CohereEmbeddingOptions, VoyageEmbeddingOptions
+from molto.types.embeddings import CohereEmbeddingsCreateRequest, VoyageEmbeddingsCreateRequest
 from molto.types.exceptions import APIException, UnsupportedInput
 
 RECORDED = Path(__file__).parent / "cassettes" / "embeddings" / "recorded"
@@ -56,7 +56,7 @@ def test_native_recordings_unchanged(provider):
     + [("batch-base64", "base64")],
 )
 async def test_cohere_recorded_public_translation(scenario, encoding):
-    """Ensures Cohere's native v2 schema preserves task, vectors, order, dimensions, and metadata."""
+    """Ensures Cohere's native v2 schema preserves task, vectors, order, dimensions, and usage."""
     cassette = _recording("cohere", scenario)
     wire = cassette["request"]["body"]
     actual_encoding = wire["embedding_types"][0]
@@ -64,20 +64,15 @@ async def test_cohere_recorded_public_translation(scenario, encoding):
         "model": wire["model"],
         "input": wire["texts"][0] if scenario == "single-query" else wire["texts"],
         "dimensions": wire["output_dimension"],
+        "input_type": wire["input_type"],
+        "truncate": wire["truncate"],
     }
     if encoding is not None:
         body["encoding_format"] = encoding
     seen = []
     client = httpx.AsyncClient(transport=_replay(cassette, seen))
     async with Molto(client) as molto:
-        result = await molto.embeddings(
-            body,
-            endpoint="cohere/embed",
-            api_key="test-key",
-            options=CohereEmbeddingOptions(
-                input_type=wire["input_type"], truncate=wire["truncate"]
-            ),
-        )
+        result = await molto.embeddings(body, endpoint="cohere/embed", api_key="test-key")
         assert not client.is_closed
     assert client.is_closed
     native = cassette["response"]["body"]
@@ -87,9 +82,6 @@ async def test_cohere_recorded_public_translation(scenario, encoding):
     assert [item.embedding for item in result.data] == native["embeddings"][actual_encoding]
     tokens = native["meta"]["billed_units"]["input_tokens"]
     assert result.usage.model_dump() == {"prompt_tokens": tokens, "total_tokens": tokens}
-    assert result.provider_metadata == {
-        key: value for key, value in native.items() if key != "embeddings"
-    }
     assert len(seen) == 1
 
 
@@ -103,26 +95,26 @@ async def test_cohere_recorded_public_translation(scenario, encoding):
     + [("batch-base64", "base64")],
 )
 async def test_voyage_recorded_public_translation(scenario, encoding):
-    """Ensures Voyage's live native schema preserves task, vectors, order, dimensions, and metadata.
+    """Ensures Voyage's live native schema preserves task, vectors, order, dimensions, and usage.
 
     Voyage reports only `total_tokens`; an embedding has no output tokens, so it is also the
     prompt token count.
     """
     cassette = _recording("voyageai", scenario)
     wire = cassette["request"]["body"]
-    body = {"model": wire["model"], "input": wire["input"], "dimensions": wire["output_dimension"]}
+    body = {
+        "model": wire["model"],
+        "input": wire["input"],
+        "dimensions": wire["output_dimension"],
+        "truncation": wire["truncation"],
+    }
+    if "input_type" in wire:
+        body["input_type"] = wire["input_type"]
     if encoding is not None:
         body["encoding_format"] = encoding
     seen = []
     async with Molto(httpx.AsyncClient(transport=_replay(cassette, seen))) as molto:
-        result = await molto.embeddings(
-            body,
-            endpoint="voyage/embeddings",
-            api_key="test-key",
-            options=VoyageEmbeddingOptions(
-                input_type=wire.get("input_type"), truncation=wire["truncation"]
-            ),
-        )
+        result = await molto.embeddings(body, endpoint="voyage/embeddings", api_key="test-key")
     native = cassette["response"]["body"]
     assert result.object == "list"
     assert result.model == native["model"]
@@ -130,14 +122,8 @@ async def test_voyage_recorded_public_translation(scenario, encoding):
     assert [item.embedding for item in result.data] == [
         item["embedding"] for item in native["data"]
     ]
-    assert [item.provider_metadata for item in result.data] == [
-        {"text": item["text"]} for item in native["data"]
-    ]
     tokens = native["usage"]["total_tokens"]
     assert result.usage.model_dump() == {"prompt_tokens": tokens, "total_tokens": tokens}
-    assert result.provider_metadata == {
-        key: value for key, value in native.items() if key != "data"
-    }
     assert len(seen) == 1
 
 
@@ -159,13 +145,7 @@ async def test_recorded_native_errors(provider, error_type, normalized):
         body["dimensions"] = wire["output_dimension"]
     if "encoding_format" in wire:
         body["encoding_format"] = wire["encoding_format"]
-    options = (
-        CohereEmbeddingOptions(input_type=wire["input_type"])
-        if cohere
-        else VoyageEmbeddingOptions.model_validate(
-            {key: wire[key] for key in ("input_type", "truncation") if key in wire}
-        )
-    )
+    body.update({key: wire[key] for key in ("input_type", "truncation") if key in wire})
     seen = []
     async with Molto(httpx.AsyncClient(transport=_replay(cassette, seen))) as molto:
         with pytest.raises(error_type) as caught:
@@ -173,7 +153,6 @@ async def test_recorded_native_errors(provider, error_type, normalized):
                 body,
                 endpoint="cohere/embed" if cohere else "voyage/embeddings",
                 api_key="test-key",
-                options=options,
             )
     assert caught.value.response.json() == cassette["response"]["body"]
     assert isinstance(caught.value.__cause__, APIException) is normalized
@@ -209,6 +188,8 @@ async def test_voyage_schema_translation_synthetic(encoding, input_type):
         "model": expected["model"],
         "input": expected["input"],
         "dimensions": expected["output_dimension"],
+        "input_type": input_type,
+        "truncation": False,
     }
     if encoding is not None:
         body["encoding_format"] = encoding
@@ -218,7 +199,6 @@ async def test_voyage_schema_translation_synthetic(encoding, input_type):
             endpoint="voyage/embeddings",
             api_key="test-key",
             base_url="https://example.test/prefix",
-            options=VoyageEmbeddingOptions(input_type=input_type, truncation=False),
             extra_headers={
                 "Authorization": "unsafe",
                 "OpenAI-Organization": "unsafe",
@@ -229,12 +209,12 @@ async def test_voyage_schema_translation_synthetic(encoding, input_type):
     assert [item.embedding for item in result.data] == [
         item["embedding"] for item in native["data"]
     ]
-    assert [item.provider_metadata for item in result.data] == [{"trace": 1}, {"trace": 0}]
     assert result.usage.model_dump() == {"prompt_tokens": 7, "total_tokens": 7}
-    assert result.provider_metadata == {
-        key: value for key, value in native.items() if key != "data"
-    }
     assert len(seen) == 1
+
+
+# Cohere requires an input type, so every Cohere request in these tests carries one.
+TASK_FIELDS = {"cohere/embed": {"input_type": "search_query"}, "voyage/embeddings": {}}
 
 
 @pytest.mark.parametrize(
@@ -251,11 +231,7 @@ async def test_hosted_missing_credentials_do_not_use_openai(endpoint, field, mon
     async with Molto(httpx.AsyncClient(transport=httpx.MockTransport(respond))) as molto:
         with pytest.raises(AuthenticationError):
             await molto.embeddings(
-                {"model": "model", "input": "hello"},
-                endpoint=endpoint,
-                options=CohereEmbeddingOptions(input_type="search_query")
-                if endpoint == "cohere/embed"
-                else None,
+                {"model": "model", "input": "hello", **TASK_FIELDS[endpoint]}, endpoint=endpoint
             )
 
 
@@ -270,40 +246,95 @@ async def test_unsupported_translation_is_local(endpoint, change):
     async with Molto(httpx.AsyncClient(transport=httpx.MockTransport(respond))) as molto:
         with pytest.raises(UnsupportedInput):
             await molto.embeddings(
-                {"model": "model", "input": "hello", **change},
+                {"model": "model", "input": "hello", **TASK_FIELDS[endpoint], **change},
                 endpoint=endpoint,
                 api_key="test-key",
-                options=CohereEmbeddingOptions(input_type="search_query")
-                if endpoint == "cohere/embed"
-                else None,
             )
 
 
 @pytest.mark.parametrize(
-    "endpoint,options",
+    "endpoint,fields",
     [
-        ("cohere/embed", None),
-        ("cohere/embed", VoyageEmbeddingOptions()),
-        ("voyage/embeddings", CohereEmbeddingOptions(input_type="search_query")),
+        ("cohere/embed", {}),
+        ("cohere/embed", {"input_type": "query"}),
+        ("cohere/embed", {"input_type": "search_query", "truncation": False}),
+        ("voyage/embeddings", {"input_type": "search_query"}),
+        ("voyage/embeddings", {"truncate": "NONE"}),
+        ("voyage/embeddings", {"stream": True}),
     ],
 )
-async def test_native_task_options_are_not_interchangeable(endpoint, options):
-    """Ensures Cohere requires intent and options from another protocol cannot be silently reused.
+async def test_native_task_fields_are_not_interchangeable(endpoint, fields):
+    """Ensures Cohere requires intent and task fields from another protocol are never reused.
 
-    A missing or mismatched `options` argument is a caller error, not a translation rejection,
-    so it raises a plain `ValueError` rather than `UnsupportedInput`.
+    Each translated request model holds only its own provider's fields and values,
+    so a missing or foreign field fails validation before HTTP.
     """
     async with Molto(
         httpx.AsyncClient(transport=httpx.MockTransport(lambda _: pytest.fail("HTTP")))
     ) as molto:
-        with pytest.raises(ValueError) as error:
+        with pytest.raises(ValidationError):
             await molto.embeddings(
-                {"model": "model", "input": "hello"},
+                {"model": "model", "input": "hello", **fields},
                 endpoint=endpoint,
                 api_key="test-key",
-                options=options,
             )
-    assert not isinstance(error.value, UnsupportedInput)
+
+
+@pytest.mark.parametrize(
+    "endpoint,body",
+    [
+        ("cohere/embed", VoyageEmbeddingsCreateRequest(model="model", input="hello")),
+        (
+            "voyage/embeddings",
+            CohereEmbeddingsCreateRequest(model="model", input="hello", input_type="search_query"),
+        ),
+        (
+            "embeddings",
+            CohereEmbeddingsCreateRequest(model="model", input="hello", input_type="search_query"),
+        ),
+    ],
+)
+async def test_typed_request_must_match_its_route(endpoint, body):
+    """Ensures a typed request for one protocol is never sent through another.
+
+    The translated models subclass the OpenAI request model, so a subclass check would
+    accept them on the wrong route and send or drop the other provider's fields.
+    """
+    async with Molto(
+        httpx.AsyncClient(transport=httpx.MockTransport(lambda _: pytest.fail("HTTP")))
+    ) as molto:
+        with pytest.raises(TypeError, match="body must be"):
+            await molto.embeddings(body, endpoint=endpoint, api_key="test-key")
+
+
+@pytest.mark.parametrize("provider", ["cohere", "voyageai"])
+async def test_typed_translated_request_reaches_the_provider(provider):
+    """Ensures a typed translated request sends its task fields exactly as a dictionary does."""
+    cohere = provider == "cohere"
+    cassette = _recording(provider, "single-query")
+    wire = cassette["request"]["body"]
+    if cohere:
+        body = CohereEmbeddingsCreateRequest(
+            model=wire["model"],
+            input=wire["texts"][0],
+            dimensions=wire["output_dimension"],
+            input_type=wire["input_type"],
+            truncate=wire["truncate"],
+        )
+    else:
+        body = VoyageEmbeddingsCreateRequest(
+            model=wire["model"],
+            input=wire["input"],
+            dimensions=wire["output_dimension"],
+            input_type=wire["input_type"],
+            truncation=wire["truncation"],
+        )
+    seen = []
+    async with Molto(httpx.AsyncClient(transport=_replay(cassette, seen))) as molto:
+        await molto.embeddings(
+            body, endpoint="cohere/embed" if cohere else "voyage/embeddings", api_key="test-key"
+        )
+    assert len(seen) == 1
 
 
 @pytest.mark.parametrize("provider", ["cohere", "voyageai"])
@@ -330,12 +361,10 @@ async def test_native_extra_body_overrides_are_applied_before_output_projection(
                 "input": "overridden",
                 "dimensions": 1,
                 "encoding_format": "float",
+                "input_type": "search_query" if cohere else "query",
             },
             endpoint="cohere/embed" if cohere else "voyage/embeddings",
             api_key="test-key",
-            options=CohereEmbeddingOptions(input_type="search_query")
-            if cohere
-            else VoyageEmbeddingOptions(input_type="query"),
             extra_body=wire,
         )
     assert result.model == wire["model"]
@@ -343,11 +372,16 @@ async def test_native_extra_body_overrides_are_applied_before_output_projection(
     assert all(isinstance(item.embedding, str) for item in result.data)
 
 
-@pytest.mark.parametrize("corruption", ["missing", "nested", "dimensions", "multiple", "usage"])
+@pytest.mark.parametrize(
+    "corruption",
+    ["missing", "nested", "dimensions", "multiple", "usage", "no_meta", "no_vectors"],
+)
 async def test_cohere_malformed_output_rejects_without_coercion(corruption):
     """Ensures incomplete, multi-vector, wrong-sized, quantized, or usage-less responses fail.
 
     A missing billed input token count must not become `None` or zero usage.
+    Every case raises a `ValueError`, such as a Pydantic `ValidationError`,
+    and never a `KeyError`, `TypeError`, or `AttributeError` from parsing.
     """
     fixture = _recording("cohere", "batch-document")
     native = fixture["response"]["body"]
@@ -359,6 +393,10 @@ async def test_cohere_malformed_output_rejects_without_coercion(corruption):
         native["embeddings"]["float"][0].pop()
     elif corruption == "usage":
         del native["meta"]["billed_units"]["input_tokens"]
+    elif corruption == "no_meta":
+        native["meta"] = None
+    elif corruption == "no_vectors":
+        native["embeddings"] = {}
     else:
         native["embeddings"]["int8"] = [[1, 2], [3, 4]]
     wire = fixture["request"]["body"]
@@ -373,15 +411,46 @@ async def test_cohere_malformed_output_rejects_without_coercion(corruption):
                     "model": wire["model"],
                     "input": wire["texts"],
                     "dimensions": wire["output_dimension"],
+                    "input_type": wire["input_type"],
                 },
                 endpoint="cohere/embed",
                 api_key="test-key",
-                options=CohereEmbeddingOptions(input_type=wire["input_type"]),
             )
 
 
-async def test_cohere_preserves_nested_embedding_metadata():
-    """Ensures unfamiliar metadata alongside embeddings is retained without accepting another dtype."""
+@pytest.mark.parametrize("corruption", ["no_index", "no_usage", "null_usage", "strings"])
+async def test_voyage_malformed_output_rejects_without_coercion(corruption):
+    """Ensures a Voyage response without indices or token usage, or with string values, fails.
+
+    Every case raises a `ValueError`, such as a Pydantic `ValidationError`,
+    and never a `KeyError`, `TypeError`, or `AttributeError` from parsing.
+    """
+    fixture = _recording("voyageai", "batch-document")
+    native = fixture["response"]["body"]
+    if corruption == "no_index":
+        del native["data"][0]["index"]
+    elif corruption == "no_usage":
+        del native["usage"]
+    elif corruption == "null_usage":
+        native["usage"] = None
+    else:
+        native["data"][0]["embedding"] = ["0.5"] * len(native["data"][0]["embedding"])
+    wire = fixture["request"]["body"]
+    async with Molto(
+        httpx.AsyncClient(
+            transport=httpx.MockTransport(lambda _: httpx.Response(200, json=native))
+        )
+    ) as molto:
+        with pytest.raises(ValueError):
+            await molto.embeddings(
+                {"model": wire["model"], "input": wire["input"]},
+                endpoint="voyage/embeddings",
+                api_key="test-key",
+            )
+
+
+async def test_cohere_ignores_unmodeled_embedding_fields():
+    """Ensures unfamiliar fields and null representations do not count as another vector type."""
     fixture = _recording("cohere", "single-query")
     native = fixture["response"]["body"]
     native["embeddings"]["provider_revision"] = "synthetic-extension"
@@ -393,15 +462,11 @@ async def test_cohere_preserves_nested_embedding_metadata():
         )
     ) as molto:
         result = await molto.embeddings(
-            {"model": wire["model"], "input": wire["texts"]},
+            {"model": wire["model"], "input": wire["texts"], "input_type": wire["input_type"]},
             endpoint="cohere/embed",
             api_key="test-key",
-            options=CohereEmbeddingOptions(input_type=wire["input_type"]),
         )
-    assert result.provider_metadata["embeddings"] == {
-        "provider_revision": "synthetic-extension",
-        "int8": None,
-    }
+    assert [item.embedding for item in result.data] == native["embeddings"]["float"]
 
 
 @pytest.mark.parametrize("indices", [[0, 0], [1, 2], [False, 1], ["0", 1]])
@@ -418,32 +483,4 @@ async def test_voyage_invalid_indices_cannot_misassociate_inputs(indices):
                 {"model": "voyage-3.5-lite", "input": ["first", "second"]},
                 endpoint="voyage/embeddings",
                 api_key="test-key",
-            )
-
-
-@pytest.mark.parametrize("endpoint", ["cohere/embed", "voyage/embeddings"])
-@pytest.mark.parametrize(
-    "override",
-    [
-        {"output_dtype": "int8"},
-        {"embedding_types": ["float", "binary"]},
-        {"inputs": [{"content": [{"type": "text", "text": "grouped"}]}]},
-        {"images": ["data:image/png;base64,AAAA"]},
-        {"stream": True},
-    ],
-)
-async def test_unsupported_native_overrides_fail_before_http(endpoint, override):
-    """Ensures raw transport options cannot turn dense text output into an unsupported mode."""
-    async with Molto(
-        httpx.AsyncClient(transport=httpx.MockTransport(lambda _: pytest.fail("HTTP")))
-    ) as molto:
-        with pytest.raises(UnsupportedInput):
-            await molto.embeddings(
-                {"model": "model", "input": "text"},
-                endpoint=endpoint,
-                api_key="test-key",
-                options=CohereEmbeddingOptions(input_type="search_query")
-                if endpoint == "cohere/embed"
-                else None,
-                extra_body=override,
             )

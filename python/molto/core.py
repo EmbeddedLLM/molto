@@ -25,7 +25,6 @@ from molto.types.anthropic_messages import (
     AnthropicMessagesResponse,
     AnthropicMessagesStreamEvent,
 )
-from molto.types.embeddings import CohereEmbeddingOptions, VoyageEmbeddingOptions
 from molto.types.openai_chat_completions import (
     OpenAIChatCompletionsCreateRequest,
     OpenAIChatCompletionsResponse,
@@ -185,26 +184,32 @@ class Molto:
         base_url: str | None = None,
         extra_body: Mapping[str, Any] | None = None,
         extra_headers: Mapping[str, str] | None = None,
-        *,
-        options: CohereEmbeddingOptions | VoyageEmbeddingOptions | None = None,
     ) -> OpenAIEmbeddingsResponse:
         """Create dense embeddings with an OpenAI-shaped request and result.
 
         `endpoint` selects the wire protocol independently of `provider` and
-        `base_url`. Cohere and Voyage task/truncation controls use their typed
-        `options`; native provider metadata is retained in `provider_metadata`.
+        `base_url`. The `embeddings` endpoint forwards the body natively.
+        `cohere/embed` and `voyage/embeddings` validate it as
+        `CohereEmbeddingsCreateRequest` or `VoyageEmbeddingsCreateRequest`,
+        which add each provider's task and truncation controls.
         Translated results report the provider's input token count as usage. See
         `docs/provider-embeddings.md` for supported forms and evidence limits.
         """
-        request = OpenAIEmbeddingsCreateRequest.model_validate(body)
         if endpoint not in DEFAULT_EMBEDDING_PROVIDER:
             raise ValueError(f"Unsupported embedding endpoint: {endpoint!r}.")
-        resolved_provider = provider or DEFAULT_EMBEDDING_PROVIDER[endpoint]
-        if (resolved_provider, endpoint) not in EMBEDDING_CLIENTS:
+        if provider is None:
+            provider = DEFAULT_EMBEDDING_PROVIDER[endpoint]
+        if (provider, endpoint) not in EMBEDDING_CLIENTS:
             raise ValueError(
-                f"Provider {resolved_provider!r} does not support embedding endpoint {endpoint!r}."
+                f"Provider {provider!r} does not support embedding endpoint {endpoint!r}."
             )
-        client_type = EMBEDDING_CLIENTS[resolved_provider, endpoint]
+        client_type = EMBEDDING_CLIENTS[provider, endpoint]
+        # The translated request models subclass the OpenAI one, so `isinstance` would accept
+        # a Cohere request on another route. Each route accepts only its own model.
+        if not (isinstance(body, dict) or type(body) is client_type.REQUEST_MODEL):
+            raise TypeError(f"body must be a dictionary or {client_type.REQUEST_MODEL.__name__}.")
+        if endpoint != "embeddings":
+            body = client_type.REQUEST_MODEL.model_validate(body)
         upstream = client_type(
             self._http_client,
             api_key=self._resolve_api_key(client_type, api_key),
@@ -214,16 +219,8 @@ class Molto:
         )
         try:
             if endpoint == "embeddings":
-                if options is not None:
-                    raise ValueError("Native embedding options require their matching endpoint.")
-                return await upstream.native_response(request)
-            if endpoint == "cohere/embed":
-                if options is not None and not isinstance(options, CohereEmbeddingOptions):
-                    raise ValueError("Cohere embeddings require CohereEmbeddingOptions.")
-            else:
-                if options is not None and not isinstance(options, VoyageEmbeddingOptions):
-                    raise ValueError("Voyage embeddings require VoyageEmbeddingOptions.")
-            return await upstream.response(request, options)
+                return await upstream.native_response(request_to_dict(body))
+            return await upstream.response(body)
         except Exception as error:
             _raise_openai_error(error)
 
