@@ -11,6 +11,7 @@ from pydantic import SecretStr, ValidationError
 
 from molto import Molto
 from molto.configs import ENV_CONFIG, EnvConfig
+from molto.core import DUMMY_KEY
 from molto.types.exceptions import UnsupportedInput
 from molto.upstream.embeddings import InfinityEmbeddingsClient, VLLMEmbeddingsClient
 from molto.upstream.registry import EMBEDDING_CLIENTS
@@ -30,7 +31,7 @@ async def test_engine_sdk_parity(engine, case, api_key):
     """Ensures engine requests and parsed responses match the SDK for each input form."""
     cassette = json.loads((FIXTURES / engine / case["file"]).read_text())
     requests = []
-    resolved_key = api_key or "EMPTY"
+    resolved_key = api_key or DUMMY_KEY
 
     def handle(request: Request) -> Response:
         requests.append(request)
@@ -224,4 +225,4 @@ async def test_engine_sends_placeholder_instead_of_configured_openai_key(engine,
                 provider=engine,
                 base_url="https://engine.example/v1",
             )
-    assert [request.headers["authorization"] for request in requests] == ["Bearer EMPTY"]
+    assert [request.headers["authorization"] for request in requests] == [f"Bearer {DUMMY_KEY}"]

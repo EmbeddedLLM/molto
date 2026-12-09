@@ -44,7 +44,7 @@ from molto.upstream.base import BaseHTTPClient, BaseLLMClient
 from molto.upstream.registry import CLIENTS, EMBEDDING_CLIENTS
 from molto.utils.io import request_to_dict
 
-VLLM_DUMMY_API_KEY = "EMPTY"
+DUMMY_KEY = "DUMMY_KEY"
 
 _CREDENTIAL_HEADERS = frozenset(
     {
@@ -242,7 +242,7 @@ class Molto:
         if provider == "anthropic":
             return ENV_CONFIG.anthropic_api_key_plain
         if provider in {"vllm", "infinity"}:
-            return VLLM_DUMMY_API_KEY
+            return DUMMY_KEY
         return None
 
     @staticmethod

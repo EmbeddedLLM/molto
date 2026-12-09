@@ -469,7 +469,7 @@ Each OpenAI upstream client constructs a short-lived `AsyncOpenAI` wrapper with:
 - the resolved API key;
 - an explicit supplied or default base URL, so SDK environment settings cannot redirect the request.
 
-An absent vLLM key resolves to the fixed non-secret `EMPTY` credential. OpenAI organization and project environment settings are suppressed so compatible-provider requests cannot leak OpenAI account metadata.
+An absent vLLM key resolves to the fixed non-secret `DUMMY_KEY` credential. OpenAI organization and project environment settings are suppressed so compatible-provider requests cannot leak OpenAI account metadata.
 
 The SDK owns request serialization, authentication, HTTP, SSE decoding, terminal markers, retries, error types, and native model construction for both protocols. Recognized errors on every route follow the [error translation](../docs/errors.md) contract; unknown SDK errors pass through unchanged. Native Responses preserves missing cache-write counts.
 

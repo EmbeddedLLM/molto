@@ -163,7 +163,7 @@ The bypass belongs in the relevant coordinator; transport remains in the matchin
 
 ## OpenAI SDK transport
 
-Construct each short-lived `AsyncOpenAI` wrapper with Molto's injected `httpx.AsyncClient`, the resolved API key, and an explicit supplied or default base URL. Resolve an absent vLLM API key to the fixed non-secret `EMPTY` credential, and suppress OpenAI organization and project environment headers for compatible providers.
+Construct each short-lived `AsyncOpenAI` wrapper with Molto's injected `httpx.AsyncClient`, the resolved API key, and an explicit supplied or default base URL. Resolve an absent vLLM API key to the fixed non-secret `DUMMY_KEY` credential, and suppress OpenAI organization and project environment headers for compatible providers.
 
 Treat coordinator `extra_body` and `extra_headers` as request-scoped upstream transport options, not native protocol body fields or normalized semantics. Strip client credentials, account selectors, connection-specific fields, request framing, and proxy topology headers before passing `extra_headers` to a provider SDK. Capture successful SDK response headers before consuming events and expose a copy on the returned `MoltoStream`; do not filter response headers in the library, because an HTTP adapter must apply filtering for its own downstream transport.
 

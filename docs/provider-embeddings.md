@@ -29,12 +29,12 @@ The request body has the same body fields as the pinned OpenAI SDK: required `mo
 | `endpoint` | Selects `embeddings`, `cohere/embed`, or `voyage/embeddings`; defaults to `embeddings`. These are protocol identifiers, not literal URL paths. |
 | `provider` | Selects `openai`, `cohere`, `voyageai`, `infinity`, or `vllm`. When omitted, defaults to the canonical provider for the endpoint. |
 | `base_url` | Overrides only the destination and may include a deployment path prefix. Infinity and vLLM require it explicitly. |
-| `api_key` | Overrides the configured provider key. Self-hosted routes use the non-secret `EMPTY` credential when omitted. |
+| `api_key` | Overrides the configured provider key. Self-hosted routes use the non-secret `DUMMY_KEY` credential when omitted. |
 | `options` | Accepts the matching typed `CohereEmbeddingOptions` or `VoyageEmbeddingOptions` on the corresponding native endpoint. |
 | `extra_body` | Applies upstream body extensions after request projection. The effective body is checked for supported embedding semantics. |
 | `extra_headers` | Adds request-scoped upstream headers after Molto removes credentials, account selectors, connection headers, and ingress transport headers. |
 
-Each supported provider/protocol pair has an explicit client class selected through the upstream registry. OpenAI, Infinity, and vLLM are thin subclasses of the shared `EmbeddingsClient`. Infinity and vLLM require an explicit destination. Only the OpenAI client reads `OPENAI_API_KEY`; Infinity and vLLM use the non-secret `EMPTY` key unless the caller passes one.
+Each supported provider/protocol pair has an explicit client class selected through the upstream registry. OpenAI, Infinity, and vLLM are thin subclasses of the shared `EmbeddingsClient`. Infinity and vLLM require an explicit destination. Only the OpenAI client reads `OPENAI_API_KEY`; Infinity and vLLM use the non-secret `DUMMY_KEY` key unless the caller passes one.
 
 Changing a provider never silently changes the endpoint. For example, `provider="cohere"` requires `endpoint="cohere/embed"`. A custom URL does not imply compatibility with a different provider or protocol. OpenAI account environment headers are suppressed on compatible routes, and explicit credentials cannot be replaced through `extra_headers`.
 
@@ -47,8 +47,8 @@ Evidence was collected on 2026-11-03. A schema reference is not a claim that its
 | OpenAI | `embeddings`; `https://api.openai.com/v1/embeddings` | Bearer; `OPENAI_API_KEY` | Live `text-embedding-3-small`; parsed SDK 2.53.0 | Scalar/batched text, single/batched token IDs, omitted/float/base64 encoding, default 1536 and explicit 8 dimensions, `user`, native usage, 400/404 errors. |
 | Cohere | `cohere/embed`; `https://api.cohere.com/v2/embed` | Bearer; `COHERE_API_KEY` | Live `embed-v4.0`, API v2; official native response schema | Text query/document, classification/clustering, `truncate` values `NONE`/`START`/`END`, 256 dimensions, float/base64, billed-unit metadata, model error. |
 | VoyageAI | `voyage/embeddings`; `https://api.voyageai.com/v1/embeddings` | Bearer; `VOYAGE_API_KEY` | Live recordings with `voyage-4-lite`: query/default/document intent, float/base64, dimensions, and an unsupported-model 400 | Text query/document intent, dimensions, float/base64, truncation, source-backed token totals and native metadata. |
-| Infinity | `embeddings`; caller-supplied base ending in `/v1`, then `/embeddings` | Configured bearer or `EMPTY` | Schema pinned to **3.0.0**, commit `09acbe5`; no live server/model test | Synthetic dense text and token-ID forms, dimensions, encoding defaults/overrides, `user`, usage, and native errors. |
-| vLLM | `embeddings`; caller-supplied base ending in `/v1`, then `/embeddings` | Configured bearer or `EMPTY` | Schema pinned to **0.33.0**, commit `4ba787e`; configured server connection timed out | Synthetic dense text and token-ID forms, dimensions, encoding defaults/overrides, special-token/truncation controls, native indices, usage, IDs, timestamps, and errors. |
+| Infinity | `embeddings`; caller-supplied base ending in `/v1`, then `/embeddings` | Configured bearer or `DUMMY_KEY` | Schema pinned to **3.0.0**, commit `09acbe5`; no live server/model test | Synthetic dense text and token-ID forms, dimensions, encoding defaults/overrides, `user`, usage, and native errors. |
+| vLLM | `embeddings`; caller-supplied base ending in `/v1`, then `/embeddings` | Configured bearer or `DUMMY_KEY` | Schema pinned to **0.33.0**, commit `4ba787e`; configured server connection timed out | Synthetic dense text and token-ID forms, dimensions, encoding defaults/overrides, special-token/truncation controls, native indices, usage, IDs, timestamps, and errors. |
 
 The live captures establish only the listed model/options, not every value accepted by the schema. Cohere accepted all three truncation options, but these short inputs do not demonstrate actual truncation outcomes, other dimensions, or model limits.
 
