@@ -7,7 +7,7 @@ from molto.adapters.anthropic import AnthropicMessagesAdapter, CitationPolicy
 from molto.adapters.openai import (
     OpenAIChatCompletionsAdapter,
     OpenAIResponsesAdapter,
-    _raise_openai_error,
+    raise_openai_error,
 )
 from molto.configs import ENV_CONFIG
 from molto.providers import (
@@ -222,7 +222,7 @@ class Molto:
                 return await upstream.native_response(request_to_dict(body))
             return await upstream.response(body)
         except Exception as error:
-            _raise_openai_error(error)
+            raise_openai_error(error)
 
     @staticmethod
     def _resolve_api_key(client_type: type[BaseHTTPClient], api_key: str | None) -> str:

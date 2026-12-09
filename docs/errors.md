@@ -63,7 +63,7 @@ Embedding clients reuse OpenAI SDK HTTP transport for all three wire protocols. 
 
 Missing embedding keys fail locally before the SDK can fall back to an unrelated OpenAI environment key, using the same synthetic-401 convention above. Self-hosted routes require an explicit base URL and use the non-secret `DUMMY_KEY` key when none is supplied. On translated routes, a missing or foreign task field fails request validation, and token-ID input or `user` raises `UnsupportedInput`, both before HTTP. A typed body for another route raises `TypeError`. Malformed output or inconsistent vector correspondence raises output-side validation errors.
 
-Embedding replay covers real OpenAI invalid-dimensions/missing-model errors, Cohere missing-model errors, and VoyageAI unsupported-model errors. VoyageAI's `400` carries no error code, so it passes through as the SDK's `BadRequestError`. Engine validation errors and unavailable native-provider success cases use explicitly synthetic schema fixtures; they are not live verification. See the [embedding evidence matrix](provider-embeddings.md).
+Embedding replay covers real OpenAI invalid-dimensions/missing-model errors, and Cohere and VoyageAI invalid-model, invalid-key, and context-length errors. A Cohere or VoyageAI `401` becomes `AuthenticationError`, and a Cohere `404` becomes `ResourceNotFoundError`. Neither provider sends an error code, so each `400`, including a context-length error, passes through as the SDK's `BadRequestError`. Engine validation errors and unavailable native-provider success cases use explicitly synthetic schema fixtures; they are not live verification. See the [embedding evidence matrix](provider-embeddings.md).
 
 ## Implementation and verification
 

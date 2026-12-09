@@ -3,6 +3,7 @@
 import socket
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -21,8 +22,7 @@ def test_occupied_port_fails_before_the_proxy_starts(tmp_path, monkeypatch):
                 target="https://provider.invalid",
                 port=port,
                 output_dir=tmp_path,
-                filename="provider.yaml",
-                calls={"scenario": lambda base: pytest.fail("SDK call")},
+                calls={Path("provider.yaml"): lambda base: pytest.fail("SDK call")},
                 secret="dummy-key",
             )
 

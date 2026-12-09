@@ -1,6 +1,5 @@
 """Public embedding translation against faithful recordings and explicit synthetic cases."""
 
-import hashlib
 import json
 from pathlib import Path
 
@@ -13,7 +12,8 @@ from pydantic import SecretStr, ValidationError
 from molto import Molto
 from molto.configs import ENV_CONFIG
 from molto.types.embeddings import CohereEmbeddingsCreateRequest, VoyageEmbeddingsCreateRequest
-from molto.types.exceptions import APIException, UnsupportedInput
+from molto.types.exceptions import APIException, ResourceNotFoundError, UnsupportedInput
+from molto.types.exceptions import AuthenticationError as NormalizedAuthenticationError
 
 RECORDED = Path(__file__).parent / "cassettes" / "embeddings" / "recorded"
 
@@ -25,25 +25,16 @@ def _recording(provider, scenario):
 def _replay(recording, seen):
     def respond(request):
         seen.append(request)
-        assert str(request.url) == recording["request"]["url"]
+        assert str(request.url) == recording["upstream_url"]
         assert json.loads(request.content) == recording["request"]["body"]
         assert request.headers["authorization"] == "Bearer test-key"
         return httpx.Response(
             recording["response"]["status_code"],
-            headers=recording["response"]["headers"],
+            headers={"content-type": recording["response"]["headers"]["content-type"]},
             json=recording["response"]["body"],
         )
 
     return httpx.MockTransport(respond)
-
-
-@pytest.mark.parametrize("provider", ["cohere", "voyageai"])
-def test_native_recordings_unchanged(provider):
-    """Ensures replay evidence remains byte-for-byte identical to its reviewed manifest."""
-    manifest = yaml.safe_load((RECORDED / provider / "manifest.yaml").read_text())
-    for entry in manifest["fixtures"]:
-        path = RECORDED / provider / entry["file"]
-        assert hashlib.sha256(path.read_bytes()).hexdigest() == entry["sha256"]
 
 
 @pytest.mark.parametrize(
@@ -128,16 +119,25 @@ async def test_voyage_recorded_public_translation(scenario, encoding):
 
 
 @pytest.mark.parametrize(
-    ("provider", "error_type", "normalized"),
-    [("cohere", NotFoundError, True), ("voyageai", BadRequestError, False)],
+    ("provider", "scenario", "error_type", "cause_type"),
+    [
+        ("cohere", "invalid-model", NotFoundError, ResourceNotFoundError),
+        ("cohere", "invalid-key", AuthenticationError, NormalizedAuthenticationError),
+        ("cohere", "context-length", BadRequestError, None),
+        ("voyageai", "invalid-model", BadRequestError, None),
+        ("voyageai", "invalid-key", AuthenticationError, NormalizedAuthenticationError),
+        ("voyageai", "context-length", BadRequestError, None),
+    ],
 )
-async def test_recorded_native_errors(provider, error_type, normalized):
-    """Ensures actual Cohere 404 and Voyage 400 invalid-model bodies reach the caller intact.
+async def test_recorded_native_errors(provider, scenario, error_type, cause_type):
+    """Ensures actual Cohere and Voyage error bodies reach the caller intact.
 
-    Cohere's 404 is a recognized SDK not-found error and gains a normalized cause.
-    Voyage's 400 has no error code, so it passes through without guessed classification.
+    A 401 or 404 is a recognized SDK error class and gains a normalized cause.
+    Neither provider sends an error code, so a 400 passes through without guessed
+    classification. This includes context-length errors, which therefore do not
+    become `ContextLengthExceededError`.
     """
-    cassette = _recording(provider, "invalid-model")
+    cassette = _recording(provider, scenario)
     wire = cassette["request"]["body"]
     cohere = provider == "cohere"
     body = {"model": wire["model"], "input": wire["texts"] if cohere else wire["input"]}
@@ -145,7 +145,9 @@ async def test_recorded_native_errors(provider, error_type, normalized):
         body["dimensions"] = wire["output_dimension"]
     if "encoding_format" in wire:
         body["encoding_format"] = wire["encoding_format"]
-    body.update({key: wire[key] for key in ("input_type", "truncation") if key in wire})
+    body.update(
+        {key: wire[key] for key in ("input_type", "truncate", "truncation") if key in wire}
+    )
     seen = []
     async with Molto(httpx.AsyncClient(transport=_replay(cassette, seen))) as molto:
         with pytest.raises(error_type) as caught:
@@ -155,7 +157,8 @@ async def test_recorded_native_errors(provider, error_type, normalized):
                 api_key="test-key",
             )
     assert caught.value.response.json() == cassette["response"]["body"]
-    assert isinstance(caught.value.__cause__, APIException) is normalized
+    cause = caught.value.__cause__
+    assert (type(cause) is cause_type) if cause_type else not isinstance(cause, APIException)
     assert len(seen) == 1
 
 

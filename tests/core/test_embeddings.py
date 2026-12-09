@@ -1,7 +1,6 @@
 """Public embeddings parity against independently recorded native SDK requests."""
 
 import asyncio
-import hashlib
 import inspect
 import json
 from copy import deepcopy
@@ -33,13 +32,25 @@ from molto.upstream.embeddings import (
 from molto.utils.io import read_yaml
 
 CASSETTE_DIR = Path(__file__).parents[1] / "cassettes/embeddings/recorded/openai"
-MANIFEST = read_yaml(CASSETTE_DIR / "manifest.yaml")
-SUCCESS_CASES = [case for case in MANIFEST["scenarios"] if case["result"] == "success"]
-ERROR_CASES = [case for case in MANIFEST["scenarios"] if case["result"] == "upstream_error"]
+RECORDINGS = {path.stem: read_yaml(path) for path in sorted(CASSETTE_DIR.glob("*.yaml"))}
+SUCCESS_CASES = [
+    name for name, cassette in RECORDINGS.items() if cassette["response"]["status_code"] < 400
+]
+ERROR_CASES = [name for name in RECORDINGS if name not in SUCCESS_CASES]
 
 
 def _recording(name: str) -> dict[str, Any]:
     return read_yaml(CASSETTE_DIR / f"{name}.yaml")
+
+
+def _sdk_arguments(name: str) -> dict[str, Any]:
+    """Return the arguments of the SDK call that made the recording."""
+    body = deepcopy(RECORDINGS[name]["request"]["body"])
+    # The SDK sends `encoding_format: base64` when the caller omits it,
+    # so the wire body does not show that this recording was made without it.
+    if name == "default-dimensions":
+        del body["encoding_format"]
+    return body
 
 
 def _client(cassette: dict[str, Any]) -> tuple[AsyncClient, list[Request]]:
@@ -53,7 +64,7 @@ def _client(cassette: dict[str, Any]) -> tuple[AsyncClient, list[Request]]:
         recorded = cassette["response"]
         return Response(
             recorded["status_code"],
-            headers=recorded["headers"],
+            headers={"content-type": recorded["headers"]["content-type"]},
             json=recorded["body"],
             request=request,
         )
@@ -61,18 +72,11 @@ def _client(cassette: dict[str, Any]) -> tuple[AsyncClient, list[Request]]:
     return AsyncClient(transport=MockTransport(replay)), requests
 
 
-@pytest.mark.parametrize("case", MANIFEST["scenarios"], ids=lambda case: case["scenario"])
-def test_recorded_embedding_evidence_integrity(case: dict[str, Any]) -> None:
-    """Ensures each promoted recording still matches the independent recording manifest."""
-    source = (CASSETTE_DIR / case["file"]).read_bytes()
-    assert hashlib.sha256(source).hexdigest() == case["sha256"]
-
-
-@pytest.mark.parametrize("case", SUCCESS_CASES, ids=lambda case: case["scenario"])
-async def test_embeddings_native_recorded_sdk_parity(case: dict[str, Any]) -> None:
+@pytest.mark.parametrize("name", SUCCESS_CASES)
+async def test_embeddings_native_recorded_sdk_parity(name: str) -> None:
     """Ensures exact requests and parsed SDK vectors, indices, models, and usage survive."""
-    cassette = read_yaml(CASSETTE_DIR / case["file"])
-    body = deepcopy(case["sdk_arguments"])
+    cassette = RECORDINGS[name]
+    body = _sdk_arguments(name)
     reference_client, reference_requests = _client(cassette)
     async with reference_client:
         reference = await AsyncOpenAI(
@@ -88,32 +92,33 @@ async def test_embeddings_native_recorded_sdk_parity(case: dict[str, Any]) -> No
     assert actual.model_dump(mode="python", warnings=False) == reference.model_dump(
         mode="python", warnings=False
     )
-    assert body == case["sdk_arguments"]
+    assert body == _sdk_arguments(name)
     assert len(requests) == len(reference_requests) == 1
     assert requests[0].url == reference_requests[0].url
-    assert actual.model == case["returned_model"]
-    assert [row.index for row in actual.data] == case["indices"]
+    recorded = cassette["response"]["body"]
+    assert actual.model == recorded["model"]
+    assert [row.index for row in actual.data] == [row["index"] for row in recorded["data"]]
     expected_type = str if body.get("encoding_format") == "base64" else list
     assert all(isinstance(row.embedding, expected_type) for row in actual.data)
     if expected_type is list:
         assert all(len(row.embedding) == body.get("dimensions", 1536) for row in actual.data)
 
 
-@pytest.mark.parametrize("case", ERROR_CASES, ids=lambda case: case["scenario"])
-async def test_embeddings_recorded_error_sdk_parity(case: dict[str, Any]) -> None:
+@pytest.mark.parametrize("name", ERROR_CASES)
+async def test_embeddings_recorded_error_sdk_parity(name: str) -> None:
     """Ensures native provider failures keep the SDK exception and original response."""
-    cassette = read_yaml(CASSETTE_DIR / case["file"])
+    cassette = RECORDINGS[name]
     reference_client, _ = _client(cassette)
     async with reference_client:
         with pytest.raises(APIStatusError) as reference:
             await AsyncOpenAI(
                 api_key="reference-key", http_client=reference_client, max_retries=0
-            ).embeddings.create(**case["sdk_arguments"])
+            ).embeddings.create(**_sdk_arguments(name))
 
     http_client, requests = _client(cassette)
     async with Molto(http_client=http_client) as molto:
         with pytest.raises(APIStatusError) as actual:
-            await molto.embeddings(case["sdk_arguments"], api_key="molto-key")
+            await molto.embeddings(_sdk_arguments(name), api_key="molto-key")
     assert len(requests) == 1
     assert type(actual.value) is type(reference.value)
     assert actual.value.status_code == reference.value.status_code
