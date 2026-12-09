@@ -9,7 +9,7 @@ from pydantic import SecretStr
 
 from molto import Molto
 from molto.configs import ENV_CONFIG, EnvConfig
-from molto.core import VLLM_DUMMY_API_KEY
+from molto.core import DUMMY_KEY
 from molto.providers import (
     DEFAULT_PROVIDER_BY_ENDPOINT,
     ClientCapabilities,
@@ -247,7 +247,7 @@ async def test_vllm_sends_placeholder_instead_of_configured_keys(
     assert len(requests) == 1
     headers = requests[0].headers
     credential = headers.get("x-api-key") or headers["authorization"].removeprefix("Bearer ")
-    assert credential == VLLM_DUMMY_API_KEY
+    assert credential == DUMMY_KEY
     assert not any("configured-" in value for value in headers.values())
 
 

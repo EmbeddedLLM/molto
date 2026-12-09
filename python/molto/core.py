@@ -32,7 +32,7 @@ from molto.upstream.base import BaseClient
 from molto.upstream.registry import CLIENTS
 from molto.utils.io import request_to_dict
 
-VLLM_DUMMY_API_KEY = "EMPTY"
+DUMMY_KEY = "DUMMY_KEY"
 
 _CREDENTIAL_HEADERS = frozenset(
     {
@@ -171,7 +171,7 @@ class Molto:
         # A client that names no credential serves a self-hosted endpoint, such as vLLM.
         # The SDKs still require a key, so it receives a placeholder that is not a secret.
         if client_type.REQUIRED_API_KEY is None:
-            return VLLM_DUMMY_API_KEY
+            return DUMMY_KEY
         return getattr(ENV_CONFIG, client_type.REQUIRED_API_KEY.lower()).get_secret_value()
 
     @staticmethod

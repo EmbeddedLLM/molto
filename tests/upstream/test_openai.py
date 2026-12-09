@@ -12,7 +12,7 @@ from openai.types.responses import ResponseOutputItem
 
 from molto import Molto
 from molto.adapters.openai import OpenAIChatCompletionsAdapter, OpenAIResponsesAdapter
-from molto.core import VLLM_DUMMY_API_KEY
+from molto.core import DUMMY_KEY
 from molto.providers import ClientCapabilities
 from molto.types.exceptions import (
     AuthenticationError,
@@ -3551,7 +3551,7 @@ async def test_vllm_uses_explicit_url_and_dummy_credential(
     assert [event async for event in stream] == []
     assert len(requests) == 1
     assert str(requests[0].url) == "https://vllm.example/v1/responses"
-    assert requests[0].headers["authorization"] == f"Bearer {VLLM_DUMMY_API_KEY}"
+    assert requests[0].headers["authorization"] == f"Bearer {DUMMY_KEY}"
     assert "openai-organization" not in requests[0].headers
     assert "openai-project" not in requests[0].headers
     await client.aclose()

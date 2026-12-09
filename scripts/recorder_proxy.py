@@ -150,9 +150,9 @@ def mask_secrets(value: Any, secrets: list[str]) -> Any:
         return [mask_secrets(item, secrets) for item in value]
     if isinstance(value, (str, bytes)):
         for secret in secrets:
-            # Molto's fixed vLLM placeholder is not secret. Replacing it would
+            # Molto's fixed self-hosted placeholder is not secret. Replacing it would
             # corrupt unrelated text; real credentials remain masked at any length.
-            if secret in {"", "EMPTY", "Bearer EMPTY"}:
+            if secret in {"", "DUMMY_KEY", "Bearer DUMMY_KEY"}:
                 continue
             if isinstance(value, bytes):
                 value = value.replace(secret.encode(), b"***")
