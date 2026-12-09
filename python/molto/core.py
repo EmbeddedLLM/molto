@@ -40,7 +40,7 @@ from molto.types.openai_responses import (
     OpenAIResponsesResponse,
     OpenAIResponsesStreamEvent,
 )
-from molto.upstream.base import BaseClient, BaseHTTPClient
+from molto.upstream.base import BaseHTTPClient, BaseLLMClient
 from molto.upstream.registry import CLIENTS, EMBEDDING_CLIENTS
 from molto.utils.io import request_to_dict
 
@@ -267,7 +267,7 @@ class Molto:
         base_url: str | None,
         extra_body: Mapping[str, Any] | None,
         extra_headers: Mapping[str, str] | None,
-    ) -> tuple[BaseClient, ClientCapabilities]:
+    ) -> tuple[BaseLLMClient, ClientCapabilities]:
         """Select a registered client and resolve its translation capabilities."""
         client_type = CLIENTS.get((provider, endpoint))
         if client_type is None:

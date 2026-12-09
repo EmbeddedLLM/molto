@@ -64,7 +64,7 @@ from molto.types.openai_chat_completions import (
     chat_thought_state,
 )
 from molto.types.openai_responses import OpenAIResponsesCreateRequest, OpenAIResponsesResponse
-from molto.upstream.base import BaseClient
+from molto.upstream.base import BaseLLMClient
 from molto.utils.web_search import (
     citation_from_responses,
     citation_to_responses,
@@ -385,7 +385,7 @@ class _ChatToolCallState:
 
 
 class ResponsesClient(
-    BaseClient[OpenAIResponsesCreateRequest, ResponseStreamEvent, OpenAIResponsesResponse]
+    BaseLLMClient[OpenAIResponsesCreateRequest, ResponseStreamEvent, OpenAIResponsesResponse]
 ):
     """Shared Responses transport for native and normalized streaming paths.
 
@@ -925,7 +925,7 @@ class OpenAIResponsesClient(ResponsesClient):
 
 
 class ChatCompletionsClient(
-    BaseClient[
+    BaseLLMClient[
         OpenAIChatCompletionsCreateRequest,
         OpenAIChatCompletionsStreamChunk,
         OpenAIChatCompletionsResponse,

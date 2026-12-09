@@ -10,7 +10,7 @@ from openai import AsyncOpenAI, AuthenticationError, BadRequestError
 from pydantic import SecretStr, ValidationError
 
 from molto import Molto
-from molto.configs import ENV_CONFIG
+from molto.configs import ENV_CONFIG, EnvConfig
 from molto.types.exceptions import UnsupportedInput
 from molto.upstream.embeddings import InfinityEmbeddingsClient, VLLMEmbeddingsClient
 from molto.upstream.registry import EMBEDDING_CLIENTS
@@ -189,10 +189,11 @@ async def test_engine_client_requires_explicit_destination(client_type):
 
 
 def test_embedding_clients_declare_their_credential():
-    """Ensures each hosted embedding client names its own key and self-hosted engines name none.
+    """Ensures each hosted embedding client names its own secret setting and engines name none.
 
     An engine that inherited OpenAI's key name would send the configured OpenAI key
     to the caller's server instead of the non-secret placeholder.
+    A name without a `SecretStr` setting would raise `AttributeError` on each request.
     """
     assert {pair: client.REQUIRED_API_KEY for pair, client in EMBEDDING_CLIENTS.items()} == {
         ("openai", "embeddings"): "OPENAI_API_KEY",
@@ -201,6 +202,9 @@ def test_embedding_clients_declare_their_credential():
         ("cohere", "cohere/embed"): "COHERE_API_KEY",
         ("voyageai", "voyage/embeddings"): "VOYAGE_API_KEY",
     }
+    for client in EMBEDDING_CLIENTS.values():
+        if client.REQUIRED_API_KEY:
+            assert EnvConfig.model_fields[client.REQUIRED_API_KEY.lower()].annotation is SecretStr
 
 
 @pytest.mark.parametrize("engine", ENGINES)

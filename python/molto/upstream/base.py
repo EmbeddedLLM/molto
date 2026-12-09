@@ -74,7 +74,7 @@ class BaseHTTPClient:
         return Request("POST", base_url.copy_with(raw_path=raw_path + path.encode()))
 
 
-class BaseClient[
+class BaseLLMClient[
     NativeRequestT: BaseModel,
     NativeEventT,
     NativeResponseT: BaseModel,

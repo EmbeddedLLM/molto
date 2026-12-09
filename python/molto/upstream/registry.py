@@ -2,7 +2,7 @@
 
 from molto.providers import EmbeddingEndpoint, EmbeddingProvider, Endpoint, Provider
 from molto.upstream.anthropic import AnthropicMessagesClient
-from molto.upstream.base import BaseClient
+from molto.upstream.base import BaseLLMClient
 from molto.upstream.bedrock import (
     BedrockChatCompletionsClient,
     BedrockMessagesClient,
@@ -23,7 +23,7 @@ from molto.upstream.openrouter import OpenRouterResponsesClient
 from molto.upstream.together import TogetherAIChatCompletionsClient, TogetherAIResponsesClient
 from molto.upstream.vllm import VLLMChatCompletionsClient, VLLMMessagesClient, VLLMResponsesClient
 
-CLIENTS: dict[tuple[Provider, Endpoint], type[BaseClient]] = {
+CLIENTS: dict[tuple[Provider, Endpoint], type[BaseLLMClient]] = {
     ("openai", "responses"): OpenAIResponsesClient,
     ("openai", "chat/completions"): OpenAIChatCompletionsClient,
     ("anthropic", "messages"): AnthropicMessagesClient,
