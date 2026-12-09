@@ -1,0 +1,19 @@
+request:
+  body:
+    input: Hello
+    model: voyage-4-lite
+    output_dtype: float
+  headers:
+    authorization: Bearer ***
+    content-type: application/json
+  method: POST
+  path: /v1/embeddings
+  query_params: {}
+  url: https://api.voyageai.com/v1/embeddings
+response:
+  body:
+    detail: Provided API key is invalid.
+  headers:
+    content-type: application/json
+  status_code: 401
+timestamp: '2026-12-09T13:50:53.227594+00:00'

@@ -1,0 +1,24 @@
+request:
+  body:
+    embedding_types:
+    - float
+    input_type: search_query
+    model: embed-v4.0
+    texts:
+    - Hello
+  headers:
+    authorization: Bearer ***
+    content-type: application/json
+  method: POST
+  path: /v2/embed
+  query_params: {}
+  url: https://api.cohere.com/v2/embed
+response:
+  body:
+    id: 464bbe5e-d985-4232-adaa-92b8ef714648
+    message: 'Incorrect API key provided: *****************-key. You can find your
+      API key at https://dashboard.cohere.com/api-keys.'
+  headers:
+    content-type: application/json
+  status_code: 401
+timestamp: '2026-12-09T13:50:52.206012+00:00'

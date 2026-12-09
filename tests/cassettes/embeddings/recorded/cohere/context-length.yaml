@@ -1,0 +1,71 @@
+request:
+  body:
+    embedding_types:
+    - float
+    input_type: search_query
+    model: embed-english-v3.0
+    texts:
+    - Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
+      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
+      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
+      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
+      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
+      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
+      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
+      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
+      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
+      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
+      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
+      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
+      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
+      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
+      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
+      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
+      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
+      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
+      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
+      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
+      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
+      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
+      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
+      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
+      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
+      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
+      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
+      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
+      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
+      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
+      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
+      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
+      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
+      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
+      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
+      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
+      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
+      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
+      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
+      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
+      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
+      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
+      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
+      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
+      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
+      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
+      Hello Hello
+    truncate: NONE
+  headers:
+    authorization: Bearer ***
+    content-type: application/json
+  method: POST
+  path: /v2/embed
+  query_params: {}
+  url: https://api.cohere.com/v2/embed
+response:
+  body:
+    id: 1e1144c4-8402-49b4-9483-361c1f970f80
+    message: 'invalid request: texts[0] is too long. Max tokens per text must be at
+      most 508 - received 600'
+  headers:
+    content-type: application/json
+  status_code: 400
+timestamp: '2026-12-09T13:50:52.468495+00:00'
