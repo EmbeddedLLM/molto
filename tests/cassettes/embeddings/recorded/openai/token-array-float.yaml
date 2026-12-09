@@ -1,3 +1,4 @@
+filename: 2026-12-09-01a25b2d-120d-7191-9609-1374b70720b6
 request:
   body:
     dimensions: 8
@@ -7,12 +8,17 @@ request:
     - 1917
     model: text-embedding-3-small
   headers:
+    accept: application/json
+    accept-encoding: gzip, deflate
     authorization: Bearer ***
+    connection: keep-alive
+    content-length: '95'
     content-type: application/json
-    user-agent: AsyncOpenAI/Python 2.53.0
+    user-agent: OpenAI/Python 2.53.0
   method: POST
   path: /v1/embeddings
   query_params: {}
+request_id: 01a25b2d-120d-7191-9609-1374b70720b6
 response:
   body:
     data:
@@ -33,8 +39,9 @@ response:
       prompt_tokens: 2
       total_tokens: 2
   headers:
+    connection: keep-alive
     content-type: application/json
-    openai-version: '2020-10-01'
-    x-request-id: req_57dc65613c51433fb83bcf70fb7a3f90
+    x-request-id: req_2be560b932e0454fb5dd286852b65053
   status_code: 200
-timestamp: '2026-11-03T17:02:24.138966+00:00'
+timestamp: '2026-12-09T14:20:10.125274+00:00'
+upstream_url: https://api.openai.com/v1/embeddings

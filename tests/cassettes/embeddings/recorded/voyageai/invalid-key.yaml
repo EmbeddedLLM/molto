@@ -1,19 +1,28 @@
+filename: 2026-12-09-01a25b2f-212b-7723-89c9-830c65d9e5be
 request:
   body:
     input: Hello
     model: voyage-4-lite
     output_dtype: float
   headers:
+    accept: '*/*'
+    accept-encoding: gzip, deflate
     authorization: Bearer ***
+    connection: keep-alive
+    content-length: '64'
     content-type: application/json
+    user-agent: python-httpx/0.29.0
   method: POST
   path: /v1/embeddings
   query_params: {}
-  url: https://api.voyageai.com/v1/embeddings
+request_id: 01a25b2f-212b-7723-89c9-830c65d9e5be
 response:
   body:
     detail: Provided API key is invalid.
   headers:
+    content-length: '41'
     content-type: application/json
+    x-request-id: 799dcbb76be01d65558e70c6c60dfe17
   status_code: 401
-timestamp: '2026-12-09T13:50:53.227594+00:00'
+timestamp: '2026-12-09T14:22:25.067960+00:00'
+upstream_url: https://api.voyageai.com/v1/embeddings

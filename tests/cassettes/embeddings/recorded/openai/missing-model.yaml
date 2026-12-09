@@ -1,15 +1,21 @@
+filename: 2026-12-09-01a25b2d-17d9-7750-aa22-94fa39ff587d
 request:
   body:
     encoding_format: float
     input: A small public recording.
     model: molto-missing-embedding-model
   headers:
+    accept: application/json
+    accept-encoding: gzip, deflate
     authorization: Bearer ***
+    connection: keep-alive
+    content-length: '103'
     content-type: application/json
-    user-agent: AsyncOpenAI/Python 2.53.0
+    user-agent: OpenAI/Python 2.53.0
   method: POST
   path: /v1/embeddings
   query_params: {}
+request_id: 01a25b2d-17d9-7750-aa22-94fa39ff587d
 response:
   body:
     error:
@@ -19,7 +25,9 @@ response:
       param: null
       type: invalid_request_error
   headers:
+    connection: keep-alive
     content-type: application/json; charset=utf-8
-    x-request-id: req_d965126e9e8942e49bdfeb68360de335
+    x-request-id: req_4bc9f557b4da43e797aa727d3246b34c
   status_code: 404
-timestamp: '2026-11-03T17:02:25.933590+00:00'
+timestamp: '2026-12-09T14:20:11.609737+00:00'
+upstream_url: https://api.openai.com/v1/embeddings

@@ -1,3 +1,4 @@
+filename: 2026-12-09-01a25b2d-16e0-7ba2-8dad-6f70c241ae67
 request:
   body:
     dimensions: 0
@@ -5,12 +6,17 @@ request:
     input: A small public recording.
     model: text-embedding-3-small
   headers:
+    accept: application/json
+    accept-encoding: gzip, deflate
     authorization: Bearer ***
+    connection: keep-alive
+    content-length: '111'
     content-type: application/json
-    user-agent: AsyncOpenAI/Python 2.53.0
+    user-agent: OpenAI/Python 2.53.0
   method: POST
   path: /v1/embeddings
   query_params: {}
+request_id: 01a25b2d-16e0-7ba2-8dad-6f70c241ae67
 response:
   body:
     error:
@@ -19,8 +25,10 @@ response:
       param: null
       type: invalid_request_error
   headers:
+    connection: keep-alive
+    content-length: '171'
     content-type: application/json
-    openai-version: '2020-10-01'
-    x-request-id: req_a177d8855a224db0bee2469001674c08
+    x-request-id: req_b78bed4e108d4af9be45129bbf9de76a
   status_code: 400
-timestamp: '2026-11-03T17:02:25.670767+00:00'
+timestamp: '2026-12-09T14:20:11.360487+00:00'
+upstream_url: https://api.openai.com/v1/embeddings

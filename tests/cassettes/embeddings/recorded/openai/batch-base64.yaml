@@ -1,3 +1,4 @@
+filename: 2026-12-09-01a25b2d-1046-7302-9a48-5adecd827077
 request:
   body:
     dimensions: 8
@@ -7,19 +8,24 @@ request:
     - Documents answer the query.
     model: text-embedding-3-small
   headers:
+    accept: application/json
+    accept-encoding: gzip, deflate
     authorization: Bearer ***
+    connection: keep-alive
+    content-length: '143'
     content-type: application/json
-    user-agent: AsyncOpenAI/Python 2.53.0
+    user-agent: OpenAI/Python 2.53.0
   method: POST
   path: /v1/embeddings
   query_params: {}
+request_id: 01a25b2d-1046-7302-9a48-5adecd827077
 response:
   body:
     data:
-    - embedding: AIAfvgCgMT8AQAE/ACDVuwAgsT4AYGE+AGBPvgCAMT4=
+    - embedding: AGAfvgCgMT8AYAE/AMDSuwAgsT4AwGE+AGBPvgBAMT4=
       index: 0
       object: embedding
-    - embedding: AECNvgCgQz8AwJU+AKAPPgAA7T4AwAI+AAB9vQAgwrw=
+    - embedding: AGCNvgCgQz8AoJU+AIAPPgDA7D4AIAM+AKB+vQDAwbw=
       index: 1
       object: embedding
     model: text-embedding-3-small
@@ -28,8 +34,9 @@ response:
       prompt_tokens: 10
       total_tokens: 10
   headers:
+    connection: keep-alive
     content-type: application/json
-    openai-version: '2020-10-01'
-    x-request-id: req_40f872c2b50844d7890de7c1bf52c2a6
+    x-request-id: req_743407c694604399b163c484c3d83ca4
   status_code: 200
-timestamp: '2026-11-03T17:02:23.879069+00:00'
+timestamp: '2026-12-09T14:20:09.670959+00:00'
+upstream_url: https://api.openai.com/v1/embeddings

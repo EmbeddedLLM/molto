@@ -1,3 +1,4 @@
+filename: 2026-12-09-01a25b2d-2783-7fc2-ab56-a7021f9ac779
 request:
   body:
     embedding_types:
@@ -54,18 +55,25 @@ request:
       Hello Hello
     truncate: NONE
   headers:
+    accept: '*/*'
+    accept-encoding: gzip, deflate
     authorization: Bearer ***
+    connection: keep-alive
+    content-length: '3716'
     content-type: application/json
+    user-agent: python-httpx/0.29.0
   method: POST
   path: /v2/embed
   query_params: {}
-  url: https://api.cohere.com/v2/embed
+request_id: 01a25b2d-2783-7fc2-ab56-a7021f9ac779
 response:
   body:
-    id: 1e1144c4-8402-49b4-9483-361c1f970f80
+    id: 7dc7b4e9-96f4-4b56-abee-acccbec1e254
     message: 'invalid request: texts[0] is too long. Max tokens per text must be at
       most 508 - received 600'
   headers:
+    cache-control: no-cache, no-store, no-transform, must-revalidate, private, max-age=0
     content-type: application/json
   status_code: 400
-timestamp: '2026-12-09T13:50:52.468495+00:00'
+timestamp: '2026-12-09T14:20:15.619825+00:00'
+upstream_url: https://api.cohere.com/v2/embed

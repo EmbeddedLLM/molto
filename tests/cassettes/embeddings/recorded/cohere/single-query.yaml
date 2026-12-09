@@ -1,3 +1,4 @@
+filename: 2026-12-09-01a25b2d-1caa-7ee0-9994-3a37b057dab4
 request:
   body:
     embedding_types:
@@ -9,12 +10,17 @@ request:
     - Where do penguins live?
     truncate: NONE
   headers:
+    accept: '*/*'
+    accept-encoding: gzip, deflate
     authorization: Bearer ***
+    connection: keep-alive
+    content-length: '155'
     content-type: application/json
+    user-agent: python-httpx/0.29.0
   method: POST
   path: /v2/embed
   query_params: {}
-  url: https://api.cohere.com/v2/embed
+request_id: 01a25b2d-1caa-7ee0-9994-3a37b057dab4
 response:
   body:
     embeddings:
@@ -275,17 +281,20 @@ response:
         - 0.00554468
         - 0.05680865
         - -0.00290204
-    id: 416a76d9-313f-4c1e-bfa6-d1f7be36eeb2
+    id: 019d616d-c079-4906-a43d-370114e193dd
     meta:
       api_version:
         version: '2'
       billed_units:
         image_tokens: 0
         input_tokens: 6
+        text_tokens: 6
     response_type: embeddings_by_type
     texts:
     - Where do penguins live?
   headers:
+    cache-control: no-cache, no-store, no-transform, must-revalidate, private, max-age=0
     content-type: application/json
   status_code: 200
-timestamp: '2026-11-03T17:02:22.778917+00:00'
+timestamp: '2026-12-09T14:20:12.842492+00:00'
+upstream_url: https://api.cohere.com/v2/embed
