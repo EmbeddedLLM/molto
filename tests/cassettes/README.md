@@ -66,6 +66,16 @@ Replay asserts exact outgoing request bodies and provider-neutral invariants: ba
 
 The 10 Gemini cassettes contain four tool-only responses with signatures attached directly to the tool calls (`tool_use` turns 00 and 01 in both modes), and six text-only responses with message-level signatures (`text_chat` turns 00 and 01 plus `tool_use` turn 02 in both modes). None contains an unsigned tool call followed by a message-level signature. That disputed shape is synthetic test input, not observed provider output in this corpus.
 
+### Complex function arguments
+
+`native/tool_call_complex/` contains 12 original exchanges recorded on 2026-12-09. The OpenAI SDK 2.53.0 called the official Responses and Chat Completions endpoints with `gpt-5.6-luna`. The Anthropic SDK 0.121.0 called the official Messages endpoint with `claude-haiku-4-5-20251001`. Both SDKs used the standalone recorder with zero retries and a 1,024-token output limit. The servers did not report a version.
+
+Each endpoint ran the same two-turn conversation in streaming and non-streaming modes. The first turn requested a named function, `submit_sample`, with string, boolean, integer, fractional number, array, nested object, and nullable string parameters. The caller checked the returned values, including an explicit null, and sent back `Sample accepted.` with the returned call ID. The final reply repeated the result. All 12 requests returned HTTP 200, and all six streams reached their terminal event.
+
+The Responses tool-call stream omits `name` from `response.function_call_arguments.done`. Strict validation with `openai==2.53.0` reports `name: Field required`. The SDK parses this event during streaming, and the completed function call names `submit_sample`. Both the original and the matched reference preserve the omission.
+
+Native SDK parity replays the original requests and responses. The nine-route tests use `matched/tool_call_complex/`, with the four original Responses exchanges as their reference. Non-streaming callers on native routes replay JSON responses. On translated routes, Molto assembles the non-streaming response from the upstream stream. Translated comparisons check cache-read and cache-write totals. The Responses cache-write lifetime breakdown and a null Messages `diagnostics` field are provider-specific metadata.
+
 ### Native-only feature recordings
 
 `native/` holds unchanged OpenAI recordings for request features that have no translation contract. `NATIVE_SCENARIO_PROTOCOLS` in `tests/cassette_discovery.py` registers those scenarios for their native endpoint only and rejects them under any other root, so they cannot become matched cross-protocol evidence:
@@ -203,6 +213,7 @@ The `matched/{scenario}/` directories currently exercise these scenarios. One sc
 | `input_image_with_reasoning_encrypted` | An image user turn followed by encrypted reasoning continuation. |
 | `tool_call` | Three turns: a function call, then a result plus another call, then a result plus final text; exercises tool-call history over translated routes. |
 | `tool_call_choice` | Named tool selection (`tool_choice: {name: read_file}`) followed by a disabled tool use (`tool_choice: none`). |
+| `tool_call_complex` | A function call with all seven JSON Schema types, followed by a linked tool result and final text. All nine route pairs replay the conversation with streaming and non-streaming callers. The Chat and Messages companions match the Responses reference for their mode. See the [original recordings](#complex-function-arguments). |
 | `tool_call_parallel` | Two function calls and results with `parallel_tool_calls` enabled. |
 | `tool_call_image_result_parallel` | Two parallel calls followed by image results and a final answer, replayed over Responses/Messages routes and Responses or Messages callers using Chat upstream. All results precede relocated images, with linked call IDs and preserved image order. |
 | `tool_call_with_reasoning_encrypted` | A tool call whose conversation carries encrypted reasoning continuation across three turns. |
