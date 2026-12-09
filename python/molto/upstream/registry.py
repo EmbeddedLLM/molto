@@ -10,6 +10,7 @@ from molto.upstream.bedrock import (
 )
 from molto.upstream.embeddings import (
     CohereEmbeddingsClient,
+    EmbeddingsClient,
     InfinityEmbeddingsClient,
     OpenAIEmbeddingsClient,
     VLLMEmbeddingsClient,
@@ -42,7 +43,7 @@ CLIENTS: dict[tuple[Provider, Endpoint], type[BaseClient]] = {
 
 EMBEDDING_CLIENTS: dict[
     tuple[EmbeddingProvider, EmbeddingEndpoint],
-    type[OpenAIEmbeddingsClient | CohereEmbeddingsClient | VoyageAIEmbeddingsClient],
+    type[EmbeddingsClient | CohereEmbeddingsClient | VoyageAIEmbeddingsClient],
 ] = {
     ("openai", "embeddings"): OpenAIEmbeddingsClient,
     ("infinity", "embeddings"): InfinityEmbeddingsClient,

@@ -6,12 +6,14 @@ from pathlib import Path
 
 import pytest
 from httpx import AsyncClient, MockTransport, Request, Response
-from openai import AsyncOpenAI, BadRequestError
-from pydantic import ValidationError
+from openai import AsyncOpenAI, AuthenticationError, BadRequestError
+from pydantic import SecretStr, ValidationError
 
 from molto import Molto
+from molto.configs import ENV_CONFIG
 from molto.types.exceptions import UnsupportedInput
 from molto.upstream.embeddings import InfinityEmbeddingsClient, VLLMEmbeddingsClient
+from molto.upstream.registry import EMBEDDING_CLIENTS
 
 FIXTURES = Path(__file__).parents[1] / "cassettes" / "embeddings" / "synthetic"
 ENGINES = ("infinity", "vllm")
@@ -184,3 +186,38 @@ async def test_engine_client_requires_explicit_destination(client_type):
     async with AsyncClient() as http_client:
         with pytest.raises(ValueError, match="explicit base_url"):
             client_type(http_client, api_key="engine-test-key")
+
+
+def test_embedding_clients_declare_their_credential():
+    """Ensures each hosted embedding client names its own key and self-hosted engines name none.
+
+    An engine that inherited OpenAI's key name would send the configured OpenAI key
+    to the caller's server instead of the non-secret placeholder.
+    """
+    assert {pair: client.REQUIRED_API_KEY for pair, client in EMBEDDING_CLIENTS.items()} == {
+        ("openai", "embeddings"): "OPENAI_API_KEY",
+        ("infinity", "embeddings"): None,
+        ("vllm", "embeddings"): None,
+        ("cohere", "cohere/embed"): "COHERE_API_KEY",
+        ("voyageai", "voyage/embeddings"): "VOYAGE_API_KEY",
+    }
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+async def test_engine_sends_placeholder_instead_of_configured_openai_key(engine, monkeypatch):
+    """Ensures a self-hosted engine never receives the configured OpenAI key."""
+    monkeypatch.setattr(ENV_CONFIG, "openai_api_key", SecretStr("configured-openai-key"))
+    requests = []
+
+    def reject(request: Request) -> Response:
+        requests.append(request)
+        return Response(401, json={"error": {"message": "unauthorized"}})
+
+    async with Molto(http_client=AsyncClient(transport=MockTransport(reject))) as molto:
+        with pytest.raises(AuthenticationError):
+            await molto.embeddings(
+                {"model": "model", "input": "text"},
+                provider=engine,
+                base_url="https://engine.example/v1",
+            )
+    assert [request.headers["authorization"] for request in requests] == ["Bearer EMPTY"]

@@ -118,7 +118,7 @@ def _openai_response(
     )
 
 
-class _EmbeddingsClient(BaseHTTPClient):
+class _EmbeddingsHTTPClient(BaseHTTPClient):
     PATH: str
 
     def _sdk_client(self) -> AsyncOpenAI:
@@ -162,8 +162,12 @@ class _EmbeddingsClient(BaseHTTPClient):
             self._handle_error(error)
 
 
-class OpenAIEmbeddingsClient(_EmbeddingsClient):
-    """Reuse the SDK's omitted-encoding decoder and native response models."""
+class EmbeddingsClient(_EmbeddingsHTTPClient):
+    """Shared OpenAI-compatible Embeddings transport.
+
+    Every `embeddings` provider client inherits this implementation. It reuses
+    the SDK's omitted-encoding decoder and native response models.
+    """
 
     DEFAULT_BASE_URL = "https://api.openai.com/v1"
     PATH = "/embeddings"
@@ -200,14 +204,20 @@ class OpenAIEmbeddingsClient(_EmbeddingsClient):
         return response
 
 
-class InfinityEmbeddingsClient(OpenAIEmbeddingsClient):
-    """Infinity embeddings using the shared OpenAI wire implementation."""
+class OpenAIEmbeddingsClient(EmbeddingsClient):
+    """OpenAI's own Embeddings API."""
+
+    REQUIRED_API_KEY = "OPENAI_API_KEY"
+
+
+class InfinityEmbeddingsClient(EmbeddingsClient):
+    """Infinity embeddings using the shared Embeddings implementation."""
 
     REQUIRES_BASE_URL = True
 
 
-class VLLMEmbeddingsClient(OpenAIEmbeddingsClient):
-    """vLLM embeddings using the shared OpenAI wire implementation."""
+class VLLMEmbeddingsClient(EmbeddingsClient):
+    """vLLM embeddings using the shared Embeddings implementation."""
 
     REQUIRES_BASE_URL = True
 
@@ -223,7 +233,7 @@ def _text_input(request: OpenAIEmbeddingsCreateRequest) -> str | list[str]:
     return value
 
 
-class CohereEmbeddingsClient(_EmbeddingsClient):
+class CohereEmbeddingsClient(_EmbeddingsHTTPClient):
     DEFAULT_BASE_URL = "https://api.cohere.com/v2"
     REQUIRED_API_KEY = "COHERE_API_KEY"
     PATH = "/embed"
@@ -277,7 +287,7 @@ class CohereEmbeddingsClient(_EmbeddingsClient):
         )
 
 
-class VoyageAIEmbeddingsClient(_EmbeddingsClient):
+class VoyageAIEmbeddingsClient(_EmbeddingsHTTPClient):
     DEFAULT_BASE_URL = "https://api.voyageai.com/v1"
     REQUIRED_API_KEY = "VOYAGE_API_KEY"
     PATH = "/embeddings"

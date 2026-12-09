@@ -38,7 +38,7 @@ Add one explicit client per supported provider/protocol pair. Each client implem
 
 All Responses and Chat providers inherit their shared protocol clients. Translate known extensions there when the wire contract is shared. Keep provider-specific format checks and native transport adjustments in their provider subclasses.
 
-Keep upstream clients specific to one supported wire protocol; never switch or override endpoints inside a client. Register each supported embedding `(provider, endpoint)` pair with a distinct client class in `upstream/registry.py`, using thin subclasses when the shared wire implementation is sufficient. Default destinations and explicit-URL requirements belong to those clients. Any desired endpoint override belongs in `Molto`, before client selection and the native-versus-translated route decision. See [endpoint selection ownership](ARCHITECTURE.md#endpoint-selection-belongs-to-the-coordinator).
+Keep upstream clients specific to one supported wire protocol; never switch or override endpoints inside a client. Register each supported embedding `(provider, endpoint)` pair with a distinct client class in `upstream/registry.py`, using thin subclasses of the shared `EmbeddingsClient` when its wire implementation is sufficient. Do not subclass `OpenAIEmbeddingsClient`: the subclass would inherit `OPENAI_API_KEY` and send that key to another server. Default destinations, explicit-URL requirements, and credential names belong to those clients. Any desired endpoint override belongs in `Molto`, before client selection and the native-versus-translated route decision. See [endpoint selection ownership](ARCHITECTURE.md#endpoint-selection-belongs-to-the-coordinator).
 
 ## Adapter and client base classes
 
