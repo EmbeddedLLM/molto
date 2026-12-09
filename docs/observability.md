@@ -8,11 +8,11 @@ Spans for the application's own work, such as request handling, authentication, 
 
 ## Enabling export
 
-The application owns the OpenTelemetry SDK and its configuration:
+This section is for applications that use Molto as a library. The application owns the OpenTelemetry SDK and its configuration:
 
 1. Install `opentelemetry-sdk` and an exporter, such as `opentelemetry-exporter-otlp-proto-http`.
 2. Configure a tracer provider once, at application startup.
-3. Configure the exporter and resource with the standard `OTEL_*` environment variables, such as `OTEL_SERVICE_NAME` and `OTEL_EXPORTER_OTLP_ENDPOINT`.
+3. Configure the exporter and resource with the standard `OTEL_*` environment variables, such as `OTEL_SERVICE_NAME` and `OTEL_EXPORTER_OTLP_ENDPOINT`, or in code, for example with `TracerProvider(resource=...)` and `OTLPSpanExporter(endpoint=...)`.
 
 ```python
 from opentelemetry import trace
@@ -27,7 +27,9 @@ trace.set_tracer_provider(provider)
 
 ### HTTP child spans
 
-Molto calls providers through the OpenAI and Anthropic SDKs over `httpx`, and does not create HTTP spans itself. To trace the upstream HTTP requests, install `opentelemetry-instrumentation-httpx` and instrument `httpx`:
+Molto calls providers through the OpenAI and Anthropic SDKs over `httpx`, and does not create HTTP spans itself. To trace the upstream HTTP requests, install `opentelemetry-instrumentation-httpx` and choose one of the two setups below. Do not use both for the same client. Both wrappers then trace each request, so it gets two nested HTTP spans.
+
+Most applications instrument `httpx` globally:
 
 ```python
 from opentelemetry.instrumentation.httpx import HTTPXClientInstrumentor
@@ -54,6 +56,10 @@ The SDK call runs while the Molto span is current, so the HTTP spans nest under 
 
 An `httpx` client span ends when the response headers arrive, not when a stream finishes. For a streaming call it measures only the time to first byte. The Molto span covers the whole generation, and its `molto.first_token` event records the time to first token.
 
+### SDK instrumentors
+
+Applications do not need an OpenAI or Anthropic SDK instrumentor for Molto calls, because the Molto span already records each call. An SDK instrumentor, such as `opentelemetry-instrumentation-openai-v2`, adds a second GenAI span under the Molto span for the same call.
+
 ## Span contract
 
 The span follows the [GenAI semantic conventions](https://github.com/open-telemetry/semantic-conventions-genai/blob/main/docs/gen-ai/client-inference.md) for inference spans. Those conventions have Development status, so attribute keys may still change upstream.
@@ -69,7 +75,7 @@ Molto creates no separate spans for adapters, normalizers, upstream clients, or 
 
 ### Operation name
 
-`gen_ai.operation.name` is `chat` for all three coordinators, so a Messages call is also named `chat {model}`. The attribute holds the cross-vendor operation type, multi-turn generation, not Molto's protocol name. Observability backends recognize LLM spans by its well-known values, so a custom value such as `responses` or `messages` would leave Molto spans unrecognized. The protocols are carried by `molto.downstream.protocol` and `molto.upstream.endpoint`.
+`gen_ai.operation.name` is `chat` for all three coordinators, so a Messages call is also named `chat {model}`. The attribute holds the operation type, not Molto's protocol name. The conventions define a fixed set of values for it, such as `chat`, `embeddings`, and `text_completion`, and backends use these values to classify spans. Langfuse, for example, records a `chat` span as a generation. A custom value such as `responses` or `messages` is not in that set, so a backend would have to infer the span type from other attributes. The protocols are carried by `molto.downstream.protocol` and `molto.upstream.endpoint`.
 
 ### Streaming lifetime
 
@@ -141,7 +147,7 @@ The conventions define no web-search or server-tool usage count, so `molto.usage
 
 Molto reports the provider's token counts. The one adjustment is native Messages input: the Anthropic SDK `input_tokens` excludes cached tokens, so a native Messages span reports `input_tokens + cache_creation_input_tokens + cache_read_input_tokens`. This matches the normalized usage a translated route reports for the same call.
 
-`gen_ai.usage.cache_write.input_tokens` is the current spec key. Molto defines attribute keys as its own string constants rather than importing `opentelemetry-semantic-conventions`, which as of 0.66b2 defines only the older `gen_ai.usage.cache_creation.input_tokens`. A backend built on that package may not recognize the new key yet.
+`gen_ai.usage.cache_write.input_tokens` is the current spec key. Molto defines attribute keys as its own string constants rather than importing `opentelemetry-semantic-conventions`, which as of 0.67b1 defines only the older `gen_ai.usage.cache_creation.input_tokens`. A backend built on that package may not recognize the new key yet.
 
 A native Chat Completions stream reports usage only when the caller sets `stream_options.include_usage`. Molto never injects that option, because native passthrough forwards the request unchanged, so these spans omit the usage attributes when the stream reports none.
 
