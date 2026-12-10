@@ -77,6 +77,16 @@ from typing_extensions import Required, TypedDict
 from molto.types.base import ExcludeNoneModel
 
 
+class AnthropicReasoningMetadataParam(TypedDict):
+    """Original Messages block type needed for Anthropic continuation."""
+
+    type: Literal["redacted_thinking"]
+
+
+class ResponseReasoningExtraContentParam(TypedDict):
+    anthropic: AnthropicReasoningMetadataParam
+
+
 class ResponseReasoningItemOptionalIDParam(ExcludeNoneModel):
     """Reasoning history accepted by compatible Responses APIs without an item ID."""
 
@@ -104,6 +114,10 @@ class ResponseReasoningItemOptionalIDParam(ExcludeNoneModel):
     format: Annotated[
         str | None,
         Field(description="Provider-specific reasoning format required for native continuation."),
+    ] = None
+    extra_content: Annotated[
+        ResponseReasoningExtraContentParam | None,
+        Field(description="Original provider state alongside the native reasoning fields."),
     ] = None
 
 

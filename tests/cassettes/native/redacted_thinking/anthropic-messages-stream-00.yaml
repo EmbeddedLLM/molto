@@ -1,0 +1,373 @@
+filename: 2026-12-08-01a25523-37b0-75c3-a23e-994f36c97ec6
+request:
+  body:
+    max_tokens: 4096
+    messages:
+    - content:
+      - text: ANTHROPIC_MAGIC_STRING_TRIGGER_REDACTED_THINKING_46C9A13E193C177646C7398A98432ECCCE4C1253D5E2D82641AC0E52CC2876CB
+        type: text
+      role: user
+    model: claude-sonnet-5-5
+    output_config:
+      effort: high
+    stream: true
+    thinking:
+      display: summarized
+      type: adaptive
+  headers:
+    accept: application/json
+    accept-encoding: gzip, deflate
+    connection: keep-alive
+    content-length: '329'
+    content-type: application/json
+    user-agent: AsyncAnthropic/Python 0.121.0
+  method: POST
+  path: /v1/messages
+  query_params: {}
+request_id: 01a25523-37b0-75c3-a23e-994f36c97ec6
+response:
+  headers:
+    accept-encoding: gzip, identity
+    cache-control: no-cache
+    connection: keep-alive
+    content-type: text/event-stream; charset=utf-8
+  sse:
+  - 'event: message_start
+
+    '
+  - 'data: {"type":"message_start","message":{"model":"claude-sonnet-5-5","id":"msg_011Chp5Xp7EBM68ST9kNh8um","type":"message","role":"assistant","content":[],"container":null,"stop_reason":null,"stop_sequence":null,"stop_details":null,"usage":{"input_tokens":88,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"cache_creation":{"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":0},"output_tokens":26,"service_tier":"standard","inference_geo":"global","speed":"standard"},"diagnostics":null}              }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":0,"content_block":{"type":"redacted_thinking","data":"CAQSoAUKEAgUGAI4AUIIdGhpbmtpbmcSDEdJzr8+Is7z6ce27xoMHE5kQ5x/A675EPwKIjD6bvcHlmD0rkObT2zHXmoSI+a0MuWX+gkClsuc2tX43LbdKvKIYCAGZucVO1TtgDMqvQRW6dYF4BffU4CePfouEUYoMnoUViQjjVshoJitwl/VoU8iu/cvSdP+aAJYobOtWw+uip5TliPIzVLxDTpfYLIMQUe6we8L2MxwdmAOwkA1lYORndOrDx6ivWufbicnT9uUD+ffFQK6uuhZJm0b7bCcpoEgX6M6XCr2dTpr0x0w8+CsaQnIIQQGxvOSdZLiI9g2dKTwq8TOKZtFVbwq0qjaluU8Pv0h+C2Pdjgo2bM3BKVfr/HrSqlbKd9tCsjJNIRJAMpMJgyqu5+rkZdkgohenJUyuoh+PK6lrliFZOt2V/8++t5GsyrTfoAb0dK+gEaxJR3Me9689HxYnPORxKC+Dpp0gUkPjDMg9gWKxJjU2dha/C5qiybDx9CAfFR5vJae5LqsH6qHgK2m0prp5v667T4fR70vahk0txOavFJx458wUICAu5Prq/CLtIOUIdMBl7ZupAJz/1SYIxbuRFhk40Rk/awhowRKE2fepTC9Ndcj+Byd61L0wdMLAeLb8ryN1vTjejPUxOVjP2EoSoa9S3HbPdjkavrzo0d6r7Q9ayIy1pacQHDW1AK50e61SHATsO5UEMsam/LSjwsWgm/t0txvkUHqX4k8xol2JS241vsUY5EPs/aziXnbr00Hmalbjcsa+uQmrzk+lT/CfIQ8IMfgEoRXNym2jddKstRRFMGYb+5rhwqit1HPG4kW9MkLUPDTiyU+MCaPpt0lZLKzWG40iXqfKUP1CGCoZLVGLNDrYVuq4StqwvT0n3YYAQ=="}   }
+
+    '
+  - '
+
+    '
+  - 'event: ping
+
+    '
+  - 'data: {"type": "ping"}
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":0              }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":1,"content_block":{"type":"redacted_thinking","data":"CAQS2AUKEAgUGAI4AUIIdGhpbmtpbmcSDHIVvInR6HO2D9e+OxoMQvgeQbS3DDjqipkyIjC6s9gXnuOL03vht8XGn5KUd/uqhQMelQDV37XNBkBzK2/OM2RWc6Sp5PO39XnKZscq9QRNz5YRNbO2KPN57DMj2L08/FiMhYHt5+gbR46fueurDrFoi2amlKStvmoj0MrdhDe87DcBbOd+Nk9NEv5JycxKhA1gdlKTxZRGTiQ7ti64TWOklefIXVDMXoxR8cJYrO6koDmD8SLOZq055ag2fP6V28CyTT1BrjRVN61pAPmeV2JZfdMO4ww818Gij/+bbCqh/wVc+QRcodfa66QLk8eG5UIVp0hxa/PkBuZI5rMq52P+E5rajBqONLZSOAXHRJU5T9OGcFArenbiwCllzYVD8vqF88cckVZDu0fz5awv4btf9p9Y9hTSz2VtoDFFK6JmHFqBikh0htcnQzDFlqpxDdmINI0hCXT+1+cWFGO6zzGOZj4Ok+lwpDVqGoNHywiHrwPLQxEyenvtp1v7SZZrXxOBzDETETb5e5FUzRxsY8Dvnft3Po/3my1rrLm5g5/rMHyFMvPy3v8j8fdgyp9yWJhfxuUX9QwIoSIa9QbDxksKHCkNXL9ySCCdx54kX3vEk+UYJ3jnWroR0Kf63JLu4EbTxXmRwoyx6/IbmLsTicJzIaWyNTezCCpG7YnL7P3JMUdMz2dIB+SfgLQ6Itn8yiRBkKN5Utw0tLAj0eaRnwkxNvp7Ki8hk0RC9pnA99LPhREu244fpPZZoLQ0O3eyE3GK8duQXWZnlPyRrXd15LttZVcQrj7LlEQ5lrYidlS+6ZofvOhyYEbgnjOMN+Ws6CbbNVXULTkdmERbsuTCqhEvozJFKWA90IquSweF8e6+oYZb0/Vhb2Foa7oyTO7csYOfrcWTiPmPWse9J+C+SsmtAvarNuQuInZ6Zrceukw2cZhGhBgB"}              }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":1   }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":2,"content_block":{"type":"redacted_thinking","data":"CAQS2wUKEAgUGAI4AUIIdGhpbmtpbmcSDDYsRk/Ng68TKfRP7hoMk7gO+3Qx4ABSqIVvIjBPQwV5lMpW1v8rAIXoWcu1B44ziK9Gq8go158pmtUkaEE6/7Y7CA387iAOcLqqAPkq+ATsWrCt7wIVcxM8S9AxdnrEE3Pcuc2szp9BgmNWlU7EPZki++7jhKloGMVmX5jVtw/wlLd01gxEHRkCt9mfGLkyBOMab4zJjFqeGa/smNQIi3yeh7UjOG03fzZAcwQXzTgWq2OZc7ojD50ln2rv0f+bxTT+/ugS9EEGjUeNTHhWmGlRsX2g5JatwfLTVu+quynwwIUEzRX9lSj2tlmCfA/itNraItAwm/8AFW3xsvTQVh6Vg9Gm+BBaBA9lyudBX1vh2kiHCDgpYlWfKAOcIbjv3nFD544TqTgE7jTDqhjrPtmOwp54C7no0ifZkcuCdunToCMcyxdVuodSU+xNET3nqUSFAwzX0UR9P3eVCM7Xtz6xMZSOag0qBQIHPKVFrEWRAl4ekvC9XaOEs70Bo7FUApjQNwc8wrsr56BgWKzuoDDehqAGFm1TdJkP7sltwY6xHAPcTkF+ChtfAu1LJj+JDiVjj7sl5/x/86JevO3XoI8Y3awtNyUF1lXVUdYhdX5ishuvhfx8A/FkAUCP1sLK2nccXnLCTsBFfNNz09vDpo5D88M/VL+FDbhOTAQi3G75BfxwGwsAe4B6g+w6w1unhvuMMoSmismdwW9NLI0GaNnhNc4Kqs6Dc4W474h2ZWZ1ynsupNv79tceJNr9yvyoT7SAOG2JnTDBTTkuMFCVwbSX/yUcUyKnxQCQLRdNUpy+bG53N/Xd8OxKA4gM384oNdtkUQXgfOM9XReWx/uhwJecAa0pR/d8IGf15lplYul9J10Sn+GHt0JJfhPk1xbsryl9RsfLsJE5Dq+uIutFZF1llaS9h7rJEPiHJUcy1bz5nK7fRl80chgB"}
+    }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":2            }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":3,"content_block":{"type":"text","text":""}           }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":3,"delta":{"type":"text_delta","text":"That"}         }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":3,"delta":{"type":"text_delta","text":"
+    message"}   }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":3,"delta":{"type":"text_delta","text":"
+    contains only"}  }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":3,"delta":{"type":"text_delta","text":"
+    a long"}      }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":3,"delta":{"type":"text_delta","text":"
+    string of text and"}         }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":3,"delta":{"type":"text_delta","text":"
+    no question or request"}        }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":3,"delta":{"type":"text_delta","text":".
+    It"}       }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":3,"delta":{"type":"text_delta","text":"
+    loo"}     }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":3,"delta":{"type":"text_delta","text":"ks
+    like a test string or"}               }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":3,"delta":{"type":"text_delta","text":"
+    something"}       }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":3,"delta":{"type":"text_delta","text":"
+    p"}}
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":3,"delta":{"type":"text_delta","text":"asted
+    by"}   }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":3,"delta":{"type":"text_delta","text":"
+    acc"}}
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":3,"delta":{"type":"text_delta","text":"ident."}           }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":3,"delta":{"type":"text_delta","text":"\n\nWhat"}    }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":3,"delta":{"type":"text_delta","text":"
+    would"}               }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":3,"delta":{"type":"text_delta","text":"
+    you like to"} }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":3,"delta":{"type":"text_delta","text":"
+    "}               }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":3,"delta":{"type":"text_delta","text":"ask
+    or work on? I can help"}         }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":3,"delta":{"type":"text_delta","text":"
+    with writing, coding, anal"}           }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":3,"delta":{"type":"text_delta","text":"ysis,
+    br"}             }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":3,"delta":{"type":"text_delta","text":"ainstorming,
+    or"}        }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":3,"delta":{"type":"text_delta","text":"
+    answering questions."}              }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":3}
+
+    '
+  - '
+
+    '
+  - 'event: message_delta
+
+    '
+  - 'data: {"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null,"stop_details":null,"container":null},"usage":{"input_tokens":88,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":143,"output_tokens_details":{"thinking_tokens":71}}
+    }
+
+    '
+  - '
+
+    '
+  - 'event: message_stop
+
+    '
+  - 'data: {"type":"message_stop"    }
+
+    '
+  - '
+
+    '
+  status_code: 200
+timestamp: '2026-12-08T10:11:41.104407+00:00'

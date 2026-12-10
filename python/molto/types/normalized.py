@@ -4,7 +4,7 @@ from textwrap import dedent
 from time import time
 from typing import Annotated, Any, Literal, Self, TypeAlias
 
-from pydantic import BeforeValidator, Discriminator, Field
+from pydantic import BeforeValidator, Discriminator, Field, model_validator
 
 from molto.types.base import ExtraModel, StrictModel, ZeroIfNoneInt
 
@@ -267,10 +267,25 @@ class Thinking(ExtraModel):
         str | None,
         Field(description="Provider-specific opaque state for the thinking."),
     ] = None
+    redacted: Annotated[
+        bool,
+        Field(
+            description=(
+                "Whether the provider withheld the reasoning text, "
+                "so that `signature` is its only representation."
+            ),
+        ),
+    ] = False
     content_type: Annotated[
         Literal["thinking"],
         Field(description="Content type identifier as a discriminator."),
     ] = "thinking"
+
+    @model_validator(mode="after")
+    def _validate_redacted(self) -> Self:
+        if self.redacted and (self.content or self.summary or not self.signature):
+            raise ValueError("Redacted thinking must contain only a signature.")
+        return self
 
 
 OutputItem = Annotated[

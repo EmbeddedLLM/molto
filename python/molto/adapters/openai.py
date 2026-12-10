@@ -424,12 +424,14 @@ class OpenAIResponsesAdapter(
                 raise UnsupportedInput("Reasoning content should only contain `reasoning_text`.")
             if not all(part.get("type") == "summary_text" for part in summary):
                 raise UnsupportedInput("Reasoning summary should only contain `summary_text`.")
+            metadata = (message.get("extra_content") or {}).get("anthropic") or {}
             return [
                 Thinking(
                     content="".join(part["text"] for part in content),
                     summary="".join(part["text"] for part in summary),
                     id=message.get("id"),
                     signature=message.get("encrypted_content") or None,
+                    redacted=metadata.get("type") == "redacted_thinking",
                 )
             ]
         if message_type == "function_call":
@@ -750,6 +752,11 @@ class OpenAIResponsesAdapter(
                     }
                     if part.signature:
                         item["encrypted_content"] = part.signature
+                    # Responses cannot distinguish redacted reasoning from other
+                    # encrypted reasoning. The Anthropic client needs the original
+                    # block type to replay `encrypted_content` in a valid block.
+                    if part.redacted:
+                        item["extra_content"] = {"anthropic": {"type": "redacted_thinking"}}
                 elif isinstance(part, ToolCall):
                     item_id = part.id or f"fc_{uuid4().hex}"
                     item = {
@@ -972,6 +979,10 @@ class OpenAIResponsesAdapter(
                     }
                     if part.signature:
                         completed_item["encrypted_content"] = part.signature
+                    if part.redacted:
+                        completed_item["extra_content"] = {
+                            "anthropic": {"type": "redacted_thinking"}
+                        }
                     for representation, text in (("raw", part.content), ("summary", part.summary)):
                         started = (output_index, representation) in reasoning_text_started
                         if not started and not text:
@@ -1501,6 +1512,11 @@ class OpenAIChatCompletionsAdapter(
                 # in the stream instead of waiting for deltas that may not exist.
                 if isinstance(normalized_event.part, Thinking):
                     part = normalized_event.part
+                    # Chat has one message-level signature and no field for the block type.
+                    # Projecting redacted blocks as signatures keeps only the last payload,
+                    # so replay cannot return the blocks that the provider issued.
+                    if part.redacted:
+                        raise ValueError("Chat Completions cannot preserve redacted thinking.")
                     selection = thinking_parts[normalized_event.index] = ReasoningTextStream()
                     start_text = selection.text(part.content, part.summary)
                     remember_signature(normalized_event.index, selection, part.signature)

@@ -15,10 +15,9 @@ Public-route and matcher tests discover files directly inside scenario directori
 Discovery has separate purposes for each root:
 
 - `matched/` supplies compatible protocol conversations and Responses-referenced translation checks.
-- `native/` holds [native-only feature recordings](#native-only-feature-recordings) and optionally faithful provider-deviation recordings, for native SDK parity in supported scenarios. They do not require matched counterparts or establish translated behavior.
+- `native/` holds [native-only feature recordings](#native-only-feature-recordings) and optionally faithful provider-deviation recordings, for native SDK parity in supported scenarios. They do not require matched counterparts. Generic discovery replays them on native routes only. A focused test can replay one as the upstream of a translated route.
 - `errors/` supplies only the explicitly registered `ERROR_SCENARIOS`. The Responses-only incomplete-result recordings retain their focused interface tests.
 - `upstream_ir/` retains its separate projection and continuation runner; archives and legacy provider directories do not join generic discovery.
-- `anthropic/web_search/` holds the [Anthropic hosted-search recordings](#anthropic-hosted-search-recordings) for their focused tests; it does not join generic discovery.
 
 Generic discovery of `matched/` and `native/` accepts only `openai`, `anthropic`, and `vllm` recordings. Its runners use each SDK's default URL and pass the recorded body to the SDK unchanged, so recordings that need a recorded URL or request extensions, such as Bedrock and OpenRouter, belong in `upstream_ir/`.
 
@@ -28,7 +27,7 @@ Malformed filenames, duplicate numeric identities, missing turns or required cou
 
 ## Recorded cassettes
 
-Faithful originals live under `native/`, `upstream_ir/`, `errors/`, or `anthropic/web_search/`, according to their test purpose. Authorization is masked and API-key headers are excluded. The recorder masks known header/query credentials, including exact echoed values, but arbitrary body or query content is not automatically safe. The known non-secret self-hosted placeholder `DUMMY_KEY` is excluded from echo replacement so ordinary body text remains intact; its credential header/query fields are still masked. Real credentials are masked even when short. Use controlled prompts and review every persisted field before promotion; retain required opaque continuation state or withhold the capture. Only selected headers are retained.
+Faithful originals live under `native/`, `upstream_ir/`, or `errors/`, according to their test purpose. Authorization is masked and API-key headers are excluded. The recorder masks known header/query credentials, including exact echoed values, but arbitrary body or query content is not automatically safe. The known non-secret self-hosted placeholder `DUMMY_KEY` is excluded from echo replacement so ordinary body text remains intact; its credential header/query fields are still masked. Real credentials are masked even when short. Use controlled prompts and review every persisted field before promotion; retain required opaque continuation state or withhold the capture. Only selected headers are retained.
 
 For each provider deviation or native-only feature recording, a nearby README must identify the source provider, endpoint, model and server version when available, response mode, purpose, and recording provenance. Retain the complete sanitized conversation. Native tests compare requests and SDK-parsed results with that original, asserting the observed deviation separately from any documented Molto adjustment. If translation is affected, retain the difference in the upstream replay and compare against Responses-referenced expectations; matching must not erase the deviation under test.
 
@@ -78,7 +77,7 @@ Native SDK parity and all nine route tests replay `matched/tool_call_complex/`. 
 
 ### Native-only feature recordings
 
-`native/` holds unchanged OpenAI recordings for request features that have no translation contract. `NATIVE_SCENARIO_PROTOCOLS` in `tests/cassette_discovery.py` registers those scenarios for their native endpoint only and rejects them under any other root, so they cannot become matched cross-protocol evidence:
+`native/` holds unchanged OpenAI and Anthropic recordings for features that have no matched cross-protocol fixtures. The OpenAI request features have no translation contract. Three scenarios are also the upstream of focused translated-route tests: `web_search_api_source`, `web_search_history`, and `redacted_thinking`. `NATIVE_SCENARIO_PROTOCOLS` in `tests/cassette_discovery.py` registers every scenario below for its native endpoint only and rejects it under any other root, so none can become matched cross-protocol evidence:
 
 | Scenario | Endpoint | Model | Behavior covered |
 | --- | --- | --- | --- |
@@ -91,10 +90,12 @@ Native SDK parity and all nine route tests replay `matched/tool_call_complex/`. 
 | `web_search_api_source` | Responses | `gpt-5.1` | A weather search returns only the non-URL source `{"type": "api", "name": "oai-weather"}`, and a second turn replays that output as history |
 | `conversation_id` | Responses | `gpt-5-nano` | A provider-managed `conversation` ID is forwarded and returned, and the reply uses its stored history |
 | `tool_choice_required` | Chat, Responses | `gpt-4.1-nano`, `gpt-4.1-mini` | `tool_choice: required` returns a call to a requested function |
+| `web_search_history` | Messages | `claude-sonnet-4-6` | A hosted search returns search inputs, citations, and search usage, and a second turn continues with the original source and citation state; see [Anthropic hosted-search recordings](#anthropic-hosted-search-recordings) |
+| `redacted_thinking` | Messages | `claude-sonnet-5-5` | Anthropic returns `redacted_thinking` blocks, and a second turn replays them unchanged; see [Anthropic redacted-thinking recordings](#anthropic-redacted-thinking-recordings) |
 
 `native/input_image_base64/openai-chat_completions-non_stream-00.yaml` reuses the shared scenario name. It adds a non-streaming native Chat recording with a base64 image input, which the streaming-only matched image scenarios do not provide. `matched/tool_call_choice` covers only a named-function choice and `none`, so `tool_choice_required` adds the `required` choice in both modes.
 
-Every other scenario has one `stream` and one `non_stream` turn per endpoint, except `web_search_api_source`, which has two turns per mode. The generic native runners in `tests/core/test_interface.py` assert the exact outgoing request and SDK-parsed parity for every file, and the `test_native_chat_*` and `test_native_responses_*` tests assert the behavior above. These remain native passthrough features. Streaming image input is already covered by the matched image scenarios.
+Every other scenario has one `stream` and one `non_stream` turn per endpoint, with these exceptions: `web_search_api_source` has two turns per mode, and `web_search_history` and `redacted_thinking` each have two streaming turns and no non-streaming recording. The generic native runners in `tests/core/test_interface.py` assert the exact outgoing request and SDK-parsed parity for every file. The `test_native_chat_*` and `test_native_responses_*` tests assert the OpenAI behavior above, and the focused tests named in the two Anthropic sections assert the Messages behavior. The OpenAI scenarios remain native passthrough features, apart from the translated regression for `web_search_api_source` described below. Streaming image input is already covered by the matched image scenarios.
 
 The Chat files were recorded from the official OpenAI API with `AsyncOpenAI/Python 2.30.0` by the former cassette manager; the server version was not recorded. Authorization is masked, and the retained headers are a subset of the `scripts/recorder_proxy.py` whitelist. They were restored byte-for-byte from `openai/chat_completions/{test_response_format,test_model_settings,test_messages,test_tools}/` at commit `acf4abe`, and renamed by scenario. The former `*-non-stream-sse.yaml` companions are not restored. They captured independent streamed generations that the removed non-streaming implementation consumed internally, and native non-streaming passthrough replays the genuine JSON recording.
 
@@ -112,10 +113,23 @@ The streaming Responses `tool_choice_required` recording omits `name` from `resp
 
 These unmodified Anthropic `claude-sonnet-4-6` recordings provide independent provider evidence:
 
-- `anthropic/web_search/*-00.yaml`: streamed search inputs, citations, and search usage.
-- `anthropic/web_search/*-01.yaml`: successful continuation of the same search with original source and citation state restored.
+- `native/web_search_history/*-00.yaml`: streamed search inputs, citations, and search usage.
+- `native/web_search_history/*-01.yaml`: successful continuation of the same search with original source and citation state restored.
 
-`tests/core/test_anthropic_web_search.py` verifies SDK parity and exact history replay in both response modes. See the [provider metadata contract](../../docs/web-search.md#preserving-anthropic-search-history).
+The generic native runner in `tests/core/test_interface.py` verifies the exact outgoing request and SDK parity for both turns. `tests/core/test_anthropic_web_search.py` verifies SDK parity and exact history replay in both response modes. See the [provider metadata contract](../../docs/web-search.md#preserving-anthropic-search-history).
+
+### Anthropic redacted-thinking recordings
+
+These unmodified Anthropic `claude-sonnet-5-5` recordings provide independent provider evidence for `redacted_thinking` blocks:
+
+- `native/redacted_thinking/anthropic-messages-stream-00.yaml`: a streamed response with three `redacted_thinking` blocks and one text block. The user message is Anthropic's documented test string that triggers redacted thinking.
+- `native/redacted_thinking/anthropic-messages-stream-01.yaml`: the accepted continuation. Its request replays the three blocks unchanged, followed by the text block and a new user message.
+
+Both were recorded on 2026-12-08 from the official Anthropic API with `AsyncAnthropic/Python 0.121.0`, outside pytest, through `scripts/recorder_proxy.py` called in process with `httpx.ASGITransport`; the server version was not recorded. A standalone driver sent the two translated Responses requests with Molto, so each request body is the one that Molto builds for the Messages endpoint. The driver confirmed that the continuation request contains the first turn's `redacted_thinking` blocks unchanged. The proxy files were renamed without changing their bytes. Authorization is masked, and Anthropic API-key headers are excluded by the recorder's header whitelist.
+
+The number of redacted blocks is not stable between requests, so tests read it from the recording. The test string redacts all thinking; no recording contains `thinking` and `redacted_thinking` blocks together.
+
+The generic native runner in `tests/core/test_interface.py` verifies the exact outgoing request and SDK parity for both turns. `tests/core/test_anthropic_redacted_thinking.py` verifies the translated Responses output in both response modes, exact history replay, the other routes that the marker reaches, and the routes that reject redacted thinking. See the [redacted reasoning contract](../../docs/protocols/openai-responses.md#redacted-reasoning).
 
 ## Error cassettes
 

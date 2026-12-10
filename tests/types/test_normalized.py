@@ -456,8 +456,24 @@ def test_thinking_preserves_independent_representations_and_signature() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    "values",
+    [
+        {"content": "", "summary": "summary", "signature": "opaque-state", "redacted": True},
+        {"content": "raw", "summary": "", "signature": "opaque-state", "redacted": True},
+        {"content": "", "summary": "", "redacted": True},
+    ],
+)
+def test_redacted_thinking_rejects_text_and_missing_state(values: dict) -> None:
+    """Ensures redacted thinking carries only its opaque payload."""
+    with pytest.raises(ValidationError):
+        Thinking(**values)
+
+
 def test_thinking_keeps_protocol_specific_valid_states() -> None:
     assert Thinking(content="", summary="summary").signature is None
     assert Thinking(content="", summary="", signature="opaque-state").signature == "opaque-state"
+    assert not Thinking(content="", summary="", signature="opaque-state").redacted
+    assert Thinking(content="", summary="", signature="opaque-state", redacted=True).redacted
     assert ThinkingDelta(summary_delta="summary").signature_delta is None
     assert ThinkingDelta(signature_delta="opaque-state").summary_delta is None

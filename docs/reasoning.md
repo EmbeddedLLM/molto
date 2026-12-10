@@ -42,4 +42,6 @@ Within a contiguous reasoning run, Molto holds the latest message signature and 
 
 Chat history can carry independent reasoning parts in separate assistant messages. Chat output has one message per choice. Streaming delivers the final signature for each run separately. OpenAI SDK 2.53.0 concatenates strings at the same extension path when it collects a choice, even across intervening text. Two runs that emit message signatures `B` and `D` therefore appear as `BD` in an SDK-collected message, including translated non-streaming Chat. Raw chunk iteration retains each value. Separate tool indices retain separate attachment paths.
 
+Chat rejects Anthropic [redacted thinking](protocols/anthropic-messages.md#redacted-thinking) in output and in history, with or without a namespace. The held signature would keep only the payload of the last block, and not the block type.
+
 See [provider compatibility](provider-compatibility.md#replay-evidence) for the models, settings, and continuation evidence.

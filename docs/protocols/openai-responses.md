@@ -121,7 +121,7 @@ Neither native result path crosses the normalized representation. The stream ret
 
 Native passthrough forwards `include` and `store` unchanged. Their behavior-neutral treatment described below applies only when Responses is translated to Chat Completions or Messages.
 
-Unknown top-level body properties reach the SDK through `extra_body`; explicit caller `extra_body` overrides take precedence. Molto's own `extra_content.anthropic` search extension is forwarded unchanged, like any other property, and the provider decides whether to accept it. See the [shared input policy](../README.md#cross-protocol-contract) for model serialization and null handling.
+Unknown top-level body properties reach the SDK through `extra_body`; explicit caller `extra_body` overrides take precedence. Molto's own `extra_content.anthropic` extensions for search and [redacted reasoning](#redacted-reasoning) are forwarded unchanged, like any other property, and the provider decides whether to accept them. See the [shared input policy](../README.md#cross-protocol-contract) for model serialization and null handling.
 
 Native Responses transport yields the parsed SDK event. Missing or null `input_tokens_details.cache_write_tokens` remains unknown. An explicit zero remains zero.
 
@@ -284,6 +284,39 @@ Responses can expose three encrypted snapshots for one reasoning item:
 
 These values are opaque, provider-issued continuation state. Mapping Responses `encrypted_content` to a Messages signature is valid only under the documented same-provider contract used by the OpenAI-owned matched fixtures. Molto currently does not track the issuer and will mechanically project the value across a Responses-to-Messages route. Callers must not reuse that translated state across providers: an OpenAI-issued value is not valid against Anthropic, and an Anthropic-issued signature is not valid OpenAI encrypted content.
 
+### Redacted reasoning
+
+`Molto.responses(endpoint="messages")` translates each `redacted_thinking` block that the Messages upstream returns to one reasoning item:
+
+```json
+{
+  "id": "<generated item ID>",
+  "type": "reasoning",
+  "status": "completed",
+  "content": [],
+  "summary": [],
+  "encrypted_content": "<original redacted_thinking data>",
+  "extra_content": {
+    "anthropic": {
+      "type": "redacted_thinking"
+    }
+  }
+}
+```
+
+The item has no text lifecycle. `response.output_item.added`, `response.output_item.done`, and the terminal response carry the same `encrypted_content` and marker. Non-streaming responses use that same projection. Several redacted blocks produce several items, in the original order.
+
+Responses has no standard field that separates redacted reasoning from other encrypted reasoning. The `extra_content.anthropic` marker is a Molto extension that records the original Messages block type. It follows the same rules as the [search-history extension](../web-search.md#preserving-anthropic-search-history):
+
+- Replay the complete output items in `body.input`. Do not change `encrypted_content`. Anthropic validates the value and rejects a changed one with HTTP `400`.
+- On the next request, Molto sends `{"type": "redacted_thinking", "data": ...}` in the original position and does not forward `extra_content` itself.
+- Keep the upstream destination and provider fixed. Molto does not restrict the route: translated Messages restores the block for any provider, native Responses forwards the item unchanged, and the provider decides whether to accept it. A translated Chat Completions route raises `UnsupportedInput` before transport, with or without an `extra_content_namespace`.
+- On translated routes, unknown marker keys and values fail request validation. A marked item that also has summary or raw reasoning text, or that has no `encrypted_content`, is rejected.
+
+If a client drops the marker but keeps `encrypted_content`, Molto cannot identify the item as redacted. It then sends a `thinking` block with empty text and that value as the `signature`. Anthropic does not document that it accepts this form, so clients must keep the marker.
+
+An [independent continuation recording](../../tests/cassettes/README.md#anthropic-redacted-thinking-recordings) confirms HTTP `200` with `end_turn` after replaying three redacted blocks through this extension.
+
 ### Text, images, and message boundaries
 
 One normalized user input maps to exactly one Responses user message. Each ordered text or image value maps to exactly one `input_text` or `input_image` part, preserving order. Tool-result parts follow the same explicit-list policy.
@@ -398,7 +431,7 @@ The following are implementation gaps, not general claims that the source data c
 
 - multiple Chat Completions choices; the current translated client reads only `choices[0]`;
 - signed reasoning projection into Chat without a configured `extra_content_namespace`;
-- refusals as content, hosted tools other than basic search, failed client-function result semantics, redacted thinking, structured output, non-web annotations, moderation, and image or other multimodal output;
+- refusals as content, hosted tools other than basic search, failed client-function result semantics, structured output, non-web annotations, moderation, and image or other multimodal output;
 - log probability transport across the normalized representation;
 - Chat audio and accepted or rejected prediction-token details;
 - Responses conversation references, previous-response state, background execution, and other Responses-only server state;

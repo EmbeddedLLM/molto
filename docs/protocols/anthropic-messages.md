@@ -306,6 +306,19 @@ Molto does not buffer the whole stream to reproduce the third ciphertext. This m
 
 An empty thinking block with an empty signature replays to Responses as a reasoning item with empty `summary` and `content`, and without an ID or `encrypted_content`. OpenAI accepts this history. See [empty reasoning items in history](openai-responses.md#empty-reasoning-items-in-history).
 
+### Redacted thinking
+
+Anthropic can withhold part of the model's thinking in a `redacted_thinking` block. The block has only an opaque `data` value and arrives complete at its start, with no deltas. One response can contain several of these blocks, mixed with `thinking` blocks. Anthropic requires each block to return unchanged in later turns.
+
+With a Responses downstream, each `redacted_thinking` block becomes one `reasoning` item in its original position. The item has an empty `summary`, the `data` value in `encrypted_content`, and the marker `extra_content.anthropic.type = "redacted_thinking"`. When the caller replays the item, Molto sends the original `redacted_thinking` block to Anthropic. See [Redacted reasoning](openai-responses.md#redacted-reasoning) for the item shape and the replay rules.
+
+The other translated routes reject redacted thinking:
+
+- A Chat Completions downstream raises `ValueError("Chat Completions cannot preserve redacted thinking.")`, with or without an `extra_content_namespace`. Chat has one message-level signature and no field for the block type, so it cannot keep several blocks.
+- A Messages request with `redacted_thinking` history that targets a Responses or Chat Completions upstream raises `UnsupportedInput` before transport. The payload is Anthropic state, and no other provider can read it.
+
+Native Messages passthrough preserves the blocks unchanged.
+
 ### Termination and service tier
 
 The [shared termination table](../README.md#termination) defines every route. For Messages, normal completion is `end_turn`, output exhaustion is `max_tokens`, a matched stop sequence is `stop_sequence`, and a function call ends with `tool_use`. The matched sequence is retained separately. A source reason with no Messages equivalent is deliberately coerced to `end_turn` so the stream remains consumable; the source distinction is then lost.
@@ -376,7 +389,7 @@ Cross-protocol Messages support includes streaming and non-streaming requests fo
 
 A route targeting Messages must supply a downstream output-token limit because Messages requires `max_tokens`. Applications must keep opaque state with its issuing provider. The [reasoning guide](../reasoning.md) covers signed Chat extensions, attachment order, and unsigned continuation.
 
-The normalized path does not currently implement image output, non-web citations, refusals as content blocks, redacted thinking, hosted tools other than basic web search, structured output, or multiple candidates. Request fields accepted by the local Messages wrapper are not cross-protocol features unless the adapter and client map them explicitly.
+The normalized path does not currently implement image output, non-web citations, refusals as content blocks, hosted tools other than basic web search, structured output, or multiple candidates. Request fields accepted by the local Messages wrapper are not cross-protocol features unless the adapter and client map them explicitly.
 
 Model support for mid-conversation system instructions is not locally validated. Without cache markers, translated requests targeting Messages hoist those instructions even when the source protocol could retain their original positions. With any markers present, Molto rejects mid-conversation instructions to preserve cache prefixes. These are current Molto limitations, distinct from Anthropic's inherent same-role merging and prefill semantics.
 

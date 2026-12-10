@@ -223,7 +223,7 @@ The translated path currently supports:
 - response identity, model, lifecycle metadata, termination, and semantic token usage; and
 - native protocol passthrough that remains outside the normalized path.
 
-The shared translated path does not currently implement image output, hosted tools other than basic web search, non-web citations, refusals as content blocks, redacted thinking, structured output, multiple candidates, moderation, or log probabilities. Anthropic client-function error results remain representable inside Messages but cannot be translated to OpenAI protocols without losing the error outcome. Fields accepted by a local request wrapper are not supported cross-protocol until an adapter and client implement their mapping, documented omission, or rejection.
+The shared translated path does not currently implement image output, hosted tools other than basic web search, non-web citations, refusals as content blocks, structured output, multiple candidates, moderation, or log probabilities. Anthropic client-function error results remain representable inside Messages but cannot be translated to OpenAI protocols without losing the error outcome. Fields accepted by a local request wrapper are not supported cross-protocol until an adapter and client implement their mapping, documented omission, or rejection.
 
 Protocol guides distinguish these current implementation gaps from information that the target protocol can never represent faithfully.
 
@@ -236,6 +236,8 @@ Responses preserves raw content, summaries, and opaque state independently. Chat
 ### Opaque continuation state
 
 Responses `encrypted_content` and a Messages thinking `signature` are provider-issued continuation state. They are opaque; applications must not inspect or synthesize these values. They are not generally portable across providers. Molto currently carries the value through the normalized representation without tracking or validating its issuer. Callers must not reuse translated continuation state across providers. Matched fixtures map it only under the explicit assumption that OpenAI owns both endpoints.
+
+The `data` value of an Anthropic `redacted_thinking` block is continuation state of the same kind. On a Messages-to-Responses route it travels in `encrypted_content`, with an `extra_content.anthropic` marker that lets Molto restore the original block on replay. See [Redacted reasoning](protocols/openai-responses.md#redacted-reasoning). Translated Chat Completions routes reject it, and Messages requests cannot send it to an OpenAI-protocol upstream.
 
 Opaque state is represented as replacement snapshots, not append-only text. A Messages `signature_delta` replaces the block-start signature. Responses exposes three encrypted snapshots where Messages exposes two corresponding slots; translated streams preserve the Responses `added` and `done` snapshots and reuse `done` at terminal projection instead of buffering for a third value.
 
