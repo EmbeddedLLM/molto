@@ -1,6 +1,6 @@
 # Reasoning and signatures
 
-On translated routes, Molto stores raw reasoning in `Thinking.content`, a summary in `Thinking.summary`, and opaque continuation state in `Thinking.signature`. All three fields are independent. Text deltas append to their corresponding field. A signature delta replaces the previous value for its attachment. Return opaque state to the provider that issued it.
+On translated routes, Molto stores raw reasoning in `Thinking.content`, a summary in `Thinking.summary`, and opaque continuation state in `Thinking.signature` as three independent fields. Text deltas append to their corresponding field, whereas a signature delta replaces the previous value for its attachment. Because opaque continuation state is provider-issued, always return it to the provider that produced it.
 
 ## Protocol mapping
 
@@ -46,6 +46,6 @@ See [hosted providers](providers.md#replay-evidence) for the models, settings, a
 
 ## Opaque continuation state
 
-Responses `encrypted_content` and a Messages thinking `signature` are provider-issued continuation state. They are opaque; applications must not inspect or synthesize these values. They are not generally portable across providers. Molto currently carries the value through the normalized representation without tracking or validating its issuer. Callers must not reuse translated continuation state across providers. Matched fixtures map it only under the explicit assumption that OpenAI owns both endpoints.
+Responses `encrypted_content` and a Messages thinking `signature` are opaque, provider-issued continuation state that applications should neither inspect nor synthesize. Although Molto currently carries these values through the normalized representation without tracking or validating their issuer, they are not generally portable across providers, so callers should not reuse translated continuation state with a different provider. Matched fixtures map them only under the explicit assumption that OpenAI owns both endpoints.
 
-Opaque state is represented as replacement snapshots, not append-only text. A Messages `signature_delta` replaces the block-start signature. Responses exposes three encrypted snapshots where Messages exposes two corresponding slots; translated streams preserve the Responses `added` and `done` snapshots and reuse `done` at terminal projection instead of buffering for a third value.
+Opaque state is modeled as replacement snapshots rather than append-only text, so a Messages `signature_delta` replaces the block-start signature. Where Responses exposes three encrypted snapshots and Messages exposes two corresponding slots, translated streams preserve the Responses `added` and `done` snapshots and reuse `done` at terminal projection instead of buffering for a third value.

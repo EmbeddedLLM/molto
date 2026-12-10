@@ -9,7 +9,7 @@ Streaming and non-streaming requests are supported on both native and translated
 
 ## Choose a protocol
 
-The public method selects the protocol returned to the application. The `endpoint` argument selects the protocol sent to the provider.
+The public method selects the protocol returned to your application, while `endpoint` selects the protocol sent upstream to the provider:
 
 | Application protocol | Molto method | Native endpoint | Stream values | Non-stream value | Guide |
 | --- | --- | --- | --- | --- | --- |
@@ -17,15 +17,15 @@ The public method selects the protocol returned to the application. The `endpoin
 | OpenAI Chat Completions | `Molto.chat_completions()` | `chat/completions` | OpenAI `ChatCompletionChunk` values | OpenAI SDK `ChatCompletion` | [OpenAI Chat Completions](protocols/openai-chat-completions.md) |
 | Anthropic Messages | `Molto.messages()` | `messages` | Anthropic Messages SDK events | Anthropic SDK `Message` | [Anthropic Messages](protocols/anthropic-messages.md) |
 
-Use Responses when an application benefits from typed output items and a rich streaming lifecycle. Use Chat Completions for applications built around the widely supported `messages` and choice-delta interface. Use Messages for applications that need the Anthropic SDK contract and its content-block model. The selected upstream endpoint does not have to match that choice.
+Choose Responses when your application benefits from typed output items and a rich streaming lifecycle, Chat Completions when you want the widely supported `messages` and choice-delta interface, or Messages when you need the Anthropic SDK contract and its content-block model. Regardless of which public method you pick, the upstream `endpoint` can be any of the three protocols.
 
 See [Cross-protocol comparison](protocols/comparison.md) for side-by-side format, boundary, role-placement, and model-renderer comparisons.
 
 ## Routing and providers
 
-When `provider` is omitted on a conversational call, the endpoint supplies its canonical default: `openai` for `responses` and `chat/completions`, and `anthropic` for `messages`. An explicit `provider` overrides that default without changing the endpoint or base URL. Both native and translated routes require an explicit registration in `LLM_CLIENTS` for the selected `(provider, endpoint)` pair; an explicit `base_url` does not bypass this requirement.
+When `provider` is omitted on a conversational call, the endpoint supplies its canonical default (`openai` for `responses` and `chat/completions`, and `anthropic` for `messages`), while an explicit `provider` overrides that default without changing the endpoint or base URL. Both native and translated routes require an explicit registration in `LLM_CLIENTS` for the selected `(provider, endpoint)` pair, and a custom `base_url` does not bypass this requirement.
 
-The selected client classifies unlabeled Chat and Messages reasoning, by model name on hosts that serve mixed model families. Responses labels raw text and summaries explicitly.
+While Responses labels raw reasoning text and summaries explicitly on the wire, Chat and Messages leave them unlabeled, so the selected client classifies that text—by model name on hosts that serve mixed model families.
 
 See [Hosted providers](providers.md) for provider keys, default destinations, history constraints, replay evidence, and live smoke checks.
 
@@ -39,15 +39,15 @@ Three rules make this principle concrete:
 - Normalized outputs are open to provider extensions.
 - Retaining unknown output data does not authorize projecting it into another protocol.
 
-"Closed" applies recursively to nested request models. "Lossless-or-rejected" means each populated input field must affect the normalized request or target request, or Molto must reject it. Documented omission exceptions are optional Responses output-item IDs on Chat Completions and Messages, caller-defined prompt-cache keys on Messages, the `format="unknown"` label on raw-only Responses reasoning history, and the behavior-neutral Responses settings `include=["reasoning.encrypted_content"]`, `include=["web_search_call.action.sources"]`, and `store=false` on translated routes. Native passthrough forwards these fields unchanged, while `store=true` remains unsupported for translation. Named reasoning formats and formatted summary/signature state remain rejected. Responses preserves output-item IDs, including on marked assistant history. Both OpenAI protocols preserve cache keys. Portable call identities such as `tool_call_id` are not part of these exceptions. Shared Chat history groups text and tool calls into separate fields, preserving order within each kind while losing their interleaving; it retains explicit assistant-message boundaries.
+"Closed" applies recursively to nested request models, and "lossless-or-rejected" means every populated input field must either affect the normalized or target request or be rejected. The documented omission exceptions are optional Responses output-item IDs on Chat Completions and Messages, caller-defined prompt-cache keys on Messages, the `format="unknown"` label on raw-only Responses reasoning history, and the behavior-neutral Responses settings `include=["reasoning.encrypted_content"]`, `include=["web_search_call.action.sources"]`, and `store=false` on translated routes. Native passthrough forwards all of these fields unchanged, whereas `store=true`, named reasoning formats, and formatted summary/signature state remain rejected on translated routes. Responses still preserves output-item IDs (including on marked assistant history), both OpenAI protocols preserve cache keys, and portable call identities such as `tool_call_id` are never silently dropped. Shared Chat history groups text and tool calls into separate fields, preserving order within each kind and retaining explicit assistant-message boundaries while losing their interleaving.
 
-Cross-protocol semantic input rejections raise `molto.types.exceptions.UnsupportedInput`, a `ValueError` subclass. Schema validation on translated routes uses the validation errors provided by the protocol's Pydantic request model. Molto's local public request models reject unknown top-level fields; nested fields follow their declared schemas.
+Cross-protocol semantic input rejections raise `molto.types.exceptions.UnsupportedInput` (a `ValueError` subclass), while schema validation on translated routes surfaces the validation errors from the protocol's Pydantic request model. Molto's local public request models reject unknown top-level fields, and nested fields follow their declared schemas.
 
-Native same-protocol routes preserve request dictionaries, including unknown properties, nested extensions, and explicit nulls, without validating them against Molto's protocol models. The SDK and upstream provider own request validation. Explicit `extra_body` overrides take precedence over fields supplied in `body`. This includes Molto's own [Anthropic search metadata extension](web-search.md#preserving-anthropic-search-history).
+Native same-protocol routes preserve request dictionaries—including unknown properties, nested extensions, and explicit nulls—without validating them against Molto's protocol models, leaving validation to the SDK and upstream provider. Explicit `extra_body` overrides take precedence over fields supplied in `body`, including Molto's own [Anthropic search metadata extension](web-search.md#preserving-anthropic-search-history).
 
-Native coordinators select streaming only when `body["stream"]` is the boolean `True`. Other values are forwarded unchanged for SDK and provider validation; values such as `1` or `"false"` do not select Molto's streaming path.
+Native coordinators select streaming only when `body["stream"]` is the boolean `True`; other values such as `1` or `"false"` are forwarded unchanged for SDK and provider validation without entering Molto's streaming path.
 
-Each coordinator accepts a dictionary or its corresponding Molto request model. Serialize caller-defined Pydantic models to dictionaries before passing them to Molto. On native routes, Molto request models use their normal `model_dump()` behavior, which omits unset and `None`-valued fields. Model serialization can discard unknown fields, including extras accepted through `extra="allow"`; use a dictionary to preserve unknown fields and explicit nulls. SDK models nested in native request dictionaries retain their SDK serialization behavior.
+Each coordinator accepts either a dictionary or its corresponding Molto request model, so caller-defined Pydantic models should be serialized to dictionaries first. On native routes, Molto request models use their normal `model_dump()` behavior, which omits unset and `None`-valued fields and can discard unknown fields (including extras accepted via `extra="allow"`); pass a dictionary when you need to preserve unknown fields or explicit nulls. SDK models nested inside native request dictionaries retain their own SDK serialization behavior.
 
 ### Parity classes
 
@@ -170,7 +170,7 @@ Protocol guides distinguish these current implementation gaps from information t
 
 ### Service tiers
 
-Service-tier labels are not portable provider semantics. Native passthrough preserves the provider value. Translated results use target defaults:
+Service-tier labels are not portable across providers: native passthrough preserves the provider value, while translated results always emit target defaults:
 
 | Downstream result       | Target value                        |
 | ----------------------- | ----------------------------------- |
@@ -215,7 +215,7 @@ Usage is mapped by meaning rather than by field spelling:
 
 When projecting Messages, Molto recovers uncached input by subtracting cache reads and writes from normalized total input. Terminal Messages usage is authoritative; start usage is zero when a source protocol cannot provide final counts without buffering. Unsupported provider-specific usage details are not synthesized.
 
-Normalized `Usage.web_search_requests` holds the reported search count when token usage is available. `None` means unknown; an explicit zero remains zero. Repeated snapshots replace earlier counts rather than adding to them. Translated Messages supplies `web_fetch_requests: 0` alongside a known search count. If upstream token usage is absent, no normalized usage or search count is synthesized. See [hosted-search usage](web-search.md#failures-pauses-and-usage) for the accounting limits.
+Normalized `Usage.web_search_requests` holds the reported search count whenever token usage is available, treating `None` as unknown while preserving an explicit zero, with repeated snapshots replacing earlier counts rather than adding to them. Translated Messages supplies `web_fetch_requests: 0` alongside a known search count, and if upstream token usage is absent, Molto does not synthesize normalized usage or a search count. See [hosted-search usage](web-search.md#failures-pauses-and-usage) for the accounting limits.
 
 ### Errors
 

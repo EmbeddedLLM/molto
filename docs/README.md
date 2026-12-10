@@ -36,9 +36,9 @@ Every `Molto` method separates protocol selection, provider behavior, and HTTP d
 | `extra_body`    | Merges opaque upstream body extensions after request projection.                                  |
 | `extra_headers` | Adds request-scoped upstream headers after Molto strips client credentials and transport headers. |
 
-Molto never infers provider behavior from a hostname. When `provider` is omitted, `endpoint` supplies its canonical default. An explicit `provider` overrides that default without changing the endpoint or base URL. Both native and translated routes require an explicit registration for the selected `(provider, endpoint)` pair; an explicit `base_url` does not bypass this requirement.
+Molto never infers provider behavior from a hostname. When `provider` is omitted, `endpoint` supplies its canonical default, and an explicit `provider` overrides that default without changing the endpoint or base URL. Both native and translated routes require an explicit registration for the selected `(provider, endpoint)` pair—supplying a custom `base_url` does not bypass this requirement.
 
-`Molto` owns its shared `httpx.AsyncClient`. Conversational streams release their HTTP response when their context exits, including after early termination. Closing `Molto`, either with `async with` or `await molto.aclose()`, closes the shared HTTP client.
+`Molto` owns a shared `httpx.AsyncClient` that closes when you exit its `async with` block or call `await molto.aclose()`. Conversational streams likewise release their underlying HTTP response when their context exits, including after early termination.
 
 ## Shared error contract
 
@@ -46,9 +46,9 @@ Recognized failures expose a downstream SDK exception with a normalized Molto `A
 
 ## Compatibility and maintenance
 
-OpenAI request wrappers track the exact SDK version pinned in `pyproject.toml`. Narrow Responses schema extensions accept an omitted cache-write count as `None` and an omitted function name on argument completion. Native transport preserves the SDK result.
+OpenAI request wrappers track the exact SDK version pinned in `pyproject.toml`, with narrow Responses schema extensions that accept an omitted cache-write count as `None` and an omitted function name on argument completion, while native transport preserves the SDK result directly.
 
-Responses is the canonical behavioral reference for matched conversational cassettes. OpenAI Embeddings is the canonical reference for matched embedding cassettes. Same-protocol tests compare native request bodies and parsed SDK events or responses. Translated tests compare reconstructable semantics and separately validate lifecycle ordering, generated identifiers, target defaults, and exact upstream request construction. Normal test runs replay committed cassettes and never record or rewrite them.
+Responses is the canonical behavioral reference for matched conversational cassettes, and OpenAI Embeddings plays the same role for matched embedding cassettes. Same-protocol tests compare native request bodies alongside parsed SDK events or responses, whereas translated tests compare reconstructable semantics and separately validate lifecycle ordering, generated identifiers, target defaults, and exact upstream request construction. Normal test runs only replay committed cassettes and never record or rewrite them.
 
 Contributor and maintenance references:
 

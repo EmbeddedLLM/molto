@@ -1,6 +1,6 @@
 # Prompt caching
 
-Prompt caching changes cost and latency without changing model-visible content or conversation history. Messages silently drops caller-defined cache keys because Anthropic computes cache identity implicitly. Dropping a key does not enable caching or discard the remaining options.
+Prompt caching reduces cost and latency without altering model-visible content or conversation history. Because Anthropic computes cache identity implicitly, Messages silently drops caller-defined cache keys without enabling caching or discarding the remaining options.
 
 ## Field mapping
 
@@ -14,7 +14,7 @@ Prompt caching changes cost and latency without changing model-visible content o
 | `PromptCache.retention` | `prompt_cache_retention` | Rejected |
 | Content `cache_breakpoint` | `prompt_cache_breakpoint: {"mode": "explicit"}` | Block `cache_control: {"type": "ephemeral", "ttl": ...}` |
 
-A key-only request or empty options object without markers does not enable Messages caching. Implicit mode enables automatic caching; a lifetime without a mode also enables it. Without markers, implicit mode with no lifetime uses Anthropic's five-minute default. Explicit mode omits top-level automatic caching but preserves marked blocks. When projecting normalized input to Messages, a block lifetime overrides the normalized request lifetime; an omitted block lifetime inherits it.
+A key-only request or an empty options object without markers does not enable Messages caching. Setting `implicit` mode—or specifying a lifetime without a mode—enables automatic caching, defaulting to Anthropic's five-minute lifetime when no markers or lifetime are given. In contrast, `explicit` mode omits top-level automatic caching while keeping marked blocks intact. When projecting normalized input to Messages, a block-level lifetime overrides the normalized request lifetime, and an omitted block lifetime inherits it.
 
 ## Lifetimes and approximations
 
@@ -24,7 +24,7 @@ OpenAI defines `30m` as a minimum lifetime, so Molto maps it to Anthropic `1h`. 
 
 In the reverse direction, OpenAI supports only `30m` in `prompt_cache_options.ttl`. Molto maps every explicit normalized request or block lifetime (`5m`, `30m`, or `1h`) to that request-wide value. This rounds `5m` up but approximates `1h` with a shorter minimum: an OpenAI target does not guarantee the requested hour. Mixed block lifetimes collapse to one `30m` value for automatic caching and all explicit breakpoints, while mode and marker positions remain intact. This is a documented exception to the lossless-or-rejected input contract. Molto does not synthesize `prompt_cache_retention: "24h"`: retention is a separate maximum policy and does not establish a one-hour minimum.
 
-An omitted Anthropic lifetime remains unspecified unless another request or block lifetime supplies the shared OpenAI TTL; otherwise OpenAI's `30m` default applies. Molto does not invent an explicit five-minute requirement from Anthropic's default. Native passthrough retains the original provider lifetimes.
+An omitted Anthropic lifetime stays unspecified unless another request or block lifetime sets the shared OpenAI TTL; otherwise OpenAI's `30m` default applies, and Molto does not invent an explicit five-minute requirement from Anthropic's default. Native passthrough retains the original provider lifetimes unchanged.
 
 ## Marker positions and constraints
 
@@ -35,4 +35,4 @@ Supported marker positions are system/developer text, user text/images, assistan
 - Messages rejects mid-conversation instructions whenever any marker is present, because hoisting would change the cached prefix.
 - Chat rejects marked tool returns when image relocation would move content past a marker, including a marked later parallel tool return with earlier images still waiting to be emitted.
 
-Messages forwards all supported markers and leaves breakpoint-count limits to the upstream. It keeps system blocks separate when any system block is marked. Responses projects assistant history as `output_text` parts, preserving both markers and optional output-item IDs. Native passthrough forwards provider-native cache fields unchanged.
+Messages forwards all supported markers, keeps system blocks separate whenever any system block is marked, and leaves breakpoint-count limits to the upstream. Responses projects assistant history as `output_text` parts so both markers and optional output-item IDs are preserved, while native passthrough forwards provider-native cache fields unchanged.

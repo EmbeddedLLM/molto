@@ -64,7 +64,7 @@ async def main() -> None:
 asyncio.run(main())
 ```
 
-Use the same protocol for the method and `endpoint` to get native SDK passthrough. The returned `MoltoStream.response_headers` retains successful upstream HTTP headers for callers such as proxy servers. See the [conversational APIs guide](docs/conversational/README.md) for protocol guides, cross-protocol guarantees, and provider support.
+Use the same protocol for both the method and `endpoint` to get native SDK passthrough, and read `MoltoStream.response_headers` when you need successful upstream HTTP headers (for example, in a proxy server). See the [conversational APIs guide](docs/conversational/README.md) for protocol guides, cross-protocol guarantees, and provider support.
 
 ### Embeddings
 
