@@ -2,8 +2,8 @@ import re
 from dataclasses import dataclass
 from typing import Literal, TypeAlias
 
-Endpoint: TypeAlias = Literal["responses", "chat/completions", "messages"]
-Provider: TypeAlias = Literal[
+LLMEndpoint: TypeAlias = Literal["responses", "chat/completions", "messages"]
+LLMProvider: TypeAlias = Literal[
     "anthropic", "bedrock", "fireworks", "gemini", "openai", "openrouter", "togetherai", "vllm"
 ]
 ChatReasoningField: TypeAlias = Literal["reasoning_content", "reasoning"]
@@ -56,7 +56,7 @@ class ClientCapabilities:
         return self.thinking or model_reasoning_representation(model or "")
 
 
-DEFAULT_PROVIDER_BY_ENDPOINT: dict[Endpoint, Provider] = {
+DEFAULT_LLM_PROVIDER: dict[LLMEndpoint, LLMProvider] = {
     "responses": "openai",
     "chat/completions": "openai",
     "messages": "anthropic",

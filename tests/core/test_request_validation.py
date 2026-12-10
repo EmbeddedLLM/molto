@@ -19,7 +19,7 @@ from openai.types.shared import Reasoning
 from pydantic import BaseModel, ValidationError, create_model
 
 from molto import Molto
-from molto.providers import Provider
+from molto.providers import LLMProvider
 from molto.types.anthropic_messages import AnthropicMessagesCreateRequest
 from molto.types.openai_chat_completions import OpenAIChatCompletionsCreateRequest
 from molto.types.openai_responses import OpenAIResponsesCreateRequest
@@ -90,7 +90,7 @@ async def _assert_text_response_parity(result, protocol: Protocol, mode: str) ->
 )
 @pytest.mark.parametrize("stream", [False, True], ids=["non-stream", "stream"])
 async def test_native_requests_preserve_provider_fields_and_sdk_parity(
-    protocol: Protocol, provider: Provider | None, stream: bool
+    protocol: Protocol, provider: LLMProvider | None, stream: bool
 ) -> None:
     """Ensures native extensions survive transport alongside provider-specific omissions."""
     mode = "stream" if stream else "non_stream"

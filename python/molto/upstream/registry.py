@@ -1,6 +1,6 @@
 """Explicit client selection for every accepted provider/protocol combination."""
 
-from molto.providers import EmbeddingEndpoint, EmbeddingProvider, Endpoint, Provider
+from molto.providers import EmbeddingEndpoint, EmbeddingProvider, LLMEndpoint, LLMProvider
 from molto.upstream.anthropic import AnthropicMessagesClient
 from molto.upstream.base import BaseLLMClient
 from molto.upstream.bedrock import (
@@ -28,7 +28,7 @@ from molto.upstream.vllm import (
 )
 from molto.upstream.voyageai import VoyageAIEmbeddingsClient
 
-CLIENTS: dict[tuple[Provider, Endpoint], type[BaseLLMClient]] = {
+LLM_CLIENTS: dict[tuple[LLMProvider, LLMEndpoint], type[BaseLLMClient]] = {
     ("openai", "responses"): OpenAIResponsesClient,
     ("openai", "chat/completions"): OpenAIChatCompletionsClient,
     ("anthropic", "messages"): AnthropicMessagesClient,

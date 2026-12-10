@@ -37,7 +37,7 @@ from molto.types.openai_responses import (
     OpenAIResponsesResponse,
 )
 from molto.upstream.openai import OpenAIChatCompletionsClient, OpenAIResponsesClient
-from molto.upstream.registry import CLIENTS
+from molto.upstream.registry import LLM_CLIENTS
 from molto.upstream.vllm import VLLMResponsesClient
 
 _CAPABILITIES = OpenAIResponsesClient._build_capabilities()
@@ -854,7 +854,7 @@ async def test_chat_projection_carries_either_reasoning_representation(
     provider, part, deltas, expected
 ) -> None:
     """Ensures Chat reasoning carries raw text or a summary whatever the client classification."""
-    adapter, request = _chat_adapter(CLIENTS[provider, "responses"]._build_capabilities())
+    adapter, request = _chat_adapter(LLM_CLIENTS[provider, "responses"]._build_capabilities())
     completed = Thinking(
         content=part.content + "".join(delta.content_delta or "" for delta in deltas),
         summary=part.summary + "".join(delta.summary_delta or "" for delta in deltas),

@@ -7,7 +7,7 @@ from anthropic.lib.streaming._messages import accumulate_event
 from openai.lib.streaming.chat import ChatCompletionStreamState
 from pydantic import BaseModel
 
-from molto.providers import Endpoint
+from molto.providers import LLMEndpoint
 from molto.types.anthropic_messages import AnthropicMessagesStreamEventAdapter
 from molto.types.openai_chat_completions import (
     OpenAIChatCompletionsCreateRequest,
@@ -43,7 +43,7 @@ _RECONSTRUCTIBLE_CHAT_COMPLETIONS_FIELDS = {
 _ANTHROPIC_EVENT_ADAPTER = AnthropicMessagesStreamEventAdapter
 
 
-def collect_sdk_response(protocol: Endpoint, events: list[BaseModel]) -> BaseModel:
+def collect_sdk_response(protocol: LLMEndpoint, events: list[BaseModel]) -> BaseModel:
     """Collect parsed SDK events without invoking Molto's adapters or collectors."""
     if protocol == "responses":
         assert events[-1].type in {"response.completed", "response.incomplete"}
@@ -70,7 +70,7 @@ def collect_sdk_response(protocol: Endpoint, events: list[BaseModel]) -> BaseMod
 
 
 def assert_stream_lifecycle(
-    protocol: Endpoint, events: list[BaseModel], *, native: bool = False
+    protocol: LLMEndpoint, events: list[BaseModel], *, native: bool = False
 ) -> None:
     """Assert balanced protocol lifecycles, retaining native Responses snapshot differences."""
     if protocol == "responses":
