@@ -46,6 +46,10 @@ class VoyageRerankRequest(BaseRerankRequest):
     truncation: StrictBool | None = None
 
 
+class JinaRerankRequest(BaseRerankRequest):
+    """A Cohere v2 Rerank request for the Jina AI Reranker API."""
+
+
 class _OpenModel(BaseModel):
     # Unmodeled fields are kept, as in the Cohere SDK models,
     # so that native provider extensions survive validation.
@@ -84,5 +88,13 @@ class VoyageRerankResponse(BaseModel):
     """The VoyageAI rerank fields that Molto maps; other fields are ignored."""
 
     data: list[RerankResult]
+    model: StrictStr | None = None
+    usage: _ProviderUsage
+
+
+class JinaRerankResponse(BaseModel):
+    """The Jina AI rerank fields that Molto maps; other fields are ignored."""
+
+    results: list[RerankResult]
     model: StrictStr | None = None
     usage: _ProviderUsage

@@ -20,6 +20,7 @@ from molto.types.exceptions import AuthenticationError, UnsupportedInput
 from molto.types.openai_embeddings import OpenAIEmbeddingsCreateRequest
 from molto.types.rerank import CohereRerankRequest, RerankResponse
 from molto.upstream.cohere import CohereRerankClient
+from molto.upstream.jina import JinaRerankClient
 from molto.upstream.registry import RERANK_CLIENTS
 from molto.upstream.vllm import VLLMRerankClient
 from molto.upstream.voyageai import VoyageAIRerankClient
@@ -256,6 +257,7 @@ def test_rerank_clients_declare_their_credential() -> None:
         CohereRerankClient: "COHERE_API_KEY",
         VLLMRerankClient: None,
         VoyageAIRerankClient: "VOYAGE_API_KEY",
+        JinaRerankClient: "JINA_API_KEY",
     }
     assert {client: client.REQUIRED_API_KEY for client in RERANK_CLIENTS.values()} == expected
     for key in filter(None, expected.values()):
