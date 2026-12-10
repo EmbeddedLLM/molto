@@ -1,0 +1,35 @@
+filename: 2026-12-10-01a26086-8631-7c12-95b4-6547c7fc6176
+request:
+  body:
+    documents:
+    - Berlin is the capital of Germany.
+    - The Eiffel Tower is in Paris.
+    - Paris is the capital of France.
+    - France borders Spain.
+    model: molto-invalid-rerank-model
+    query: Which city is the capital of France?
+  headers:
+    accept: '*/*'
+    accept-encoding: gzip, deflate
+    authorization: Bearer ***
+    connection: keep-alive
+    content-length: '225'
+    content-type: application/json
+    user-agent: python-httpx/0.28.1
+  method: POST
+  path: /v2/rerank
+  query_params: {}
+request_id: 01a26086-8631-7c12-95b4-6547c7fc6176
+response:
+  body:
+    error:
+      code: 404
+      message: The model `molto-invalid-rerank-model` does not exist.
+      param: null
+      type: NotFoundError
+  headers:
+    content-length: '125'
+    content-type: application/json
+  status_code: 404
+timestamp: '2026-12-10T15:15:58.642007+00:00'
+upstream_url: http://127.0.0.1:8000/v2/rerank
