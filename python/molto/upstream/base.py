@@ -1,18 +1,36 @@
+import base64
 from abc import ABC, abstractmethod
 from collections.abc import AsyncIterator, Mapping
 from contextlib import aclosing
 from typing import Any, ClassVar, NoReturn
 
 from httpx import URL, AsyncClient, Headers, Request
-from openai import AsyncOpenAI, OpenAIError, omit
+from openai import APIStatusError, AsyncOpenAI, OpenAIError, omit
+from openai import AuthenticationError as OpenAIAuthenticationError
+from openai import BadRequestError as OpenAIBadRequestError
+from openai import NotFoundError as OpenAINotFoundError
+from openai.types import Embedding
+from openai.types.create_embedding_response import Usage
 from pydantic import BaseModel
 
 from molto.providers import ChatReasoningField, ClientCapabilities, ReasoningRepresentation
+from molto.types.embeddings import EmbeddingVector
+from molto.types.exceptions import (
+    AuthenticationError,
+    ContextLengthExceededError,
+    ModelNotFoundError,
+    ResourceNotFoundError,
+    UnsupportedInput,
+)
 from molto.types.normalized import (
     ModelResponseStreamEvent,
     NormalizedRequest,
     Thinking,
     ThinkingDelta,
+)
+from molto.types.openai_embeddings import (
+    OpenAIEmbeddingsCreateRequest,
+    OpenAIEmbeddingsResponse,
 )
 
 
@@ -209,3 +227,118 @@ class BaseLLMClient[
     def _handle_error(self, error: Exception) -> NoReturn:
         """Translate or re-raise an error raised while streaming normalized events."""
         raise NotImplementedError
+
+
+class BaseEmbeddingsClient(BaseHTTPClient):
+    """Embedding transport, error normalization, and output checks."""
+
+    PATH: str
+    # Cohere and VoyageAI send no error code for an input over the context limit.
+    # A phrase from a recorded 400 message identifies it, as on Anthropic Messages.
+    # If the provider changes the wording, the error stays a plain `BadRequestError`.
+    CONTEXT_LENGTH_PHRASE: ClassVar[str | None] = None
+
+    def _sdk_client(self) -> AsyncOpenAI:
+        if not self._api_key:
+            error = OpenAIError("Missing credentials. Supply an embedding provider API key.")
+            raise AuthenticationError(
+                str(error),
+                response=None,
+                body=None,
+                request=self._make_authentication_request(self.PATH.lstrip("/")),
+            ) from error
+        return self._make_sdk_client()
+
+    def _handle_error(self, error: Exception) -> NoReturn:
+        if isinstance(error, APIStatusError):
+            error_type = None
+            phrase = self.CONTEXT_LENGTH_PHRASE
+            if error.code == "context_length_exceeded" or (
+                phrase is not None
+                and isinstance(error, OpenAIBadRequestError)
+                and phrase in error.message
+            ):
+                error_type = ContextLengthExceededError
+            elif error.code == "model_not_found":
+                error_type = ModelNotFoundError
+            elif isinstance(error, OpenAIAuthenticationError):
+                error_type = AuthenticationError
+            elif isinstance(error, OpenAINotFoundError):
+                error_type = ResourceNotFoundError
+            if error_type is not None:
+                raise error_type(
+                    error.message, response=error.response, body=error.body
+                ) from error
+        raise error
+
+    async def _post(self, body: dict[str, Any]) -> dict[str, Any]:
+        try:
+            return await self._sdk_client().post(
+                self.PATH,
+                body=body,
+                cast_to=dict[str, Any],
+                options={"headers": self._extra_headers or {}},
+            )
+        except Exception as error:
+            self._handle_error(error)
+
+    @staticmethod
+    def _check_indices(vectors: list[EmbeddingVector], count: int) -> None:
+        """Reject duplicate or missing indices, which would associate vectors with the wrong input."""
+        if sorted(item.index for item in vectors) != list(range(count)):
+            raise ValueError("Embedding response indices do not match the requested inputs.")
+
+    @classmethod
+    def _check_translated_vectors(
+        cls,
+        vectors: list[EmbeddingVector],
+        *,
+        count: int,
+        dimensions: int | None,
+        encoding: str | None,
+    ) -> None:
+        """Check that a translated result answers the wire request that Molto sent."""
+        cls._check_indices(vectors, count)
+        for item in vectors:
+            encoded = isinstance(item.embedding, str)
+            if encoded != (encoding == "base64"):
+                raise ValueError("Embedding output does not match the requested encoding.")
+            size = len(base64.b64decode(item.embedding)) // 4 if encoded else len(item.embedding)
+            if dimensions is not None and size != dimensions:
+                raise ValueError("Embedding output dimensions do not match the request.")
+
+    @staticmethod
+    def _text_input(request: OpenAIEmbeddingsCreateRequest) -> str | list[str]:
+        value = request.input
+        if not isinstance(value, str) and not (
+            isinstance(value, list) and all(isinstance(item, str) for item in value)
+        ):
+            raise UnsupportedInput("This embedding protocol accepts text, not token IDs.")
+        if request.user is not None:
+            raise UnsupportedInput(
+                "This embedding protocol cannot preserve the OpenAI user field."
+            )
+        return value
+
+    @staticmethod
+    def _openai_response(
+        *, model: str, vectors: list[EmbeddingVector], input_tokens: int
+    ) -> OpenAIEmbeddingsResponse:
+        """Express a translated embedding result as the OpenAI SDK response.
+
+        An embedding request has no output tokens, so the provider's input token count
+        is both `prompt_tokens` and `total_tokens`.
+        `model_construct` matches the SDK's own parsing, which keeps base64 strings
+        that the `list[float]` annotation of `Embedding.embedding` does not describe.
+        """
+        return OpenAIEmbeddingsResponse.model_construct(
+            object="list",
+            model=model,
+            data=[
+                Embedding.model_construct(
+                    object="embedding", index=item.index, embedding=item.embedding
+                )
+                for item in vectors
+            ],
+            usage=Usage(prompt_tokens=input_tokens, total_tokens=input_tokens),
+        )

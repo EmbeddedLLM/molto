@@ -22,13 +22,11 @@ from molto.types.openai_embeddings import (
     OpenAIEmbeddingsCreateRequest,
     OpenAIEmbeddingsResponse,
 )
-from molto.upstream.embeddings import (
-    CohereEmbeddingsClient,
-    InfinityEmbeddingsClient,
-    OpenAIEmbeddingsClient,
-    VLLMEmbeddingsClient,
-    VoyageAIEmbeddingsClient,
-)
+from molto.upstream.cohere import CohereEmbeddingsClient
+from molto.upstream.infinity import InfinityEmbeddingsClient
+from molto.upstream.openai import OpenAIEmbeddingsClient
+from molto.upstream.vllm import VLLMEmbeddingsClient
+from molto.upstream.voyageai import VoyageAIEmbeddingsClient
 from molto.utils.io import read_yaml
 
 CASSETTE_DIR = Path(__file__).parents[1] / "cassettes/embeddings/recorded/openai"

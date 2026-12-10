@@ -8,20 +8,25 @@ from molto.upstream.bedrock import (
     BedrockMessagesClient,
     BedrockResponsesClient,
 )
-from molto.upstream.embeddings import (
-    CohereEmbeddingsClient,
-    EmbeddingsClient,
-    InfinityEmbeddingsClient,
-    OpenAIEmbeddingsClient,
-    VLLMEmbeddingsClient,
-    VoyageAIEmbeddingsClient,
-)
+from molto.upstream.cohere import CohereEmbeddingsClient
 from molto.upstream.fireworks import FireworksChatCompletionsClient, FireworksResponsesClient
 from molto.upstream.gemini import GeminiChatCompletionsClient
-from molto.upstream.openai import OpenAIChatCompletionsClient, OpenAIResponsesClient
+from molto.upstream.infinity import InfinityEmbeddingsClient
+from molto.upstream.openai import (
+    EmbeddingsClient,
+    OpenAIChatCompletionsClient,
+    OpenAIEmbeddingsClient,
+    OpenAIResponsesClient,
+)
 from molto.upstream.openrouter import OpenRouterResponsesClient
 from molto.upstream.together import TogetherAIChatCompletionsClient, TogetherAIResponsesClient
-from molto.upstream.vllm import VLLMChatCompletionsClient, VLLMMessagesClient, VLLMResponsesClient
+from molto.upstream.vllm import (
+    VLLMChatCompletionsClient,
+    VLLMEmbeddingsClient,
+    VLLMMessagesClient,
+    VLLMResponsesClient,
+)
+from molto.upstream.voyageai import VoyageAIEmbeddingsClient
 
 CLIENTS: dict[tuple[Provider, Endpoint], type[BaseLLMClient]] = {
     ("openai", "responses"): OpenAIResponsesClient,

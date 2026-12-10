@@ -12,8 +12,9 @@ from pydantic import SecretStr
 from molto import Molto
 from molto.configs import ENV_CONFIG, EnvConfig
 from molto.core import DUMMY_KEY
-from molto.upstream.embeddings import InfinityEmbeddingsClient, VLLMEmbeddingsClient
+from molto.upstream.infinity import InfinityEmbeddingsClient
 from molto.upstream.registry import EMBEDDING_CLIENTS
+from molto.upstream.vllm import VLLMEmbeddingsClient
 
 FIXTURES = Path(__file__).parents[1] / "cassettes" / "embeddings" / "synthetic"
 ENGINES = ("infinity", "vllm")

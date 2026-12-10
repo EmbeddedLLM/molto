@@ -1,4 +1,4 @@
-"""OpenAI Responses and Chat Completions upstream transport and normalization."""
+"""OpenAI Responses, Chat Completions, and Embeddings upstream transport and normalization."""
 
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ from openai.types.responses import ResponseStreamEvent
 from pydantic import BaseModel, ValidationError
 
 from molto.providers import ClientCapabilities
+from molto.types.embeddings import EmbeddingVector
 from molto.types.exceptions import (
     AuthenticationError,
     ContextLengthExceededError,
@@ -63,8 +64,12 @@ from molto.types.openai_chat_completions import (
     chat_reasoning_text,
     chat_thought_state,
 )
+from molto.types.openai_embeddings import (
+    OpenAIEmbeddingsCreateRequest,
+    OpenAIEmbeddingsResponse,
+)
 from molto.types.openai_responses import OpenAIResponsesCreateRequest, OpenAIResponsesResponse
-from molto.upstream.base import BaseLLMClient
+from molto.upstream.base import BaseEmbeddingsClient, BaseLLMClient
 from molto.utils.web_search import (
     citation_from_responses,
     citation_to_responses,
@@ -1647,3 +1652,36 @@ class OpenAIChatCompletionsClient(ChatCompletionsClient):
         return chat_thought_state(
             extra_content, self._capabilities.extra_content_namespace, history=True
         )
+
+
+class EmbeddingsClient(BaseEmbeddingsClient):
+    """Shared OpenAI-compatible Embeddings transport.
+
+    Every `embeddings` provider client inherits this implementation. It reuses
+    the SDK's omitted-encoding decoder and native response models.
+    """
+
+    DEFAULT_BASE_URL = "https://api.openai.com/v1"
+    REQUEST_MODEL = OpenAIEmbeddingsCreateRequest
+    PATH = "/embeddings"
+
+    async def native_response(self, body: dict[str, Any]) -> OpenAIEmbeddingsResponse:
+        try:
+            response = await self._sdk_client().embeddings.create(**self._request_kwargs(body))
+        except Exception as error:
+            self._handle_error(error)
+        # Native passthrough does not validate the request, and `extra_body` may replace
+        # its input or dimensions, so only the response itself is checked.
+        # The SDK builds its models without validation. Each item must still be
+        # one dense vector with a distinct index, so that no input is misassociated.
+        vectors = [
+            EmbeddingVector(index=item.index, embedding=item.embedding) for item in response.data
+        ]
+        self._check_indices(vectors, len(vectors))
+        return response
+
+
+class OpenAIEmbeddingsClient(EmbeddingsClient):
+    """OpenAI's own Embeddings API."""
+
+    REQUIRED_API_KEY = "OPENAI_API_KEY"
