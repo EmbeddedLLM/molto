@@ -9,7 +9,7 @@ from openai.lib.streaming.chat import ChatCompletionStreamState
 from pydantic import BaseModel
 
 from molto.core import Molto, MoltoStream
-from molto.providers import Endpoint
+from molto.providers import LLMEndpoint
 from molto.types.anthropic_messages import AnthropicMessagesStreamEventAdapter
 from molto.types.openai_chat_completions import (
     OpenAIChatCompletionsCreateRequest,
@@ -45,7 +45,7 @@ _RECONSTRUCTIBLE_CHAT_COMPLETIONS_FIELDS = {
 _ANTHROPIC_EVENT_ADAPTER = AnthropicMessagesStreamEventAdapter
 
 
-def collect_sdk_response(protocol: Endpoint, events: list[BaseModel]) -> BaseModel:
+def collect_sdk_response(protocol: LLMEndpoint, events: list[BaseModel]) -> BaseModel:
     """Collect parsed SDK events without invoking Molto's adapters or collectors."""
     if protocol == "responses":
         assert events[-1].type in {"response.completed", "response.incomplete"}
@@ -72,7 +72,7 @@ def collect_sdk_response(protocol: Endpoint, events: list[BaseModel]) -> BaseMod
 
 
 def assert_stream_lifecycle(
-    protocol: Endpoint, events: list[BaseModel], *, native: bool = False
+    protocol: LLMEndpoint, events: list[BaseModel], *, native: bool = False
 ) -> None:
     """Assert balanced protocol lifecycles, retaining native Responses snapshot differences."""
     if protocol == "responses":
@@ -236,7 +236,7 @@ def reconstructable_chat_completions_chunks(
         "total_tokens": usage["total_tokens"],
         "prompt_tokens_details": {
             "cached_tokens": prompt_details.get("cached_tokens") or 0,
-            "cache_write_tokens": prompt_details.get("cache_write_tokens") or 0,
+            "cache_write_tokens": prompt_details.get("cache_write_tokens"),
         },
         "completion_tokens_details": {
             "reasoning_tokens": completion_details.get("reasoning_tokens") or 0,
@@ -278,6 +278,16 @@ def reconstructable_responses_event(
         }
         # SDK responses may omit this optional field when there is no incomplete reason.
         response.setdefault("incomplete_details", None)
+        # Chat and Messages preserve the total cache writes but do not report
+        # the Responses TTLs. With zero writes these two counts are redundant.
+        details = (response.get("usage") or {}).get("input_tokens_details") or {}
+        if details.get("cache_write_tokens") == 0 and details.get(
+            "cache_write_tokens_details"
+        ) == {
+            "ttl_30m_tokens": 0,
+            "ttl_12h_tokens": 0,
+        }:
+            del details["cache_write_tokens_details"]
         reasoning = response.get("reasoning")
         if isinstance(reasoning, dict):
             # Chat exposes reasoning effort, but not Responses context, mode, or summary.
@@ -308,6 +318,8 @@ def reconstructable_anthropic_event(sse: str) -> dict[str, Any]:
     if event["type"] == "message_start":
         message = event["message"]
         message.pop("stop_details", None)
+        # An explicit null and an omitted field both report no diagnostics.
+        message.setdefault("diagnostics", None)
         # Other protocols report usage only when the stream ends. Matching the
         # Messages start counts would require buffering its otherwise-live stream.
         usage = message.pop("usage", None)

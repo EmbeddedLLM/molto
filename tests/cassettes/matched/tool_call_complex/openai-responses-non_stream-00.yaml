@@ -1,0 +1,207 @@
+filename: 2026-12-09-01a259d0-9d20-7011-bde2-4f974955f141
+request:
+  body:
+    input:
+    - content:
+      - text: 'Call submit_sample once with exactly these arguments in the given order:
+          {"count":7,"enabled":false,"label":"sample \"A\"","metadata":{"region":"west","revision":2},"note":null,"ratio":1.25,"tags":["red","blue"]}.
+          After the tool returns, reply with only the exact text of its result.'
+        type: input_text
+      role: user
+    max_output_tokens: 1024
+    model: gpt-5.6-luna
+    parallel_tool_calls: false
+    reasoning:
+      effort: none
+    stream: false
+    tool_choice:
+      name: submit_sample
+      type: function
+    tools:
+    - description: Submit a sample with its metadata.
+      name: submit_sample
+      parameters:
+        additionalProperties: false
+        properties:
+          count:
+            type: integer
+          enabled:
+            type: boolean
+          label:
+            type: string
+          metadata:
+            additionalProperties: false
+            properties:
+              region:
+                type: string
+              revision:
+                type: integer
+            required:
+            - region
+            - revision
+            type: object
+          note:
+            type:
+            - string
+            - 'null'
+          ratio:
+            type: number
+          tags:
+            items:
+              type: string
+            type: array
+        required:
+        - count
+        - enabled
+        - label
+        - metadata
+        - note
+        - ratio
+        - tags
+        type: object
+      strict: false
+      type: function
+  headers:
+    accept: application/json
+    accept-encoding: gzip, deflate, br
+    authorization: Bearer ***
+    connection: keep-alive
+    content-length: '1183'
+    content-type: application/json
+    user-agent: AsyncOpenAI/Python 2.53.0
+  method: POST
+  path: /v1/responses
+  query_params: {}
+request_id: 01a259d0-9d20-7011-bde2-4f974955f141
+response:
+  body:
+    access_programs: null
+    background: false
+    billing:
+      payer: developer
+    completed_at: 1796803174
+    created_at: 1796803174
+    error: null
+    frequency_penalty: 0.0
+    id: resp_012292e841d59364006b190a65dc5887d092cfe6c507451409
+    image:
+      context_compression: disabled
+    incomplete_details: null
+    input_transformations: []
+    instructions: null
+    max_output_tokens: 1024
+    max_tool_calls: null
+    metadata: {}
+    model: gpt-5.6-luna
+    moderation: null
+    object: response
+    output:
+    - arguments: '{"count":7,"enabled":false,"label":"sample \"A\"","metadata":{"region":"west","revision":2},"note":null,"ratio":1.25,"tags":["red","blue"]}'
+      call_id: call_2739990349a349d1900328f925f3a15f
+      id: fc_012292e841d59364006b190a66502087d09a9dbd376049a16f
+      name: submit_sample
+      status: completed
+      type: function_call
+    parallel_tool_calls: false
+    presence_penalty: 0.0
+    previous_response_id: null
+    prompt_cache_key: null
+    prompt_cache_retention: 24h
+    reasoning:
+      context: all_turns
+      effort: none
+      mode: standard
+      summary: null
+    safety_identifier: null
+    service_tier: default
+    status: completed
+    store: true
+    temperature: 1.0
+    text:
+      format:
+        type: text
+      verbosity: medium
+    tool_choice:
+      name: submit_sample
+      type: function
+    tool_usage:
+      image_gen:
+        input_tokens: 0
+        input_tokens_details:
+          image_tokens: 0
+          text_tokens: 0
+        output_tokens: 0
+        output_tokens_details:
+          image_tokens: 0
+          text_tokens: 0
+        total_tokens: 0
+      web_search:
+        num_requests: 0
+    tools:
+    - description: Submit a sample with its metadata.
+      name: submit_sample
+      output_schema: null
+      parameters:
+        additionalProperties: false
+        properties:
+          count:
+            type: integer
+          enabled:
+            type: boolean
+          label:
+            type: string
+          metadata:
+            additionalProperties: false
+            properties:
+              region:
+                type: string
+              revision:
+                type: integer
+            required:
+            - region
+            - revision
+            type: object
+          note:
+            type:
+            - string
+            - 'null'
+          ratio:
+            type: number
+          tags:
+            items:
+              type: string
+            type: array
+        required:
+        - count
+        - enabled
+        - label
+        - metadata
+        - note
+        - ratio
+        - tags
+        type: object
+      strict: false
+      type: function
+    top_logprobs: 0
+    top_p: 0.98
+    truncation: disabled
+    usage:
+      input_tokens: 226
+      input_tokens_details:
+        cache_write_tokens: 0
+        cache_write_tokens_details:
+          ttl_12h_tokens: 0
+          ttl_30m_tokens: 0
+        cached_tokens: 0
+      output_tokens: 56
+      output_tokens_details:
+        reasoning_tokens: 0
+      total_tokens: 282
+    user: null
+  headers:
+    connection: keep-alive
+    content-type: application/json
+    x-request-id: req_d86cc74ddb654793b8f11be93a1e50dd
+  status_code: 200
+timestamp: '2026-12-09T07:59:33.664805+00:00'
+upstream_url: https://api.openai.com/v1/responses

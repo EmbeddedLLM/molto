@@ -14,7 +14,7 @@ from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from pydantic import BaseModel
 
-from molto.providers import Provider
+from molto.providers import LLMProvider
 from molto.types.anthropic_messages import AnthropicMessagesCreateRequest
 from molto.types.exceptions import AuthenticationError, ContextLengthExceededError
 from molto.types.normalized import PartDeltaEvent, TextDelta, ThinkingDelta
@@ -374,14 +374,32 @@ def test_span_name_includes_model_when_present():
     assert span_name({}) == "chat"
 
 
+GEN_AI_PROVIDER_NAMES = {
+    "anthropic": "anthropic",
+    "bedrock": "aws.bedrock",
+    "fireworks": "fireworks",
+    "gemini": "gcp.gemini",
+    "openai": "openai",
+    "openrouter": "openrouter",
+    "togetherai": "togetherai",
+    "vllm": "vllm",
+}
+
+
 def test_provider_set_is_pinned_for_gen_ai_naming():
     """Ensures adding a provider forces a decision about its gen_ai.provider.name.
 
-    Molto reports the provider name unchanged. Well-known convention values such as
-    `aws.bedrock` or `gcp.gemini` differ from the obvious Molto names, so a new provider
-    must either match the convention or add a mapping before this test is updated.
+    Well-known convention values such as `aws.bedrock` or `gcp.gemini` differ from
+    the obvious Molto names, so a new provider must either match the convention
+    or add a mapping before this table is updated.
     """
-    assert set(get_args(Provider)) == {"openai", "anthropic", "vllm"}
+    assert set(get_args(LLMProvider)) == set(GEN_AI_PROVIDER_NAMES)
+
+
+@pytest.mark.parametrize(("provider", "expected"), GEN_AI_PROVIDER_NAMES.items())
+def test_provider_reports_its_gen_ai_provider_name(provider: str, expected: str):
+    """Asserts that each provider reports its convention value, or its own name without one."""
+    assert _start({}, provider=provider)["gen_ai.provider.name"] == expected
 
 
 REQUEST = Request("POST", "https://api.openai.com/v1/responses")

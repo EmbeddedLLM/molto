@@ -5,7 +5,7 @@ import pytest
 from openai import NotFoundError
 
 from molto.adapters.openai import OpenAIChatCompletionsAdapter, OpenAIResponsesAdapter
-from molto.providers import PROVIDER_CAPABILITIES, ProviderCapabilities
+from molto.providers import ClientCapabilities
 from molto.types.exceptions import ModelNotFoundError, UnsupportedInput
 from molto.types.normalized import (
     AssistantInput,
@@ -37,8 +37,31 @@ from molto.types.openai_responses import (
     OpenAIResponsesResponse,
 )
 from molto.upstream.openai import OpenAIChatCompletionsClient, OpenAIResponsesClient
+from molto.upstream.registry import LLM_CLIENTS
+from molto.upstream.vllm import VLLMResponsesClient
 
-_CAPABILITIES = PROVIDER_CAPABILITIES["openai"]
+_CAPABILITIES = OpenAIResponsesClient._build_capabilities()
+
+
+@pytest.mark.parametrize(
+    "schema",
+    [
+        {"type": "object", "properties": {"query": {"type": "string"}}},
+        {"type": "object", "properties": {}, "additionalProperties": False},
+    ],
+)
+def test_responses_default_strictness_preserves_schema(schema):
+    """Ensures the strict default neither repairs schemas nor mutates the caller's tool."""
+    request = OpenAIResponsesCreateRequest(
+        model="m",
+        input="Hello",
+        tools=[{"type": "function", "name": "lookup", "parameters": schema}],
+    )
+    original = request.model_dump()
+    normalized = OpenAIResponsesAdapter(_CAPABILITIES).normalize_request(request)
+    assert normalized.tools[0].strict is True
+    assert normalized.tools[0].parameters == schema
+    assert request.model_dump() == original
 
 
 @pytest.mark.parametrize(
@@ -129,7 +152,9 @@ def test_responses_normalizes_assistant_messages_without_flattening_parts():
 
 def test_chat_normalizes_complete_assistant_messages_without_flattening_parts():
     """Ensures Chat retains multipart, reasoning-only, empty, and adjacent assistant messages."""
-    request = OpenAIChatCompletionsAdapter(PROVIDER_CAPABILITIES["vllm"]).normalize_request(
+    request = OpenAIChatCompletionsAdapter(
+        VLLMResponsesClient._build_capabilities()
+    ).normalize_request(
         OpenAIChatCompletionsCreateRequest(
             model="m",
             messages=[
@@ -567,7 +592,7 @@ async def _stream(*events: ModelResponseStreamEvent) -> AsyncIterator[ModelRespo
         yield event
 
 
-def _responses_adapter(capabilities: ProviderCapabilities):
+def _responses_adapter(capabilities: ClientCapabilities):
     adapter = OpenAIResponsesAdapter(capabilities)
     request = adapter.normalize_request(
         OpenAIResponsesCreateRequest(input="Question", model="m", stream=True)
@@ -575,7 +600,7 @@ def _responses_adapter(capabilities: ProviderCapabilities):
     return adapter, request
 
 
-def _chat_adapter(capabilities: ProviderCapabilities):
+def _chat_adapter(capabilities: ClientCapabilities):
     adapter = OpenAIChatCompletionsAdapter(capabilities)
     request = adapter.normalize_request(
         OpenAIChatCompletionsCreateRequest(
@@ -649,7 +674,7 @@ async def test_responses_response_projection_returns_terminal_response() -> None
         request,
     )
 
-    assert type(response) is OpenAIResponsesResponse
+    assert isinstance(response, OpenAIResponsesResponse)
     assert response.id == "resp_123"
     assert response.status == "completed"
     assert response.output[0].content[0].text == "Answer"
@@ -707,7 +732,7 @@ async def test_responses_response_projection_rejects_missing_terminal_event() ->
 
 
 async def test_chat_response_projection_accumulates_projected_chunks() -> None:
-    adapter, request = _chat_adapter(PROVIDER_CAPABILITIES["vllm"])
+    adapter, request = _chat_adapter(VLLMResponsesClient._build_capabilities())
 
     response = await adapter.project_response(
         adapter.project_events(
@@ -814,6 +839,46 @@ async def test_chat_response_projection_handles_completion_without_content() -> 
     assert choice.message.content is None
 
 
+@pytest.mark.parametrize("provider", ["openai", "vllm", "openrouter"])
+@pytest.mark.parametrize(
+    ("part", "deltas", "expected"),
+    [
+        (Thinking(content="", summary=""), [ThinkingDelta(content_delta="raw")], "raw"),
+        (Thinking(content="", summary=""), [ThinkingDelta(summary_delta="summary")], "summary"),
+        (Thinking(content="raw", summary=""), [], "raw"),
+        (Thinking(content="", summary="summary"), [], "summary"),
+    ],
+    ids=["raw-delta", "summary-delta", "raw-start", "summary-start"],
+)
+async def test_chat_projection_carries_either_reasoning_representation(
+    provider, part, deltas, expected
+) -> None:
+    """Ensures Chat reasoning carries raw text or a summary whatever the client classification."""
+    adapter, request = _chat_adapter(LLM_CLIENTS[provider, "responses"]._build_capabilities())
+    completed = Thinking(
+        content=part.content + "".join(delta.content_delta or "" for delta in deltas),
+        summary=part.summary + "".join(delta.summary_delta or "" for delta in deltas),
+    )
+
+    response = await adapter.project_response(
+        adapter.project_events(
+            _stream(
+                _CHAT_START,
+                PartStartEvent(index=0, part=part),
+                *(PartDeltaEvent(index=0, delta=delta) for delta in deltas),
+                PartEndEvent(index=0, part=completed),
+                ResponseEndEvent(
+                    id="chatcmpl_123", created_at=1, model="m", termination_reason="stop"
+                ),
+            ),
+            request,
+        ),
+        request,
+    )
+
+    assert response.choices[0].message.reasoning_content == expected
+
+
 async def test_chat_response_projection_rejects_missing_finish_reason() -> None:
     adapter, request = _chat_adapter(_CAPABILITIES)
 
@@ -834,14 +899,14 @@ async def test_chat_response_projection_rejects_missing_finish_reason() -> None:
     ("capabilities", "part", "added_type", "done_types", "field"),
     [
         (
-            PROVIDER_CAPABILITIES["vllm"],
+            VLLMResponsesClient._build_capabilities(),
             Thinking(content="Raw thought", summary=""),
             "response.content_part.added",
             ("response.reasoning_text.done", "response.content_part.done"),
             "content",
         ),
         (
-            PROVIDER_CAPABILITIES["openai"],
+            OpenAIResponsesClient._build_capabilities(),
             Thinking(content="", summary="Summary", signature="opaque-state"),
             "response.reasoning_summary_part.added",
             ("response.reasoning_summary_text.done", "response.reasoning_summary_part.done"),
@@ -851,7 +916,7 @@ async def test_chat_response_projection_rejects_missing_finish_reason() -> None:
     ids=["raw", "summary"],
 )
 async def test_responses_projection_completes_thinking_text_arriving_without_deltas(
-    capabilities: ProviderCapabilities,
+    capabilities: ClientCapabilities,
     part: Thinking,
     added_type: str,
     done_types: tuple[str, str],
@@ -899,7 +964,7 @@ async def test_responses_projection_completes_thinking_text_arriving_without_del
     ),
     [
         (
-            PROVIDER_CAPABILITIES["openai"],
+            OpenAIResponsesClient._build_capabilities(),
             Thinking(content="", summary="", signature=None),
             (
                 ThinkingDelta(summary_delta="I am"),
@@ -915,7 +980,7 @@ async def test_responses_projection_completes_thinking_text_arriving_without_del
             "summary",
         ),
         (
-            PROVIDER_CAPABILITIES["vllm"],
+            VLLMResponsesClient._build_capabilities(),
             Thinking(content="", summary="", signature=None),
             (
                 ThinkingDelta(content_delta="I am"),
@@ -927,7 +992,7 @@ async def test_responses_projection_completes_thinking_text_arriving_without_del
             "content",
         ),
         (
-            PROVIDER_CAPABILITIES["vllm"],
+            VLLMResponsesClient._build_capabilities(),
             Thinking(content="I", summary="", signature=None),
             (
                 ThinkingDelta(content_delta=" am"),
@@ -942,7 +1007,7 @@ async def test_responses_projection_completes_thinking_text_arriving_without_del
     ids=["summary-empty-start", "raw-empty-start", "raw-non-empty-start"],
 )
 async def test_responses_projection_preserves_streamed_reasoning(
-    capabilities: ProviderCapabilities,
+    capabilities: ClientCapabilities,
     start: Thinking,
     deltas: tuple[ThinkingDelta, ...],
     completed: Thinking,
@@ -977,7 +1042,7 @@ async def test_responses_projection_preserves_streamed_reasoning(
 
 
 async def test_responses_projection_preserves_signature_only_reasoning_snapshots() -> None:
-    adapter, request = _responses_adapter(PROVIDER_CAPABILITIES["openai"])
+    adapter, request = _responses_adapter(OpenAIResponsesClient._build_capabilities())
 
     events = [
         event
@@ -1014,31 +1079,59 @@ async def test_responses_projection_preserves_signature_only_reasoning_snapshots
 
 
 @pytest.mark.parametrize(
-    "deltas",
-    [
-        (
-            ThinkingDelta(content_delta="raw"),
-            ThinkingDelta(summary_delta="summary"),
-        ),
-    ],
+    "capabilities",
+    [OpenAIResponsesClient._build_capabilities(), VLLMResponsesClient._build_capabilities()],
 )
-async def test_responses_projection_rejects_reasoning_outside_capability(
-    deltas: tuple[ThinkingDelta, ...],
+@pytest.mark.parametrize("populated_start", [True, False])
+async def test_responses_projection_preserves_both_text_lifecycles(
+    capabilities, populated_start
 ) -> None:
-    adapter, request = _responses_adapter(_CAPABILITIES)
-
-    with pytest.raises(ValueError, match="cannot contain raw text"):
+    """Ensures each explicit representation has a balanced lifecycle and shares the final signature."""
+    adapter, request = _responses_adapter(capabilities)
+    start = Thinking(
+        content="R" if populated_start else "",
+        summary="S" if populated_start else "",
+        signature="initial",
+    )
+    delta = ThinkingDelta(content_delta="aw", summary_delta="ummary", signature_delta="final")
+    completed = Thinking(content="Raw", summary="Summary", signature="final")
+    events = [
+        event
+        async for event in adapter.project_events(
+            _stream(
+                _RESPONSE_START,
+                PartStartEvent(index=0, part=start),
+                *([PartDeltaEvent(index=0, delta=delta)] if populated_start else []),
+                PartEndEvent(index=0, part=completed),
+                _RESPONSE_END,
+            ),
+            request,
+        )
+    ]
+    assert [
+        (event.type, event.part.text) for event in events if event.type.endswith("part.added")
+    ] == [
+        ("response.content_part.added", start.content),
+        ("response.reasoning_summary_part.added", start.summary),
+    ]
+    assert [(event.type, event.delta) for event in events if event.type.endswith(".delta")] == (
         [
-            event
-            async for event in adapter.project_events(
-                _stream(
-                    _RESPONSE_START,
-                    PartStartEvent(index=0, part=Thinking(content="", summary="")),
-                    *(PartDeltaEvent(index=0, delta=delta) for delta in deltas),
-                ),
-                request,
-            )
+            ("response.reasoning_text.delta", "aw"),
+            ("response.reasoning_summary_text.delta", "ummary"),
         ]
+        if populated_start
+        else []
+    )
+    assert [
+        (event.type, event.part.text) for event in events if event.type.endswith("part.done")
+    ] == [
+        ("response.content_part.done", "Raw"),
+        ("response.reasoning_summary_part.done", "Summary"),
+    ]
+    item = events[-1].response.output[0]
+    assert item.content[0].text == "Raw"
+    assert item.summary[0].text == "Summary"
+    assert item.encrypted_content == "final"
 
 
 @pytest.mark.parametrize(
@@ -1103,23 +1196,6 @@ async def test_responses_projection_preserves_unsigned_summary_completion(
     assert completed.encrypted_content is None
     assert events[-1].type == "response.completed"
     assert events[-1].response.output[0] == completed
-
-
-async def test_responses_projection_rejects_thinking_part_with_content_and_summary() -> None:
-    adapter, request = _responses_adapter(_CAPABILITIES)
-
-    with pytest.raises(ValueError, match="cannot contain both raw reasoning"):
-        [
-            event
-            async for event in adapter.project_events(
-                _stream(
-                    _RESPONSE_START,
-                    PartStartEvent(index=0, part=Thinking(content="", summary="")),
-                    PartEndEvent(index=0, part=Thinking(content="raw", summary="summary")),
-                ),
-                request,
-            )
-        ]
 
 
 async def test_responses_projection_signature_only_delta_defers_to_completed_item() -> None:
@@ -1272,7 +1348,7 @@ async def test_responses_projection_generates_prefixed_item_ids(
             {"role": "assistant", "content": None, "reasoning_content": ""},
         ),
         (
-            PROVIDER_CAPABILITIES["vllm"],
+            VLLMResponsesClient._build_capabilities(),
             Thinking(content="Raw thought", summary=""),
             {"role": "assistant", "content": None, "reasoning_content": "Raw thought"},
         ),
@@ -1299,7 +1375,7 @@ async def test_responses_projection_generates_prefixed_item_ids(
     ],
 )
 async def test_chat_projection_initial_chunk_matches_first_part(
-    capabilities: ProviderCapabilities,
+    capabilities: ClientCapabilities,
     part: Thinking | TextOutput | ToolCall,
     expected_delta: dict,
 ) -> None:
@@ -1378,7 +1454,7 @@ async def test_chat_projection_preserves_non_empty_later_part_starts() -> None:
 async def test_responses_projection_seeds_lifecycle_from_non_empty_part_starts() -> None:
     # A non-empty start snapshot opens the Responses text lifecycle with that
     # text, keeping the stream consistent with the completed item.
-    adapter, request = _responses_adapter(PROVIDER_CAPABILITIES["vllm"])
+    adapter, request = _responses_adapter(VLLMResponsesClient._build_capabilities())
 
     events = [
         event
@@ -1569,3 +1645,112 @@ def test_chat_normalizes_marked_text_arrays_without_merging_parts(role):
     ]
     assert normalized.input == ([AssistantInput(content=parts)] if role == "assistant" else parts)
     assert normalized.prompt_cache == PromptCache(mode="implicit", ttl="30m")
+
+
+@pytest.mark.parametrize("raw_first", [True, False], ids=["raw-first", "summary-first"])
+async def test_chat_reasoning_run_signatures_and_collection(raw_first):
+    """Ensures reasoning streams immediately and signatures flush at their attachment boundaries."""
+    adapter, request = _chat_adapter(
+        ClientCapabilities(
+            thinking="raw", chat_reasoning_field="reasoning", extra_content_namespace="issuer"
+        )
+    )
+    empty = Thinking(content="", summary="")
+    call = ToolCall(tool_call_id="call1", tool_name="lookup", args="{}")
+
+    def reasoning_delta(text, raw):
+        return ThinkingDelta(content_delta=text) if raw else ThinkingDelta(summary_delta=text)
+
+    events = [
+        _CHAT_START,
+        PartStartEvent(index=0, part=empty),
+        PartDeltaEvent(index=0, delta=ThinkingDelta(signature_delta="A")),
+        PartDeltaEvent(index=0, delta=reasoning_delta("1", raw_first)),
+        PartDeltaEvent(index=0, delta=reasoning_delta("other", not raw_first)),
+        PartDeltaEvent(index=0, delta=ThinkingDelta(signature_delta="B")),
+        PartDeltaEvent(index=0, delta=reasoning_delta("2", raw_first)),
+        PartEndEvent(
+            index=0,
+            part=Thinking(
+                content="12" if raw_first else "other",
+                summary="other" if raw_first else "12",
+                signature="B",
+            ),
+        ),
+        PartStartEvent(index=1, part=TextOutput(content="answer")),
+        PartEndEvent(index=1, part=TextOutput(content="answer")),
+        PartStartEvent(index=2, part=Thinking(content="raw", summary="summary", signature="C")),
+        PartEndEvent(index=2, part=Thinking(content="raw!", summary="summary", signature="D")),
+        PartStartEvent(index=3, part=Thinking(content="", summary="", signature="tool-old")),
+        PartDeltaEvent(index=3, delta=ThinkingDelta(signature_delta="tool-final")),
+        PartEndEvent(index=3, part=Thinking(content="", summary="", signature="tool-final")),
+        PartStartEvent(index=4, part=call),
+        PartEndEvent(index=4, part=call),
+        PartStartEvent(index=5, part=Thinking(content="", summary="", signature="E")),
+        PartDeltaEvent(index=5, delta=ThinkingDelta(signature_delta="F")),
+        PartEndEvent(index=5, part=Thinking(content="", summary="", signature="F")),
+        _RESPONSE_END,
+    ]
+    chunks = [chunk async for chunk in adapter.project_events(_stream(*events), request)]
+    deltas = [chunk.choices[0].delta.model_dump(exclude_none=True) for chunk in chunks]
+
+    def extra(token):
+        return {"issuer": {"thought_signature": token}}
+
+    assert deltas == [
+        {"role": "assistant", "reasoning": ""},
+        {"reasoning": "1"},
+        {"reasoning": "2"},
+        {"extra_content": extra("B")},
+        {"content": "answer"},
+        {"reasoning": "raw"},
+        {"reasoning": "!"},
+        {"extra_content": extra("D")},
+        {
+            "tool_calls": [
+                {
+                    "index": 0,
+                    "id": "call1",
+                    "type": "function",
+                    "function": {"name": "lookup", "arguments": "{}"},
+                    "extra_content": extra("tool-final"),
+                }
+            ]
+        },
+        {"extra_content": extra("F")},
+        {},
+    ]
+    # The stock SDK concatenates values from distinct runs at the same field path.
+    result = await adapter.project_response(_stream(*chunks), request)
+    message = result.choices[0].message
+    assert message.reasoning == "12raw!"
+    assert message.extra_content["issuer"]["thought_signature"] == "BDF"
+    assert message.tool_calls[0].extra_content == extra("tool-final")
+
+
+@pytest.mark.parametrize(
+    "part_fields",
+    [
+        {"extra_content": {"google": {"unrecognized": "state"}}},
+        {"prompt_cache_breakpoint": {"mode": "explicit"}},
+    ],
+)
+@pytest.mark.parametrize("parent_marked", [False, True])
+def test_marked_chat_reasoning_validates_nested_state(part_fields, parent_marked):
+    """Ensures a message or part thought marker never hides unsupported per-part state."""
+    part = {"type": "text", "text": "thought", **part_fields}
+    if not parent_marked:
+        google = part.get("extra_content", {}).get("google", {})
+        part["extra_content"] = {"google": {**google, "thought": True}}
+    request = OpenAIChatCompletionsCreateRequest(
+        model="m",
+        messages=[
+            {
+                "role": "assistant",
+                "content": [part],
+                "extra_content": {"google": {"thought": parent_marked}},
+            }
+        ],
+    )
+    with pytest.raises(UnsupportedInput, match="extra_content|cache breakpoint"):
+        OpenAIChatCompletionsAdapter(_CAPABILITIES).normalize_request(request)

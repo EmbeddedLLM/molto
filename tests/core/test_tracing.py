@@ -32,11 +32,12 @@ from molto.configs import ENV_CONFIG
 from molto.core import Molto, MoltoStream, _prefetch_stream, _streams, _traced
 from molto.types.exceptions import ContextLengthExceededError, UnsupportedInput
 from molto.utils.io import json_dumps, json_loads, read_yaml
-from molto.utils.telemetry import ATTRIBUTE_KEYS
+from molto.utils.telemetry import ATTRIBUTE_KEYS, ResolvedRoute
 from molto.utils.test import replay_transport, replayed_outcomes
 from molto.version import __version__
 
 BODY = {"model": "gpt-5", "input": "Hello!"}
+ROUTE = ResolvedRoute("responses", "responses", "openai", "https://api.openai.com/v1")
 # Placed in request content, extensions, headers, and credentials; it must never
 # reach a span.
 CONTENT_MARKER = "secret-content-marker"
@@ -99,7 +100,7 @@ async def _events(*events: str, error: BaseException | None = None) -> AsyncIter
 
 
 async def _trace[ResultT](call: Callable[[], Awaitable[ResultT]]) -> ResultT:
-    return await _traced("responses", "responses", "openai", None, BODY, lambda _: call())
+    return await _traced(ROUTE, BODY, lambda _: call())
 
 
 async def _traced_stream(events: AsyncIterator[str]) -> MoltoStream[str]:

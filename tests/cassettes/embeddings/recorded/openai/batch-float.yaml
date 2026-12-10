@@ -1,0 +1,59 @@
+filename: 2026-12-09-01a25b2d-0d4f-70c3-a4e1-62fd08423b61
+request:
+  body:
+    dimensions: 8
+    encoding_format: float
+    input:
+    - A query about documents.
+    - Documents answer the query.
+    model: text-embedding-3-small
+    user: molto-public-embedding-fixture
+  headers:
+    accept: application/json
+    accept-encoding: gzip, deflate
+    authorization: Bearer ***
+    connection: keep-alive
+    content-length: '182'
+    content-type: application/json
+    user-agent: OpenAI/Python 2.53.0
+  method: POST
+  path: /v1/embeddings
+  query_params: {}
+request_id: 01a25b2d-0d4f-70c3-a4e1-62fd08423b61
+response:
+  body:
+    data:
+    - embedding:
+      - -0.1551513671875
+      - 0.69384765625
+      - 0.50537109375
+      - -0.006134033203125
+      - 0.345947265625
+      - 0.2200927734375
+      - -0.2022705078125
+      - 0.1739501953125
+      index: 0
+      object: embedding
+    - embedding:
+      - -0.27587890625
+      - 0.76416015625
+      - 0.29248046875
+      - 0.1402587890625
+      - 0.462646484375
+      - 0.1280517578125
+      - -0.061737060546875
+      - -0.0234375
+      index: 1
+      object: embedding
+    model: text-embedding-3-small
+    object: list
+    usage:
+      prompt_tokens: 10
+      total_tokens: 10
+  headers:
+    connection: keep-alive
+    content-type: application/json
+    x-request-id: req_a781dae7337a464b8462d7ba7d82a1dc
+  status_code: 200
+timestamp: '2026-12-09T14:20:08.911227+00:00'
+upstream_url: https://api.openai.com/v1/embeddings

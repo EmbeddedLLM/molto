@@ -22,7 +22,7 @@ from opentelemetry.trace import Span
 from opentelemetry.util.types import AttributeValue
 from pydantic import BaseModel
 
-from molto.providers import Endpoint, Provider
+from molto.providers import LLMEndpoint, LLMProvider
 from molto.types.anthropic_messages import AnthropicMessagesResponse, AnthropicMessagesStreamEvent
 from molto.types.exceptions import APIException
 from molto.types.normalized import (
@@ -131,12 +131,20 @@ OPERATION_CHAT = "chat"
 # Downstream request fields holding the output-token limit, in precedence order.
 # Chat Completions still accepts the deprecated `max_tokens`. The first field with an
 # integer value wins, so a mistyped preferred field does not hide a valid fallback.
-_MAX_TOKENS_FIELDS: dict[Endpoint, tuple[str, ...]] = {
+_MAX_TOKENS_FIELDS: dict[LLMEndpoint, tuple[str, ...]] = {
     "responses": ("max_output_tokens",),
     "chat/completions": ("max_completion_tokens", "max_tokens"),
     "messages": ("max_tokens",),
 }
 _DEFAULT_PORTS = {"http": 80, "https": 443}
+
+# Well-known `gen_ai.provider.name` values that differ from Molto's provider names.
+# Backends group spans by these values, so a provider with a convention value must use it.
+# Providers without one are reported unchanged, as the conventions allow.
+_GEN_AI_PROVIDER_NAMES: dict[LLMProvider, str] = {
+    "bedrock": "aws.bedrock",
+    "gemini": "gcp.gemini",
+}
 
 
 def get_tracer() -> trace.Tracer:
@@ -157,13 +165,13 @@ class ResolvedRoute:
     Attributes:
         protocol: Downstream protocol, from the coordinator.
         endpoint: Effective upstream endpoint.
-        provider: Resolved provider, reported unchanged as `gen_ai.provider.name`.
+        provider: Resolved provider, reported as `gen_ai.provider.name`.
         base_url: Effective upstream base URL: the caller's, or the client's default.
     """
 
-    protocol: Endpoint
-    endpoint: Endpoint
-    provider: Provider
+    protocol: LLMEndpoint
+    endpoint: LLMEndpoint
+    provider: LLMProvider
     base_url: str
 
 
@@ -179,7 +187,7 @@ def start_attributes(
     """
     attributes: dict[str, AttributeValue] = {
         GEN_AI_OPERATION_NAME: OPERATION_CHAT,
-        GEN_AI_PROVIDER_NAME: route.provider,
+        GEN_AI_PROVIDER_NAME: _GEN_AI_PROVIDER_NAMES.get(route.provider, route.provider),
         MOLTO_DOWNSTREAM_PROTOCOL: route.protocol,
         MOLTO_UPSTREAM_ENDPOINT: route.endpoint,
         MOLTO_ROUTE: "native" if route.protocol == route.endpoint else "translated",

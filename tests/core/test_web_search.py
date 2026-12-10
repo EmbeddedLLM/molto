@@ -1008,13 +1008,16 @@ def _history(protocol: Protocol, search: bool) -> list[dict[str, Any]]:
         (downstream, upstream, search)
         for downstream, upstream in SEARCH_ROUTES
         for search in (False, True)
+        # Responses search history without Anthropic state is forwarded for the provider
+        # to reject; test_recorded_history_forwards_missing_search_state_to_provider covers it.
         if not (search and downstream == "chat/completions")
+        and not (search and (downstream, upstream) == ("responses", "messages"))
     ],
 )
 async def test_fixed_route_followup_history(
     downstream: Protocol, upstream: Protocol, stream: bool, search: bool
 ):
-    """Ensures native and compatible-provider followups preserve reduced history and placeholders."""
+    """Ensures followups preserve history on every fixed search route."""
     body, expected = _request_pair(downstream, upstream, stream)
     body_key = "input" if downstream == "responses" else "messages"
     expected_key = "input" if upstream == "responses" else "messages"
@@ -1049,9 +1052,6 @@ async def test_fixed_route_followup_history(
                 body=body,
                 endpoint=upstream,
                 api_key="test-api-key",
-                provider="openai"
-                if downstream == "responses" and upstream == "messages" and search
-                else None,
             )
             if stream:
                 _ = [event async for event in result]
@@ -1566,7 +1566,7 @@ async def test_synthetic_pause_has_no_invented_result(stream: bool, downstream: 
 async def test_synthetic_citation_boundaries_match_sdk_and_history(
     stream: bool, timing: str, text, ranges, expected_text, associations
 ):
-    """Ensures SDK attribution and exact text survive output and compatible-provider history projection."""
+    """Ensures citation boundaries survive output and history with required Anthropic state."""
     citations = [
         {
             "type": "url_citation",
@@ -1655,9 +1655,26 @@ async def test_synthetic_citation_boundaries_match_sdk_and_history(
         expected_body=expected_request,
         requests=requests,
     ) as http_client:
-        followup = await Molto(http_client=http_client).responses(
-            body=body, endpoint="messages", provider="openai", api_key="test-api-key"
-        )
+        molto = Molto(http_client=http_client)
+        # Synthetic opaque state exercises history projection, not provider acceptance.
+        for index, citation in enumerate(history["content"][0]["annotations"]):
+            projected = next(
+                item
+                for block in expected_request["messages"][-2]["content"]
+                for item in block.get("citations", [])
+                if item["url"] == citation["url"]
+            )
+            citation["extra_content"] = {
+                "anthropic": {
+                    "encrypted_index": f"synthetic-index-{index}",
+                    "cited_text": projected["cited_text"],
+                }
+            }
+            for block in expected_request["messages"][-2]["content"]:
+                for item in block.get("citations", []):
+                    if item["url"] == citation["url"]:
+                        item["encrypted_index"] = f"synthetic-index-{index}"
+        followup = await molto.responses(body=body, endpoint="messages", api_key="test-api-key")
         if stream:
             _ = [event async for event in followup]
     assert len(requests) == 1
@@ -2081,7 +2098,7 @@ async def test_synthetic_multiple_responses_text_parts_have_local_offsets(
 async def test_search_history_reaches_sdk_error_boundary(
     downstream: Protocol, upstream: Protocol, stream: bool
 ):
-    """Ensures native and compatible-provider reduced history retains recorded SDK error parity."""
+    """Ensures representable search history reaches the recorded SDK error boundary."""
     body, expected = _request_pair(downstream, upstream, stream)
     for request, protocol in ((body, downstream), (expected, upstream)):
         key = "input" if protocol == "responses" else "messages"
@@ -2090,6 +2107,22 @@ async def test_search_history_reaches_sdk_error_boundary(
                 {"role": "user", "content": [{"type": "input_text", "text": request[key]}]}
             ]
         request[key].extend(_history(protocol, True))
+    if downstream == "responses" and upstream == "messages":
+        # These synthetic values satisfy local continuation requirements; the
+        # recorded invalid-request response remains the SDK error reference.
+        body["input"][-3]["action"]["sources"][0]["extra_content"] = {
+            "anthropic": {"encrypted_content": "synthetic-content"}
+        }
+        citation = body["input"][-2]["content"][0]["annotations"][0]
+        citation["extra_content"] = {
+            "anthropic": {
+                "encrypted_index": "synthetic-index",
+                "cited_text": body["input"][-2]["content"][0]["text"],
+            }
+        }
+        blocks = expected["messages"][-2]["content"]
+        blocks[1]["content"][0]["encrypted_content"] = "synthetic-content"
+        blocks[2]["citations"][0]["encrypted_index"] = "synthetic-index"
     error_path = _matched_cassette_path("error-invalid_request_error", upstream, "stream-00.yaml")
     error_type = AnthropicBadRequestError if upstream == "messages" else OpenAIBadRequestError
     async with _get_http_client([error_path], upstream, expected_body=expected) as http_client:
@@ -2110,9 +2143,6 @@ async def test_search_history_reaches_sdk_error_boundary(
                 body=body,
                 endpoint=upstream,
                 api_key="test-api-key",
-                provider="openai"
-                if downstream == "responses" and upstream == "messages"
-                else None,
             )
             if stream:
                 _ = [event async for event in result]

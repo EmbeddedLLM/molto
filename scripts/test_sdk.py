@@ -12,13 +12,13 @@ IMAGE_DATA = base64.b64encode(IMAGE_PATH.read_bytes()).decode("ascii")
 IMAGE_URL = f"data:image/png;base64,{IMAGE_DATA}"
 
 openai_client = AsyncOpenAI(
-    api_key=ENV_CONFIG.openai_api_key_plain,
+    api_key=ENV_CONFIG.openai_api_key.get_secret_value(),
     base_url="http://localhost:8080/v1/v2",
-    # api_key=ENV_CONFIG.deepseek_api_key_plain,
+    # api_key=ENV_CONFIG.deepseek_api_key.get_secret_value(),
     # base_url="https://api.deepseek.com",
 )
 anthropic_client = AsyncAnthropic(
-    api_key=ENV_CONFIG.anthropic_api_key_plain,
+    api_key=ENV_CONFIG.anthropic_api_key.get_secret_value(),
     base_url="http://localhost:8080",
     # base_url="https://api.anthropic.com",
 )

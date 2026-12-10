@@ -1,0 +1,42 @@
+filename: 2026-12-09-01a25b2d-1046-7302-9a48-5adecd827077
+request:
+  body:
+    dimensions: 8
+    encoding_format: base64
+    input:
+    - A query about documents.
+    - Documents answer the query.
+    model: text-embedding-3-small
+  headers:
+    accept: application/json
+    accept-encoding: gzip, deflate
+    authorization: Bearer ***
+    connection: keep-alive
+    content-length: '143'
+    content-type: application/json
+    user-agent: OpenAI/Python 2.53.0
+  method: POST
+  path: /v1/embeddings
+  query_params: {}
+request_id: 01a25b2d-1046-7302-9a48-5adecd827077
+response:
+  body:
+    data:
+    - embedding: AGAfvgCgMT8AYAE/AMDSuwAgsT4AwGE+AGBPvgBAMT4=
+      index: 0
+      object: embedding
+    - embedding: AGCNvgCgQz8AoJU+AIAPPgDA7D4AIAM+AKB+vQDAwbw=
+      index: 1
+      object: embedding
+    model: text-embedding-3-small
+    object: list
+    usage:
+      prompt_tokens: 10
+      total_tokens: 10
+  headers:
+    connection: keep-alive
+    content-type: application/json
+    x-request-id: req_743407c694604399b163c484c3d83ca4
+  status_code: 200
+timestamp: '2026-12-09T14:20:09.670959+00:00'
+upstream_url: https://api.openai.com/v1/embeddings

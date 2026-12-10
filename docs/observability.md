@@ -104,7 +104,7 @@ Molto resolves these values before transport.
 | Key | Value |
 | --- | --- |
 | `gen_ai.operation.name` | `chat` |
-| `gen_ai.provider.name` | Resolved `provider`: `openai`, `anthropic`, or `vllm` |
+| `gen_ai.provider.name` | Resolved `provider`, with `bedrock` reported as `aws.bedrock` and `gemini` as `gcp.gemini` |
 | `gen_ai.request.model` | Request `model` |
 | `gen_ai.request.max_tokens`, `gen_ai.request.temperature`, `gen_ai.request.top_p` | Request fields, only when set with the expected type |
 | `gen_ai.request.top_k` | Request `top_k`, only when set as an integer |
@@ -123,7 +123,7 @@ Molto's request types define `top_k` only on Messages, and `seed`, `n`, and the 
 
 The conventions also define `gen_ai.request.stop_sequences`. Molto does not record it: stop sequences are caller-written text, and spans carry no request content (see [Content and privacy](#content-and-privacy)).
 
-`vllm` is not a well-known `gen_ai.provider.name` value; the conventions allow a custom value for other providers. Molto has no separate `molto.provider` attribute, because it would duplicate this value and `server.address` already identifies the host.
+`bedrock` and `gemini` are reported as their well-known `gen_ai.provider.name` values, `aws.bedrock` and `gcp.gemini`. `fireworks`, `openrouter`, `togetherai`, and `vllm` have no well-known value, so they are reported unchanged; the conventions allow a custom value for other providers. Molto has no separate `molto.provider` attribute, because it would duplicate this value and `server.address` already identifies the host.
 
 ### Attributes known at end
 

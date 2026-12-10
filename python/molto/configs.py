@@ -1,7 +1,8 @@
 import sys
+from typing import Annotated
 
 from loguru import logger
-from pydantic import SecretStr
+from pydantic import AliasChoices, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 MIN_HS256_SECRET_BYTES = 32
@@ -24,35 +25,18 @@ class EnvConfig(BaseSettings):
     molto_log_level_stderr: str = "INFO"
     # External services
     anthropic_api_key: SecretStr = ""
+    aws_bearer_token_bedrock: Annotated[
+        SecretStr,
+        Field(validation_alias=AliasChoices("aws_bearer_token_bedrock", "BEDROCK_API_KEY")),
+    ] = ""
+    cohere_api_key: SecretStr = ""
     deepseek_api_key: SecretStr = ""
+    fireworks_api_key: SecretStr = ""
     gemini_api_key: SecretStr = ""
     openai_api_key: SecretStr = ""
     openrouter_api_key: SecretStr = ""
     together_ai_api_key: SecretStr = ""
-
-    @property
-    def anthropic_api_key_plain(self) -> str:
-        return self.anthropic_api_key.get_secret_value()
-
-    @property
-    def deepseek_api_key_plain(self) -> str:
-        return self.deepseek_api_key.get_secret_value()
-
-    @property
-    def gemini_api_key_plain(self) -> str:
-        return self.gemini_api_key.get_secret_value()
-
-    @property
-    def openai_api_key_plain(self) -> str:
-        return self.openai_api_key.get_secret_value()
-
-    @property
-    def openrouter_api_key_plain(self) -> str:
-        return self.openrouter_api_key.get_secret_value()
-
-    @property
-    def together_ai_api_key_plain(self) -> str:
-        return self.together_ai_api_key.get_secret_value()
+    voyage_api_key: SecretStr = ""
 
 
 ENV_CONFIG = EnvConfig()

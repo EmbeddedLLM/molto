@@ -5,13 +5,18 @@ from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal, cast
+from typing import Literal, cast, get_args
 
-from molto.providers import DEFAULT_PROVIDER_BY_ENDPOINT, PROVIDER_CAPABILITIES, Endpoint, Provider
+from molto.providers import (
+    DEFAULT_LLM_PROVIDER,
+    LLMEndpoint,
+    LLMProvider,
+    ReasoningRepresentation,
+)
 
 CASSETTE_DIR = Path(__file__).parent / "cassettes"
 Mode = Literal["stream", "non_stream"]
-PROTOCOLS: tuple[Endpoint, ...] = ("responses", "chat/completions", "messages")
+PROTOCOLS: tuple[LLMEndpoint, ...] = ("responses", "chat/completions", "messages")
 ENCRYPTED_SCENARIOS = (
     "reasoning_encrypted",
     "input_image_with_reasoning_encrypted",
@@ -26,6 +31,7 @@ SCENARIO_PROTOCOLS = dict.fromkeys(
         "input_image_remote_url",
         "tool_call",
         "tool_call_choice",
+        "tool_call_complex",
         "tool_call_parallel",
         "tool_call_image_result_parallel",
         "prompt_cache_implicit",
@@ -38,7 +44,7 @@ SCENARIO_PROTOCOLS = dict.fromkeys(
 SCENARIO_PROTOCOLS.update(dict.fromkeys(ENCRYPTED_SCENARIOS, ("responses", "messages")))
 # Provider features without a translation contract. Their recordings may only
 # prove native passthrough, so they are rejected anywhere outside `native/`.
-NATIVE_SCENARIO_PROTOCOLS: dict[str, tuple[Endpoint, ...]] = {
+NATIVE_SCENARIO_PROTOCOLS: dict[str, tuple[LLMEndpoint, ...]] = {
     "response_format_json_object": ("chat/completions",),
     "response_format_json_schema": ("chat/completions",),
     "text_format_json_schema": ("responses",),
@@ -58,10 +64,22 @@ _FILENAME = re.compile(
 class Cassette:
     path: Path
     scenario: str
-    provider: Provider
-    endpoint: Endpoint
+    provider: LLMProvider
+    endpoint: LLMEndpoint
     mode: Mode
     turn: int
+
+
+# The generic matched and native runners use each SDK's default URL and pass the
+# recorded body to the SDK unchanged. Other providers need a recorded URL or
+# request extensions that only the `upstream_ir/` runner restores.
+# Each value is the reasoning classification that provider's clients declare,
+# which the raw and encrypted reasoning scenarios require.
+GENERIC_REPLAY_THINKING: dict[LLMProvider, ReasoningRepresentation] = {
+    "openai": "summary",
+    "anthropic": "summary",
+    "vllm": "raw",
+}
 
 
 def parse_cassette(path: Path) -> Cassette:
@@ -71,15 +89,13 @@ def parse_cassette(path: Path) -> Cassette:
             f"Invalid cassette filename {path}; expected provider-endpoint-mode-turn.yaml"
         )
     provider = match["provider"]
-    if provider not in PROVIDER_CAPABILITIES:
-        raise ValueError(
-            f"Unsupported provider profile {provider!r} in {path}; update PROVIDER_CAPABILITIES"
-        )
+    if provider not in get_args(LLMProvider):
+        raise ValueError(f"Unsupported provider {provider!r} in {path}; update LLMProvider")
     return Cassette(
         path,
         path.parent.name,
-        cast(Provider, provider),
-        cast(Endpoint, match["endpoint"].replace("chat_completions", "chat/completions")),
+        cast(LLMProvider, provider),
+        cast(LLMEndpoint, match["endpoint"].replace("chat_completions", "chat/completions")),
         cast(Mode, match["mode"]),
         int(match["turn"]),
     )
@@ -88,8 +104,8 @@ def parse_cassette(path: Path) -> Cassette:
 @dataclass(frozen=True)
 class Conversation:
     scenario: str
-    provider: Provider
-    endpoint: Endpoint
+    provider: LLMProvider
+    endpoint: LLMEndpoint
     mode: Mode
     cassettes: tuple[Cassette, ...]
 
@@ -111,7 +127,9 @@ def discover_conversations(
 ) -> tuple[Conversation, ...]:
     """Inspect only scenario directories directly inside the requested root."""
     selected = None if scenarios is None else set(scenarios)
-    grouped: dict[tuple[str, Provider, Endpoint, Mode], dict[int, Cassette]] = defaultdict(dict)
+    grouped: dict[tuple[str, LLMProvider, LLMEndpoint, Mode], dict[int, Cassette]] = defaultdict(
+        dict
+    )
     for path in sorted(root.glob("*/*.yaml")):
         if selected is not None and path.parent.name not in selected:
             continue
@@ -136,10 +154,10 @@ def discover_conversations(
 def select_conversation(
     conversations: Iterable[Conversation],
     scenario: str,
-    endpoint: Endpoint,
+    endpoint: LLMEndpoint,
     mode: Mode,
     *,
-    provider: Provider | None = None,
+    provider: LLMProvider | None = None,
 ) -> Conversation:
     candidates = [
         conversation
@@ -147,7 +165,7 @@ def select_conversation(
         if (conversation.scenario, conversation.endpoint, conversation.mode)
         == (scenario, endpoint, mode)
     ]
-    preferred = provider or DEFAULT_PROVIDER_BY_ENDPOINT[endpoint]
+    preferred = provider or DEFAULT_LLM_PROVIDER[endpoint]
     for conversation in candidates:
         if conversation.provider == preferred:
             return conversation
@@ -170,7 +188,7 @@ class RouteCase:
         return f"{self.downstream.id}-via-{self.upstream.provider}-{self.upstream.endpoint}"
 
 
-def _matched_issuer(conversation: Conversation) -> Provider:
+def _matched_issuer(conversation: Conversation) -> LLMProvider:
     # Only the curated Messages fixtures use the anthropic label for
     # OpenAI-issued opaque state. This is not a cross-provider contract.
     if conversation.endpoint == "messages" and conversation.provider == "anthropic":
@@ -182,7 +200,7 @@ def route_cases(
     conversations: Iterable[Conversation],
     scenario: str,
     mode: Mode,
-    routes: Iterable[tuple[Endpoint, Endpoint]],
+    routes: Iterable[tuple[LLMEndpoint, LLMEndpoint]],
 ) -> tuple[RouteCase, ...]:
     """Vary upstream providers against deterministic companions, never provider products."""
     selected = [c for c in conversations if c.scenario == scenario and c.mode == mode]
@@ -226,7 +244,12 @@ def public_conversations(root: Path) -> tuple[Conversation, ...]:
             raise ValueError(f"Error scenario in {root}; use matched error assertions instead")
         if conversation.endpoint not in scenario_protocols[scenario]:
             raise ValueError(f"Unsupported endpoint in {conversation.id}")
-        thinking = PROVIDER_CAPABILITIES[conversation.provider].thinking
+        thinking = GENERIC_REPLAY_THINKING.get(conversation.provider)
+        if thinking is None:
+            raise ValueError(
+                f"Unsupported provider in {conversation.id}; "
+                "replay its recordings from upstream_ir/"
+            )
         if (scenario == "reasoning_raw" and thinking != "raw") or (
             scenario in ENCRYPTED_SCENARIOS and thinking != "summary"
         ):
@@ -237,7 +260,13 @@ def public_conversations(root: Path) -> tuple[Conversation, ...]:
             root.name == "matched"
             and conversation.mode == "non_stream"
             and scenario
-            not in {"simple_text", "sampling_tests", "reasoning_encrypted", "web_search"}
+            not in {
+                "simple_text",
+                "sampling_tests",
+                "reasoning_encrypted",
+                "tool_call_complex",
+                "web_search",
+            }
         ):
             raise ValueError(
                 f"Unsupported matched response mode in {conversation.id}; add scenario assertions"
@@ -261,7 +290,7 @@ NATIVE_CONVERSATIONS = public_conversations(CASSETTE_DIR / "native")
 
 
 def matcher_pairs(
-    scenario: str, endpoint: Endpoint, mode: Mode = "stream"
+    scenario: str, endpoint: LLMEndpoint, mode: Mode = "stream"
 ) -> tuple[tuple[int, Path, Path], ...]:
     return tuple(
         (source.turn, source.path, reference.path)

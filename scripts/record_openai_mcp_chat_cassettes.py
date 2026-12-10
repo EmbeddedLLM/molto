@@ -169,11 +169,14 @@ def main(argv: list[str] | None = None) -> int:
     ]
 
     step1_run_id = _utc_run_id(f"{args.run_prefix}-step1")
+    # The proxy records each attempt, so an SDK retry would add a second cassette
+    # and hide the original failure.
     client1 = OpenAI(
         api_key=api_key,
         base_url=args.base_url,
         default_headers={"x-run-id": step1_run_id},
         timeout=600,
+        max_retries=0,
     )
     step1_messages: list[dict[str, Any]] = [
         {
@@ -237,6 +240,7 @@ def main(argv: list[str] | None = None) -> int:
         base_url=args.base_url,
         default_headers={"x-run-id": step2_run_id},
         timeout=600,
+        max_retries=0,
     )
     _ = _stream_chat_and_collect(
         client2,
