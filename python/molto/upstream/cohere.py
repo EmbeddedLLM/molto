@@ -67,6 +67,7 @@ class RerankClient(BaseRerankClient):
 
     async def native_response(self, body: dict[str, Any]) -> RerankResponse:
         # Molto merges `extra_body` itself, so the effective documents are known here.
+        # `extra_body` is sent unchanged, as on the other native routes.
         body = {**body, **(self._extra_body or {})}
         result = RerankResponse.model_validate(await self._post(body))
         documents = body.get("documents")
