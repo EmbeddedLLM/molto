@@ -2,7 +2,7 @@
 
 `await Molto.rerank(...)` accepts a Cohere v2 Rerank request and returns a Cohere v2 Rerank result as Molto's `RerankResponse`. OpenAI has no rerank API, so Cohere v2 Rerank is the canonical contract. Molto does not stream, split document batches, chunk documents, normalize scores, or break ties. One call sends one upstream HTTP request. The route uses the OpenAI SDK transport, which may retry a failed request.
 
-This guide covers the routes implemented so far: the native Cohere v2 Rerank protocol for Cohere and vLLM, and the translated `voyage/rerank` and `jina/rerank` routes for VoyageAI and Jina AI. Infinity is tracked in [issue #94](https://github.com/EmbeddedLLM/molto/issues/94). The VoyageAI and Jina AI routes are tested against live recordings of `rerank-2.5-lite` and `jina-reranker-v2-base-multilingual`.
+This guide covers the routes implemented so far: the native Cohere v2 Rerank protocol for Cohere and vLLM, and the translated `voyage/rerank` and `jina/rerank` routes for VoyageAI and Jina AI. Infinity is tracked in [issue #94](https://github.com/EmbeddedLLM/molto/issues/94). The Cohere, VoyageAI, and Jina AI routes are tested against live recordings of `rerank-v3.5`, `rerank-2.5-lite`, and `jina-reranker-v2-base-multilingual`. The vLLM route has no recording yet.
 
 ## Public contract
 
@@ -58,6 +58,8 @@ Jina truncates a document that is longer than the model's context instead of rej
 ## Response fidelity
 
 `RerankResponse` mirrors Cohere's `V2RerankResponse`: optional `id`, `results` of `index` and `relevance_score`, and optional `meta`. Like the Cohere SDK models, it keeps fields it does not model, so vLLM's echoed `document`, `model`, and `usage`, and Cohere's `relevant_spans`, are returned unchanged.
+
+For Cohere, the recordings show that `RerankResponse` returns the exact body Cohere sent, including `meta.api_version`. Cohere truncates a document longer than the model's context instead of rejecting it, and rejects `top_n: 0` with a `400`. Molto accepts `top_n: 0` and lets the provider decide, because the vLLM 0.33.0 source treats it as "return every document". No vLLM recording confirms this yet.
 
 Results keep the upstream order and raw scores. Each `index` refers to the request's `documents`, including duplicate texts and `top_n` subsets. A response with a duplicate or negative index fails with `ValueError`. When the effective `documents` is a list, an index outside it also fails. Other native document forms, such as vLLM multimodal content, are validated by the provider.
 
