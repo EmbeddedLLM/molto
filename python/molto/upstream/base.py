@@ -32,6 +32,7 @@ from molto.types.openai_embeddings import (
     BaseEmbeddingsCreateRequest,
     OpenAIEmbeddingsResponse,
 )
+from molto.types.rerank import RerankResult
 
 
 class BaseHTTPClient:
@@ -281,6 +282,21 @@ class BasePostClient(BaseHTTPClient):
             )
         except Exception as error:
             self._handle_error(error)
+
+
+class BaseRerankClient(BasePostClient):
+    """Rerank output checks."""
+
+    @staticmethod
+    def _check_indices(results: list[RerankResult], document_count: int | None) -> None:
+        """Reject duplicate or out-of-range indices, which would score the wrong document.
+
+        `None` means Molto cannot count the documents, so only the upper bound is skipped.
+        """
+        indices = [item.index for item in results]
+        limit = float("inf") if document_count is None else document_count
+        if len(set(indices)) != len(indices) or not all(0 <= index < limit for index in indices):
+            raise ValueError("Rerank response indices do not match the requested documents.")
 
 
 class BaseEmbeddingsClient(BasePostClient):

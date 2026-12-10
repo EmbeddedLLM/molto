@@ -1,6 +1,13 @@
 """Explicit client selection for every accepted provider/protocol combination."""
 
-from molto.providers import EmbeddingEndpoint, EmbeddingProvider, LLMEndpoint, LLMProvider
+from molto.providers import (
+    EmbeddingEndpoint,
+    EmbeddingProvider,
+    LLMEndpoint,
+    LLMProvider,
+    RerankEndpoint,
+    RerankProvider,
+)
 from molto.upstream.anthropic import AnthropicMessagesClient
 from molto.upstream.base import BaseLLMClient
 from molto.upstream.bedrock import (
@@ -8,7 +15,7 @@ from molto.upstream.bedrock import (
     BedrockMessagesClient,
     BedrockResponsesClient,
 )
-from molto.upstream.cohere import CohereEmbeddingsClient
+from molto.upstream.cohere import CohereEmbeddingsClient, CohereRerankClient, RerankClient
 from molto.upstream.fireworks import FireworksChatCompletionsClient, FireworksResponsesClient
 from molto.upstream.gemini import GeminiChatCompletionsClient
 from molto.upstream.infinity import InfinityEmbeddingsClient
@@ -24,6 +31,7 @@ from molto.upstream.vllm import (
     VLLMChatCompletionsClient,
     VLLMEmbeddingsClient,
     VLLMMessagesClient,
+    VLLMRerankClient,
     VLLMResponsesClient,
 )
 from molto.upstream.voyageai import VoyageAIEmbeddingsClient
@@ -55,4 +63,9 @@ EMBEDDING_CLIENTS: dict[
     ("vllm", "embeddings"): VLLMEmbeddingsClient,
     ("cohere", "cohere/embed"): CohereEmbeddingsClient,
     ("voyageai", "voyage/embeddings"): VoyageAIEmbeddingsClient,
+}
+
+RERANK_CLIENTS: dict[tuple[RerankProvider, RerankEndpoint], type[RerankClient]] = {
+    ("cohere", "rerank"): CohereRerankClient,
+    ("vllm", "rerank"): VLLMRerankClient,
 }

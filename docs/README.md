@@ -11,6 +11,8 @@ Conversational streaming and non-streaming requests are supported on native and 
 
 `Molto.embeddings()` provides a separate OpenAI-shaped dense embedding API, with native OpenAI-compatible transport and Cohere/VoyageAI translation. It does not use conversational messages or streams. See the [five-provider support matrix, examples, and evidence limits](embeddings.md).
 
+`Molto.rerank()` provides a separate reranking API in the Cohere v2 Rerank shape. It does not use conversational messages or streams. See [Reranking](rerank.md).
+
 ## Cross-protocol contract
 
 > For cross protocol, Molto is strict during input validation but lenient during output handling. Every accepted input field must be effected, and any output stemming from an accepted input set must be tolerated.
@@ -41,6 +43,7 @@ The public method selects the protocol returned to the application. The `endpoin
 | OpenAI Chat Completions | `Molto.chat_completions()` | `chat/completions` | OpenAI `ChatCompletionChunk` values | OpenAI SDK `ChatCompletion` | [OpenAI Chat Completions](protocols/openai-chat-completions.md) |
 | Anthropic Messages | `Molto.messages()` | `messages` | Anthropic Messages SDK events | Anthropic SDK `Message` | [Anthropic Messages](protocols/anthropic-messages.md) |
 | OpenAI Embeddings | `Molto.embeddings()` | `embeddings` | Not supported | OpenAI SDK `CreateEmbeddingResponse` | [Embeddings](embeddings.md) |
+| Cohere v2 Rerank | `Molto.rerank()` | `rerank` | Not supported | Molto `RerankResponse` | [Reranking](rerank.md) |
 
 Use Responses when an application benefits from typed output items and a rich streaming lifecycle. Use Chat Completions for applications built around the widely supported `messages` and choice-delta interface. Use Messages for applications that need the Anthropic SDK contract and its content-block model. The selected upstream endpoint does not have to match that choice.
 

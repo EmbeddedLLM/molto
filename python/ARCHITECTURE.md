@@ -145,6 +145,14 @@ Embedding clients normalize recognized failures as `APIException`, like the conv
 
 This path does not tokenize, truncate, split batches, pool vectors, or emulate asynchronous provider jobs. Multimodal inputs, contextual groups, sparse outputs, quantized vectors, and multiple vectors per input are outside the declared dense text contract. The request models cannot express them, and output validation rejects results that are not one dense vector per item. Molto does not inspect `extra_body` for them. It introduces no conversational IR fields or events.
 
+## Reranking
+
+Rerank routes have their own `RerankEndpoint` and `RerankProvider` types and a `RERANK_CLIENTS` registry, separate from the conversational and embedding ones. OpenAI has no rerank API, so the canonical protocol is Cohere v2 Rerank: `rerank` selects it. The coordinator follows the embedding route: it rejects unregistered pairs with `ValueError`, accepts a dictionary or the client's `REQUEST_MODEL`, and projects errors with `raise_openai_error()`.
+
+`BaseRerankRequest` tracks the pinned Cohere SDK's `ClientV2.rerank` body parameters, with string documents only. Molto owns `RerankResponse` instead of aliasing the Cohere SDK, which is not a dependency. Like the Cohere SDK models, the response models keep unmodeled fields, so native provider extensions survive.
+
+`BaseRerankClient` extends `BasePostClient` with the rerank index check: indices must be distinct, non-negative, and within the documents when Molto can count them. Results keep the upstream order, raw scores, and ties. `RerankClient` in `cohere.py` is the shared Cohere v2 wire implementation. It merges `extra_body` into the native body itself and sends it through `AsyncOpenAI.post()`. `CohereRerankClient` adds `COHERE_API_KEY`, and `VLLMRerankClient` in `vllm.py` requires an explicit destination and names no key.
+
 ## Orchestration facade and coordinators
 
 `Molto` is expected to expose one coordinator method per downstream protocol:

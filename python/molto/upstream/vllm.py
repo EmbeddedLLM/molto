@@ -1,6 +1,7 @@
 """vLLM protocol clients sharing the canonical wire implementations."""
 
 from molto.upstream.anthropic import MessagesClient
+from molto.upstream.cohere import RerankClient
 from molto.upstream.openai import ChatCompletionsClient, EmbeddingsClient, ResponsesClient
 
 
@@ -25,5 +26,11 @@ class VLLMMessagesClient(MessagesClient):
 
 class VLLMEmbeddingsClient(EmbeddingsClient):
     """vLLM embeddings using the shared Embeddings implementation."""
+
+    REQUIRES_BASE_URL = True
+
+
+class VLLMRerankClient(RerankClient):
+    """vLLM's Cohere-compatible rerank endpoint, using the shared Rerank implementation."""
 
     REQUIRES_BASE_URL = True
