@@ -44,6 +44,7 @@ venv/
 
 # mkdocs
 /site/
+/_site/
 
 # jest-cov
 **/coverage/*
