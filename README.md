@@ -64,13 +64,7 @@ async def main() -> None:
 asyncio.run(main())
 ```
 
-- `endpoint` selects the upstream wire protocol.
-- `provider` (optional) selects the serving implementation and its capabilities.
-- `base_url` (optional) selects only the HTTP destination.
-- `extra_body` (optional) merges provider extensions into the projected upstream body.
-- `extra_headers` (optional) adds upstream headers after Molto removes client credentials and transport-specific fields.
-
-These settings are independent. Use the same protocol for the method and `endpoint` to get native SDK passthrough. The returned `MoltoStream.response_headers` retains successful upstream HTTP headers for callers such as proxy servers.
+Use the same protocol for the method and `endpoint` to get native SDK passthrough. The returned `MoltoStream.response_headers` retains successful upstream HTTP headers for callers such as proxy servers. See the [conversational APIs guide](docs/conversational/README.md) for protocol guides, cross-protocol guarantees, and provider support.
 
 ### Embeddings
 
@@ -86,6 +80,16 @@ async with Molto() as molto:
 ```
 
 The [embedding guide and support matrix](docs/embeddings/README.md) covers OpenAI, Cohere, VoyageAI, Infinity, and vLLM, including native task options and evidence limitations. OpenAI, Cohere, and VoyageAI have successful live recordings; Infinity and vLLM require further live verification. Embeddings use one ordinary asynchronous request, without streaming or automatic batching.
+
+### Shared route options
+
+Both conversational methods and `Molto.embeddings()` accept the same independent route options:
+
+- `endpoint` selects the upstream wire protocol.
+- `provider` (optional) selects the serving implementation and its capabilities.
+- `base_url` (optional) selects only the HTTP destination.
+- `extra_body` (optional) merges provider extensions into the projected upstream body.
+- `extra_headers` (optional) adds upstream headers after Molto removes client credentials and transport-specific fields.
 
 ## Error handling
 
