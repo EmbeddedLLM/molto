@@ -24,8 +24,8 @@ Recognition uses error codes and SDK classes (`isinstance`, including subclasses
 | `ContextLengthExceededError` | OpenAI Responses and Chat Completions | `openai.APIStatusError` | `code == "context_length_exceeded"` |
 | `ContextLengthExceededError` | OpenAI Responses | `openai.APIError` excluding `APIStatusError` | `code == "context_length_exceeded"`, with the stream response supplied for preservation |
 | `ContextLengthExceededError` | Anthropic Messages | `anthropic.BadRequestError` | SDK error message containing `prompt is too long:` |
-| `ContextLengthExceededError` | Cohere v2 Embed | `openai.BadRequestError` | SDK error message containing `is too long. Max tokens per text` |
-| `ContextLengthExceededError` | VoyageAI Embeddings | `openai.BadRequestError` | SDK error message containing `does not fit into the model's context window` |
+| `ContextLengthExceededError` | Cohere v2 Embed | `openai.BadRequestError` | SDK error message containing `too long` |
+| `ContextLengthExceededError` | VoyageAI Embeddings | `openai.BadRequestError` | SDK error message containing `does not fit` |
 | `ModelNotFoundError` | OpenAI Responses and Chat Completions | `openai.APIStatusError` | `code == "model_not_found"` |
 | `ModelNotFoundError` | Anthropic Messages | `anthropic.NotFoundError` | error message containing `model:` |
 | `ResourceNotFoundError` | all | protocol `NotFoundError` | SDK class |

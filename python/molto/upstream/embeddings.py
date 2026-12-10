@@ -187,7 +187,7 @@ class CohereEmbeddingsClient(_EmbeddingsHTTPClient):
     REQUEST_MODEL = CohereEmbeddingsCreateRequest
     REQUIRED_API_KEY = "COHERE_API_KEY"
     PATH = "/embed"
-    CONTEXT_LENGTH_PHRASE = "is too long. Max tokens per text"
+    CONTEXT_LENGTH_PHRASE = "too long"
 
     async def response(self, request: CohereEmbeddingsCreateRequest) -> OpenAIEmbeddingsResponse:
         value = _text_input(request)
@@ -233,7 +233,7 @@ class VoyageAIEmbeddingsClient(_EmbeddingsHTTPClient):
     REQUEST_MODEL = VoyageEmbeddingsCreateRequest
     REQUIRED_API_KEY = "VOYAGE_API_KEY"
     PATH = "/embeddings"
-    CONTEXT_LENGTH_PHRASE = "does not fit into the model's context window"
+    CONTEXT_LENGTH_PHRASE = "does not fit"
 
     async def response(self, request: VoyageEmbeddingsCreateRequest) -> OpenAIEmbeddingsResponse:
         body: dict[str, Any] = {
