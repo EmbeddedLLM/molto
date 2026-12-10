@@ -229,8 +229,8 @@ class BaseLLMClient[
         raise NotImplementedError
 
 
-class BaseEmbeddingsClient(BaseHTTPClient):
-    """Embedding transport, error normalization, and output checks."""
+class BasePostClient(BaseHTTPClient):
+    """One JSON request and one JSON response: credentials, transport, and error normalization."""
 
     PATH: str
     # Cohere and VoyageAI send no error code for an input over the context limit.
@@ -240,7 +240,7 @@ class BaseEmbeddingsClient(BaseHTTPClient):
 
     def _sdk_client(self) -> AsyncOpenAI:
         if not self._api_key:
-            error = OpenAIError("Missing credentials. Supply an embedding provider API key.")
+            error = OpenAIError("Missing credentials. Supply a provider API key.")
             raise AuthenticationError(
                 str(error),
                 response=None,
@@ -281,6 +281,10 @@ class BaseEmbeddingsClient(BaseHTTPClient):
             )
         except Exception as error:
             self._handle_error(error)
+
+
+class BaseEmbeddingsClient(BasePostClient):
+    """Embedding output checks and the translated OpenAI embedding response."""
 
     @staticmethod
     def _check_indices(vectors: list[EmbeddingVector], count: int) -> None:
