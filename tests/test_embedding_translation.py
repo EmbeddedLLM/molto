@@ -12,7 +12,12 @@ from pydantic import SecretStr, ValidationError
 from molto import Molto
 from molto.configs import ENV_CONFIG
 from molto.types.embeddings import CohereEmbeddingsCreateRequest, VoyageEmbeddingsCreateRequest
-from molto.types.exceptions import APIException, ResourceNotFoundError, UnsupportedInput
+from molto.types.exceptions import (
+    APIException,
+    ContextLengthExceededError,
+    ResourceNotFoundError,
+    UnsupportedInput,
+)
 from molto.types.exceptions import AuthenticationError as NormalizedAuthenticationError
 
 RECORDED = Path(__file__).parent / "cassettes" / "embeddings" / "recorded"
@@ -123,19 +128,19 @@ async def test_voyage_recorded_public_translation(scenario, encoding):
     [
         ("cohere", "invalid-model", NotFoundError, ResourceNotFoundError),
         ("cohere", "invalid-key", AuthenticationError, NormalizedAuthenticationError),
-        ("cohere", "context-length", BadRequestError, None),
+        ("cohere", "context-length", BadRequestError, ContextLengthExceededError),
         ("voyageai", "invalid-model", BadRequestError, None),
         ("voyageai", "invalid-key", AuthenticationError, NormalizedAuthenticationError),
-        ("voyageai", "context-length", BadRequestError, None),
+        ("voyageai", "context-length", BadRequestError, ContextLengthExceededError),
     ],
 )
 async def test_recorded_native_errors(provider, scenario, error_type, cause_type):
     """Ensures actual Cohere and Voyage error bodies reach the caller intact.
 
     A 401 or 404 is a recognized SDK error class and gains a normalized cause.
-    Neither provider sends an error code, so a 400 passes through without guessed
-    classification. This includes context-length errors, which therefore do not
-    become `ContextLengthExceededError`.
+    Neither provider sends an error code, so a context-length 400 is recognized by
+    a phrase from its recorded message. Other 400s pass through without a guessed
+    classification.
     """
     cassette = _recording(provider, scenario)
     wire = cassette["request"]["body"]

@@ -1,10 +1,11 @@
 """Native OpenAI transport and text-only Cohere/Voyage embedding protocols."""
 
 import base64
-from typing import Any, NoReturn
+from typing import Any, ClassVar, NoReturn
 
 from openai import APIStatusError, AsyncOpenAI, OpenAIError
 from openai import AuthenticationError as OpenAIAuthenticationError
+from openai import BadRequestError as OpenAIBadRequestError
 from openai import NotFoundError as OpenAINotFoundError
 from openai.types import Embedding
 from openai.types.create_embedding_response import Usage
@@ -75,6 +76,10 @@ def _openai_response(
 
 class _EmbeddingsHTTPClient(BaseHTTPClient):
     PATH: str
+    # Cohere and VoyageAI send no error code for an input over the context limit.
+    # A phrase from a recorded 400 message identifies it, as on Anthropic Messages.
+    # If the provider changes the wording, the error stays a plain `BadRequestError`.
+    CONTEXT_LENGTH_PHRASE: ClassVar[str | None] = None
 
     def _sdk_client(self) -> AsyncOpenAI:
         if not self._api_key:
@@ -87,11 +92,15 @@ class _EmbeddingsHTTPClient(BaseHTTPClient):
             ) from error
         return self._make_sdk_client()
 
-    @staticmethod
-    def _handle_error(error: Exception) -> NoReturn:
+    def _handle_error(self, error: Exception) -> NoReturn:
         if isinstance(error, APIStatusError):
             error_type = None
-            if error.code == "context_length_exceeded":
+            phrase = self.CONTEXT_LENGTH_PHRASE
+            if error.code == "context_length_exceeded" or (
+                phrase is not None
+                and isinstance(error, OpenAIBadRequestError)
+                and phrase in error.message
+            ):
                 error_type = ContextLengthExceededError
             elif error.code == "model_not_found":
                 error_type = ModelNotFoundError
@@ -178,6 +187,7 @@ class CohereEmbeddingsClient(_EmbeddingsHTTPClient):
     REQUEST_MODEL = CohereEmbeddingsCreateRequest
     REQUIRED_API_KEY = "COHERE_API_KEY"
     PATH = "/embed"
+    CONTEXT_LENGTH_PHRASE = "is too long. Max tokens per text"
 
     async def response(self, request: CohereEmbeddingsCreateRequest) -> OpenAIEmbeddingsResponse:
         value = _text_input(request)
@@ -223,6 +233,7 @@ class VoyageAIEmbeddingsClient(_EmbeddingsHTTPClient):
     REQUEST_MODEL = VoyageEmbeddingsCreateRequest
     REQUIRED_API_KEY = "VOYAGE_API_KEY"
     PATH = "/embeddings"
+    CONTEXT_LENGTH_PHRASE = "does not fit into the model's context window"
 
     async def response(self, request: VoyageEmbeddingsCreateRequest) -> OpenAIEmbeddingsResponse:
         body: dict[str, Any] = {

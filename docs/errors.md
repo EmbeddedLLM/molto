@@ -14,7 +14,7 @@ Native routes leave request validation to the SDK and provider. Invalid argument
 
 ## Recognition rules
 
-Recognition uses error codes and SDK classes (`isinstance`, including subclasses), without checking HTTP status codes. Specific OpenAI error codes take precedence over broader SDK class fallbacks. Anthropic's generic error types do not distinguish context overflow or missing models, so those categories retain their message checks and precede broader SDK class fallbacks. Local missing-credential errors also require message checks because their SDK classes are generic.
+Recognition uses error codes and SDK classes (`isinstance`, including subclasses), without checking HTTP status codes. Specific OpenAI error codes take precedence over broader SDK class fallbacks. Anthropic's generic error types do not distinguish context overflow or missing models, so those categories retain their message checks and precede broader SDK class fallbacks. Cohere and VoyageAI embedding errors have no code, so context overflow is recognized by a phrase from each provider's recorded message. Local missing-credential errors also require message checks because their SDK classes are generic.
 
 | Normalized exception | Upstream protocol | Upstream SDK exception | Recognition rule |
 | --- | --- | --- | --- |
@@ -24,6 +24,8 @@ Recognition uses error codes and SDK classes (`isinstance`, including subclasses
 | `ContextLengthExceededError` | OpenAI Responses and Chat Completions | `openai.APIStatusError` | `code == "context_length_exceeded"` |
 | `ContextLengthExceededError` | OpenAI Responses | `openai.APIError` excluding `APIStatusError` | `code == "context_length_exceeded"`, with the stream response supplied for preservation |
 | `ContextLengthExceededError` | Anthropic Messages | `anthropic.BadRequestError` | SDK error message containing `prompt is too long:` |
+| `ContextLengthExceededError` | Cohere v2 Embed | `openai.BadRequestError` | SDK error message containing `is too long. Max tokens per text` |
+| `ContextLengthExceededError` | VoyageAI Embeddings | `openai.BadRequestError` | SDK error message containing `does not fit into the model's context window` |
 | `ModelNotFoundError` | OpenAI Responses and Chat Completions | `openai.APIStatusError` | `code == "model_not_found"` |
 | `ModelNotFoundError` | Anthropic Messages | `anthropic.NotFoundError` | error message containing `model:` |
 | `ResourceNotFoundError` | all | protocol `NotFoundError` | SDK class |
@@ -59,11 +61,11 @@ The upstream client constructs the intended request using its effective base URL
 
 ## Embeddings
 
-Embedding clients reuse OpenAI SDK HTTP transport for all three wire protocols. Errors therefore use OpenAI SDK classes, including native Cohere and VoyageAI responses. The provider status, body, response bytes, and URL remain intact. Codes `model_not_found` and `context_length_exceeded` use their corresponding normalized categories; SDK authentication and not-found classes use `AuthenticationError` and `ResourceNotFoundError`. An unknown provider error is not classified by guessed message text. Other SDK errors, including rate limits and transport failures, pass through unchanged.
+Embedding clients reuse OpenAI SDK HTTP transport for all three wire protocols. Errors therefore use OpenAI SDK classes, including native Cohere and VoyageAI responses. The provider status, body, response bytes, and URL remain intact. Codes `model_not_found` and `context_length_exceeded` use their corresponding normalized categories; SDK authentication and not-found classes use `AuthenticationError` and `ResourceNotFoundError`. A Cohere or VoyageAI `400` whose message contains the provider's recorded context-length phrase uses `ContextLengthExceededError`. An unknown provider error is not classified by guessed message text. Other SDK errors, including rate limits and transport failures, pass through unchanged.
 
 Missing embedding keys fail locally before the SDK can fall back to an unrelated OpenAI environment key, using the same synthetic-401 convention above. Self-hosted routes require an explicit base URL and use the non-secret `DUMMY_KEY` key when none is supplied. On translated routes, a missing or foreign task field fails request validation, and token-ID input or `user` raises `UnsupportedInput`, both before HTTP. A typed body for another route raises `TypeError`. Malformed output or inconsistent vector correspondence raises output-side validation errors.
 
-Embedding replay covers real OpenAI invalid-dimensions/missing-model errors, and Cohere and VoyageAI invalid-model, invalid-key, and context-length errors. A Cohere or VoyageAI `401` becomes `AuthenticationError`, and a Cohere `404` becomes `ResourceNotFoundError`. Neither provider sends an error code, so each `400`, including a context-length error, passes through as the SDK's `BadRequestError`. Engine validation errors and unavailable native-provider success cases use explicitly synthetic schema fixtures; they are not live verification. See the [embedding evidence matrix](provider-embeddings.md).
+Embedding replay covers real OpenAI invalid-dimensions/missing-model errors, and Cohere and VoyageAI invalid-model, invalid-key, and context-length errors. A Cohere or VoyageAI `401` becomes `AuthenticationError`, and a Cohere `404` becomes `ResourceNotFoundError`. Neither provider sends an error code, so the context-length `400` is recognized by its recorded message phrase. The caller receives the SDK's `BadRequestError` with `ContextLengthExceededError` as its cause. Other `400` errors pass through as the SDK's `BadRequestError`. If a provider changes the wording, its context-length error also stays a plain `BadRequestError`. Engine validation errors and unavailable native-provider success cases use explicitly synthetic schema fixtures; they are not live verification. See the [embedding evidence matrix](provider-embeddings.md).
 
 ## Implementation and verification
 
