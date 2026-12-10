@@ -37,6 +37,20 @@ On the native `rerank` endpoint, a dictionary body is forwarded unchanged, as on
 
 Each provider/protocol pair has an explicit client class in the upstream registry. `CohereRerankClient` and `VLLMRerankClient` are thin subclasses of the shared `RerankClient`. Only the Cohere client reads `COHERE_API_KEY`, so vLLM never receives the Cohere key. `VoyageAIRerankClient` reads `VOYAGE_API_KEY`, and `JinaRerankClient` reads `JINA_API_KEY`. An unregistered provider/endpoint pair raises `ValueError` before any HTTP request.
 
+## Evidence and support matrix
+
+The captures under `tests/cassettes/rerank/recorded/` were recorded on 2026-12-10. Every provider received the same query and four documents, with the most relevant document third. A capture establishes only the listed model and options, not every value that the provider accepts.
+
+| Provider | Endpoint and route | Authentication | Model and version evidence | Covered boundary |
+| --- | --- | --- | --- | --- |
+| Cohere | `rerank`; `https://api.cohere.com/v2/rerank` | Bearer; `COHERE_API_KEY` | Live `rerank-v3.5`, API v2 | Exact result parity for default, `top_n`, duplicate documents, `max_tokens_per_doc`, and an over-limit document that Cohere truncated. Errors: unknown model `404`, invalid key `401`, `top_n: 0` `400`. |
+| VoyageAI | `voyage/rerank`; `https://api.voyageai.com/v1/rerank` | Bearer; `VOYAGE_API_KEY` | Live `rerank-2.5-lite` | Default, `top_n` as `top_k`, duplicate documents, usage. Errors: unknown model `400`, invalid key `401`, over-limit with `truncation: false` `400` as `ContextLengthExceededError`. |
+| Jina AI | `jina/rerank`; `https://api.jina.ai/v1/rerank` | Bearer; `JINA_API_KEY` | Live `jina-reranker-v2-base-multilingual` | Default, `top_n`, duplicate documents, usage, and an over-limit document that Jina truncated. Errors: unknown model `422`, invalid key `401`. |
+| Infinity | `infinity/rerank`; caller-supplied base, then `/rerank` | Configured bearer or `DUMMY_KEY` | Local Infinity **3.0.0** (`infinity_v3:cpu-3.0.0`) with `BAAI/bge-reranker-base` | Default, duplicate documents, an unknown model name that Infinity ignored, and `top_n` applied by Molto. Errors: invalid key `401`, over-limit with `truncate: false` `413`. |
+| vLLM | `rerank`; caller-supplied base ending in `/v2`, then `/rerank` | Configured bearer or `DUMMY_KEY` | Source pinned to **0.33.0**, commit `4ba787e`. Not recorded yet | Routing, credentials, and output checks with synthetic vLLM-shaped responses. |
+
+In every recording, equal documents received equal scores, and each provider kept them in its own order. Molto keeps that order and does not break ties.
+
 ## VoyageAI translation
 
 The `voyage/rerank` endpoint validates the body as `VoyageRerankRequest`: the Cohere v2 fields plus VoyageAI's `truncation` boolean. Molto sends `model`, `query`, `documents`, and `truncation`, and sends `top_n` as Voyage's `top_k`. `extra_body` is applied last and can replace any of them.
@@ -74,3 +88,13 @@ Results keep the upstream order and raw scores. Each `index` refers to the reque
 ## Errors
 
 Errors use the OpenAI SDK exception classes, as on the embedding routes. A missing Cohere, VoyageAI, or Jina AI key fails before HTTP with `openai.AuthenticationError`, and never falls back to another key. An upstream `401` becomes `openai.AuthenticationError` with Molto's `AuthenticationError` as its cause, and a `404` has `ResourceNotFoundError` as its cause. See [errors](errors.md). A VoyageAI `400` whose message says the document "does not fit" the context window has `ContextLengthExceededError` as its cause. Its other `400` errors, such as an unknown model, keep no normalized cause. Jina AI reports an unknown model as a `422`, which becomes `openai.UnprocessableEntityError` without a normalized cause. With truncation turned off, Infinity rejects a document over the model's token limit with a `413`. The OpenAI SDK has no class for `413`, so the caller receives a plain `openai.APIStatusError` without a normalized cause.
+
+## Sources and replay
+
+- [Cohere Rerank API v2](https://docs.cohere.com/reference/rerank) and the `cohere==7.3.2` SDK `ClientV2.rerank` define the public contract.
+- [Voyage rerank API](https://docs.voyageai.com/reference/reranker-api) defines `top_k`, `truncation`, and usage.
+- [Jina AI Reranker API](https://jina.ai/reranker/) defines `top_n`, `return_documents`, and usage.
+- [Infinity 3.0.0 OpenAPI schema](https://github.com/michaelfeil/infinity/blob/09acbe5cc421b2981d4385f0dbacc868bccd3ae7/libs/infinity-v3/docs/openapi.json) pins the self-hosted protocol reference.
+- vLLM 0.33.0, commit `4ba787e`, serves the Cohere-compatible `/v2/rerank` route.
+
+`scripts/record_rerank_cassettes.py` defines every recorded request and sends it through `scripts/recorder_proxy.py`, outside pytest and independently of Molto. Tests only replay the recordings. They assert the exact upstream request against each recording and compare Molto's result with that provider's own recorded result. They never compare scores across providers, because different models do not produce the same scores. See [Rerank evidence](../tests/cassettes/README.md#rerank-evidence).

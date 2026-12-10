@@ -84,6 +84,25 @@ async with Molto() as molto:
 
 The [embedding guide and support matrix](docs/embeddings.md) covers OpenAI, Cohere, VoyageAI, Infinity, and vLLM, including native task options and evidence limitations. OpenAI, Cohere, and VoyageAI have successful live recordings; Infinity and vLLM require further live verification. Embeddings use one ordinary asynchronous request, without streaming or automatic batching.
 
+## Reranking
+
+`Molto.rerank()` accepts a Cohere v2 Rerank body and returns Molto's `RerankResponse` in the Cohere v2 shape. With `COHERE_API_KEY` configured:
+
+```python
+async with Molto() as molto:
+    result = await molto.rerank(
+        {
+            "model": "rerank-v3.5",
+            "query": "Which city is the capital of France?",
+            "documents": ["Berlin is in Germany.", "Paris is the capital of France."],
+        }
+    )
+    for item in result.results:
+        print(item.index, item.relevance_score)
+```
+
+The [rerank guide and support matrix](docs/rerank.md) covers Cohere, VoyageAI, Jina AI, Infinity, and vLLM. Cohere, VoyageAI, and Jina AI have live recordings, and Infinity has recordings of a local server. Results keep each provider's order and raw scores.
+
 ## Error handling
 
 Molto exposes recognized errors in the downstream SDK namespace, with a normalized Molto cause for portable classification. HTTP errors preserve their upstream status and body.

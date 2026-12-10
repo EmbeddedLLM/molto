@@ -50,6 +50,18 @@ Infinity and vLLM have no cassettes. `tests/core/test_embedding_engines.py` buil
 
 `tests/test_embedding_matched.py` sends each OpenAI request through every route. It asserts the exact upstream request against the provider cassette and compares the result with the OpenAI SDK's parsed reference response.
 
+## Rerank evidence
+
+`rerank/recorded/{cohere,voyageai,jina,infinity}/` contains independent native HTTP captures. They were recorded on 2026-12-10 by `scripts/record_rerank_cassettes.py`, outside pytest, through `scripts/recorder_proxy.py`. The script sends raw wire bodies, so no provider SDK is involved. Every provider receives the same query and four documents, with the most relevant document third, so a reordered result is visible.
+
+- Cohere uses `rerank-v3.5`, VoyageAI uses `rerank-2.5-lite`, and Jina AI uses `jina-reranker-v2-base-multilingual`.
+- Infinity is a local Infinity 3.0.0 CPU container (`ghcr.io/michaelfeil/infinity_v3:cpu-3.0.0`) serving `BAAI/bge-reranker-base`, started with `--api-key molto-engine-key`. That key is not a secret. The recorded `upstream_url` is the container's local address.
+- Each provider has `default`, `duplicates`, `invalid-model`, `invalid-key`, and `over-limit` captures. Cohere, VoyageAI, and Jina AI also have `top-n`. Cohere also has `max-tokens-per-doc` and `top-n-zero`. Infinity has no top-N field, so Molto's `top_n` is tested by slicing the `default` capture.
+- The `invalid-key` requests send a placeholder key, not a real one.
+- The `over-limit` requests send one long document. VoyageAI asks for `truncation: false`, and Infinity asks for `truncate: false`. Infinity rejects a request over 128000 characters before it counts tokens, so its document is shorter: 2000 words, still over the model's 512-token limit.
+
+`tests/test_rerank_recorded.py` compares the native Cohere route with each recorded Cohere response. `tests/test_rerank_translation.py` asserts each translated request against the VoyageAI, Jina AI, and Infinity captures, and compares Molto's result with that provider's own recorded result. Scores are never compared across providers. vLLM has no rerank capture yet; `tests/core/test_rerank.py` builds vLLM-shaped responses in code.
+
 ## Recorded cassettes
 
 Faithful originals live under `native/`, `upstream_ir/`, `errors/`, or `anthropic/web_search/`, according to their test purpose. Authorization is masked and API-key headers are excluded. The recorder masks known header/query credentials, including exact echoed values, but arbitrary body or query content is not automatically safe. The known non-secret self-hosted placeholder `DUMMY_KEY` is excluded from echo replacement so ordinary body text remains intact; its credential header/query fields are still masked. Real credentials are masked even when short. Use controlled prompts and review every persisted field before promotion; retain required opaque continuation state or withhold the capture. Only selected headers are retained.

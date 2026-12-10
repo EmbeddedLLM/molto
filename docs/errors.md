@@ -25,7 +25,7 @@ Recognition uses error codes and SDK classes (`isinstance`, including subclasses
 | `ContextLengthExceededError` | OpenAI Responses | `openai.APIError` excluding `APIStatusError` | `code == "context_length_exceeded"`, with the stream response supplied for preservation |
 | `ContextLengthExceededError` | Anthropic Messages | `anthropic.BadRequestError` | SDK error message containing `prompt is too long:` |
 | `ContextLengthExceededError` | Cohere v2 Embed | `openai.BadRequestError` | SDK error message containing `too long` |
-| `ContextLengthExceededError` | VoyageAI Embeddings | `openai.BadRequestError` | SDK error message containing `does not fit` |
+| `ContextLengthExceededError` | VoyageAI Embeddings and Rerank | `openai.BadRequestError` | SDK error message containing `does not fit` |
 | `ModelNotFoundError` | OpenAI Responses and Chat Completions | `openai.APIStatusError` | `code == "model_not_found"` |
 | `ModelNotFoundError` | Anthropic Messages | `anthropic.NotFoundError` | error message containing `model:` |
 | `ResourceNotFoundError` | all | protocol `NotFoundError` | SDK class |
@@ -66,6 +66,14 @@ Embedding clients reuse OpenAI SDK HTTP transport for all three wire protocols. 
 Missing embedding keys fail locally before the SDK can fall back to an unrelated OpenAI environment key, using the same synthetic-401 convention above. Self-hosted routes require an explicit base URL and use the non-secret `DUMMY_KEY` key when none is supplied. On translated routes, a missing or foreign task field fails request validation, and token-ID input or `user` raises `UnsupportedInput`, both before HTTP. A typed body for another route raises `TypeError`. Malformed output or inconsistent vector correspondence raises output-side validation errors.
 
 Embedding replay covers real OpenAI invalid-dimensions/missing-model errors, and Cohere and VoyageAI invalid-model, invalid-key, and context-length errors. A Cohere or VoyageAI `401` becomes `AuthenticationError`, and a Cohere `404` becomes `ResourceNotFoundError`. Neither provider sends an error code, so the context-length `400` is recognized by its recorded message phrase. The caller receives the SDK's `BadRequestError` with `ContextLengthExceededError` as its cause. Other `400` errors pass through as the SDK's `BadRequestError`. If a provider changes the wording, its context-length error also stays a plain `BadRequestError`. The Infinity and vLLM error bodies are built in the engine tests from each engine's source at a pinned version; they are not live verification. See the [embedding evidence matrix](embeddings.md).
+
+## Reranking
+
+Rerank clients use the same OpenAI SDK transport and error normalization as the embedding clients. Errors keep the OpenAI SDK classes and the provider's status, body, and URL. A `401` uses `AuthenticationError` and a `404` uses `ResourceNotFoundError`. A VoyageAI `400` whose message contains its recorded context-length phrase, "does not fit", uses `ContextLengthExceededError`. Other provider errors keep no normalized cause: a VoyageAI unknown-model `400`, a Jina AI unknown-model `422` (`UnprocessableEntityError`), a Cohere `top_n: 0` `400`, and an Infinity over-limit `413`. The OpenAI SDK has no class for `413`, so that one is a plain `APIStatusError`.
+
+Cohere and Jina AI truncate an over-limit document instead of returning an error, so they never produce a context-length error. Infinity truncates by default; its `413` occurs only when the caller turns truncation off with `extra_body`.
+
+Missing hosted keys fail locally before HTTP, as on the embedding routes. Self-hosted routes require an explicit base URL and use `DUMMY_KEY` when no key is supplied. On translated routes, Cohere-only controls (`max_tokens_per_doc`, `relevant_spans`, `priority`) raise `UnsupportedInput` before HTTP, and native fields of another protocol fail request validation. A response with a duplicate, negative, or out-of-range index, or unsorted Infinity scores, raises `ValueError`. Rerank replay covers the recorded Cohere, VoyageAI, Jina AI, and Infinity errors. See the [rerank evidence matrix](rerank.md#evidence-and-support-matrix).
 
 ## Implementation and verification
 
