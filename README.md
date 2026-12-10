@@ -2,17 +2,20 @@
 
 [![Lint](https://github.com/EmbeddedLLM/molto/actions/workflows/lint.yml/badge.svg?branch=main&event=push)](https://github.com/EmbeddedLLM/molto/actions/workflows/lint.yml?query=branch%3Amain+event%3Apush) [![CI](https://github.com/EmbeddedLLM/molto/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/EmbeddedLLM/molto/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush) [![OpenAI schema](https://github.com/EmbeddedLLM/molto/actions/workflows/weekly-provider-tests.yml/badge.svg?branch=main&event=schedule)](https://github.com/EmbeddedLLM/molto/actions/workflows/weekly-provider-tests.yml?query=branch%3Amain+event%3Aschedule)
 
-A Python library for translating between LLM API protocols without giving up native SDK compatibility.
+A Python library for translating between LLM and embedding API protocols without giving up native SDK compatibility.
 
 ## Design goals
 
-- **Any protocol to any protocol.** Accept any supported downstream LLM protocol and translate it to any supported upstream LLM protocol through a provider-neutral representation.
-- **Native when no translation is needed.** When the downstream and upstream protocols match, Molto preserves request dictionaries, including unknown properties and explicit nulls, and leaves request validation to the SDK and provider. Returned events remain native SDK classes and objects.
-- **Strict translation inputs, lenient outputs.** Cross-protocol requests are closed and lossless-or-rejected, with documented [cache-lifetime approximations](docs/README.md#prompt-caching). Normalized outputs tolerate provider extensions; retaining unknown output data does not authorize projecting it into another protocol.
+- **Any conversational protocol to any conversational protocol.** Accept OpenAI Responses, OpenAI Chat Completions, or Anthropic Messages and translate to any of those upstream protocols through a provider-neutral representation.
+- **Native when no translation is needed.** When the downstream and upstream protocols match, Molto preserves request dictionaries, including unknown properties and explicit nulls, and leaves request validation to the SDK and provider. Returned events and responses remain native SDK classes and objects.
+- **Strict translation inputs, lenient outputs.** Cross-protocol requests are closed and lossless-or-rejected, with documented [cache-lifetime approximations](docs/conversational/prompt-caching.md#lifetimes-and-approximations). Normalized outputs tolerate provider extensions; retaining unknown output data does not authorize projecting it into another protocol.
+- **OpenAI-shaped dense embeddings.** Accept OpenAI embeddings requests through `Molto.embeddings()` for OpenAI, Infinity, vLLM, Cohere, and VoyageAI, returning parsed OpenAI SDK responses.
 
-Start with the [Molto documentation](docs/README.md) for protocol guides, translation guarantees, and current support. See [Molto Architecture](python/ARCHITECTURE.md) for the internal translation and native-passthrough design.
+Start with the [Molto documentation](docs/README.md) for conversational and embedding guides, translation guarantees, and provider support. See [Molto Architecture](python/ARCHITECTURE.md) for the internal translation and native-passthrough design.
 
 ## Quickstart
+
+### Conversational APIs
 
 Use the method for the protocol your application speaks and select the upstream protocol with `endpoint`. With `ANTHROPIC_API_KEY` set, this accepts an OpenAI Responses request and sends it to an Anthropic Messages endpoint:
 
@@ -69,7 +72,7 @@ asyncio.run(main())
 
 These settings are independent. Use the same protocol for the method and `endpoint` to get native SDK passthrough. The returned `MoltoStream.response_headers` retains successful upstream HTTP headers for callers such as proxy servers.
 
-## Embeddings
+### Embeddings
 
 `Molto.embeddings()` accepts an OpenAI embeddings body and returns the parsed OpenAI SDK response. With `OPENAI_API_KEY` configured:
 
@@ -82,7 +85,7 @@ async with Molto() as molto:
         print(item.index, len(item.embedding))
 ```
 
-The [embedding guide and support matrix](docs/embeddings.md) covers OpenAI, Cohere, VoyageAI, Infinity, and vLLM, including native task options and evidence limitations. OpenAI, Cohere, and VoyageAI have successful live recordings; Infinity and vLLM require further live verification. Embeddings use one ordinary asynchronous request, without streaming or automatic batching.
+The [embedding guide and support matrix](docs/embeddings/README.md) covers OpenAI, Cohere, VoyageAI, Infinity, and vLLM, including native task options and evidence limitations. OpenAI, Cohere, and VoyageAI have successful live recordings; Infinity and vLLM require further live verification. Embeddings use one ordinary asynchronous request, without streaming or automatic batching.
 
 ## Error handling
 

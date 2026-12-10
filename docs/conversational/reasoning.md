@@ -42,4 +42,10 @@ Within a contiguous reasoning run, Molto holds the latest message signature and 
 
 Chat history can carry independent reasoning parts in separate assistant messages. Chat output has one message per choice. Streaming delivers the final signature for each run separately. OpenAI SDK 2.53.0 concatenates strings at the same extension path when it collects a choice, even across intervening text. Two runs that emit message signatures `B` and `D` therefore appear as `BD` in an SDK-collected message, including translated non-streaming Chat. Raw chunk iteration retains each value. Separate tool indices retain separate attachment paths.
 
-See [provider compatibility](provider-compatibility.md#replay-evidence) for the models, settings, and continuation evidence.
+See [hosted providers](providers.md#replay-evidence) for the models, settings, and continuation evidence.
+
+## Opaque continuation state
+
+Responses `encrypted_content` and a Messages thinking `signature` are provider-issued continuation state. They are opaque; applications must not inspect or synthesize these values. They are not generally portable across providers. Molto currently carries the value through the normalized representation without tracking or validating its issuer. Callers must not reuse translated continuation state across providers. Matched fixtures map it only under the explicit assumption that OpenAI owns both endpoints.
+
+Opaque state is represented as replacement snapshots, not append-only text. A Messages `signature_delta` replaces the block-start signature. Responses exposes three encrypted snapshots where Messages exposes two corresponding slots; translated streams preserve the Responses `added` and `done` snapshots and reuse `done` at terminal projection instead of buffering for a third value.
