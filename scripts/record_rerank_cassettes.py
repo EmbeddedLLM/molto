@@ -105,6 +105,9 @@ INFINITY_RECORDED = {
     }
     for name, body in _scenarios(ENGINE_MODEL, None, {}).items()
 }
+# Infinity rejects a request over 128000 characters before it counts tokens.
+# This shorter text still exceeds the engine model's 512-token context, so it reaches that check.
+INFINITY_RECORDED["over-limit"]["texts"] = [" ".join(["Paris"] * 2000)]
 
 
 def calls(
