@@ -102,10 +102,7 @@ def check_files(files: list[pathlib.Path], repo_root: pathlib.Path) -> list[str]
                 anchor: str | None = target[1:]
             else:
                 path_part, _, anchor_part = target.partition("#")
-                if path_part.startswith("/"):
-                    target_file = (repo_root / path_part.lstrip("/")).resolve()
-                else:
-                    target_file = (resolved_source.parent / path_part).resolve()
+                target_file = (resolved_source.parent / path_part).resolve()
                 anchor = anchor_part or None
 
             if not target_file.exists():

@@ -88,7 +88,6 @@ def test_build_site_isolates_failed_previews_and_skips_missing_mkdocs(
     assert result == {
         "deployed": [{"number": 12, "sha": pr_healthy}],
         "failed": [{"number": 11, "sha": pr_broken}],
-        "skipped": [{"number": 13, "sha": pr_without_docs}],
     }
     assert not stale_dir.exists()
     assert not (output / "pr-preview" / "11").exists()
@@ -110,12 +109,11 @@ def test_build_site_keeps_main_failure_fatal(tmp_path: pathlib.Path) -> None:
         build_site(tmp_path, tmp_path / "_site", {"main": main_sha, "previews": []}, failing_main)
 
 
-def test_comment_previews_reconciles_deployed_failed_skipped_and_closed() -> None:
-    """Ensures preview comments are created and updated for deployed, failed, skipped, and closed PRs."""
+def test_comment_previews_reconciles_deployed_failed_and_closed() -> None:
+    """Ensures preview comments are created and updated for deployed, failed, and closed PRs."""
     calls: list[tuple[str, str, dict[str, Any] | None]] = []
     sha_deployed = "a" * 40
     sha_failed = "b" * 40
-    sha_skipped = "c" * 40
 
     def fake_api(endpoint: str, method: str = "GET", body: dict[str, Any] | None = None) -> Any:
         calls.append((method, endpoint, body))
@@ -125,14 +123,6 @@ def test_comment_previews_reconciles_deployed_failed_skipped_and_closed() -> Non
             return [
                 {
                     "id": 200,
-                    "user": {"login": "github-actions[bot]"},
-                    "body": f"{MARKER}\nold preview",
-                }
-            ]
-        if method == "GET" and endpoint.startswith("/repos/EmbeddedLLM/molto/issues/3/comments"):
-            return [
-                {
-                    "id": 300,
                     "user": {"login": "github-actions[bot]"},
                     "body": f"{MARKER}\nold preview",
                 }
@@ -164,11 +154,10 @@ def test_comment_previews_reconciles_deployed_failed_skipped_and_closed() -> Non
         "https://embeddedllm.github.io/molto/",
         deployed=[{"number": 1, "sha": sha_deployed}],
         failed=[{"number": 2, "sha": sha_failed}],
-        skipped=[{"number": 3, "sha": sha_skipped}],
     )
 
     writes = [(m, ep, b) for m, ep, b in calls if m in {"POST", "PATCH"}]
-    assert len(writes) == 4
+    assert len(writes) == 3
 
     assert writes[0][0] == "POST"
     assert writes[0][1] == "/repos/EmbeddedLLM/molto/issues/1/comments"
@@ -179,9 +168,5 @@ def test_comment_previews_reconciles_deployed_failed_skipped_and_closed() -> Non
     assert "failed to build" in writes[1][2]["body"]
 
     assert writes[2][0] == "PATCH"
-    assert writes[2][1] == "/repos/EmbeddedLLM/molto/issues/comments/300"
-    assert "no longer deployed" in writes[2][2]["body"]
-
-    assert writes[3][0] == "PATCH"
-    assert writes[3][1] == "/repos/EmbeddedLLM/molto/issues/comments/400"
-    assert "removed after this pull request closed" in writes[3][2]["body"]
+    assert writes[2][1] == "/repos/EmbeddedLLM/molto/issues/comments/400"
+    assert "removed after this pull request closed" in writes[2][2]["body"]

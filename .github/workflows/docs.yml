@@ -31,7 +31,6 @@ jobs:
     outputs:
       previews: ${{ steps.build_pages.outputs.previews }}
       failed_previews: ${{ steps.build_pages.outputs.failed_previews }}
-      skipped_previews: ${{ steps.build_pages.outputs.skipped_previews }}
 
     steps:
       - name: Checkout code
@@ -108,5 +107,4 @@ jobs:
           PAGE_URL: ${{ needs.deploy.outputs.page_url }}
           DEPLOYED_PREVIEWS: ${{ needs.build.outputs.previews }}
           FAILED_PREVIEWS: ${{ needs.build.outputs.failed_previews }}
-          SKIPPED_PREVIEWS: ${{ needs.build.outputs.skipped_previews }}
           TRIGGER_PR_NUMBER: ${{ github.event.pull_request.number || '' }}

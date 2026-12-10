@@ -156,7 +156,6 @@ def build_site(
 
     deployed: list[dict[str, Any]] = []
     failed: list[dict[str, Any]] = []
-    skipped: list[dict[str, Any]] = []
 
     for preview in sources["previews"]:
         number = preview["number"]
@@ -177,10 +176,8 @@ def build_site(
             continue
         if built:
             deployed.append({"number": number, "sha": sha})
-        else:
-            skipped.append({"number": number, "sha": sha})
 
-    return {"deployed": deployed, "failed": failed, "skipped": skipped}
+    return {"deployed": deployed, "failed": failed}
 
 
 def update_comment(
@@ -214,12 +211,10 @@ def comment_previews(
     page_url: str,
     deployed: list[dict[str, Any]],
     failed: list[dict[str, Any]] | None = None,
-    skipped: list[dict[str, Any]] | None = None,
 ) -> None:
-    """Post preview links for deployed PRs and reconcile failed, skipped, and closed PRs."""
+    """Post preview links for deployed PRs and reconcile failed and closed PRs."""
     base_url = page_url.rstrip("/")
     failed = failed or []
-    skipped = skipped or []
 
     for preview in deployed:
         number = preview["number"]
@@ -243,16 +238,9 @@ def comment_previews(
         )
         update_comment(api, repository, number, body, create=True)
 
-    skipped_body = (
-        f"{MARKER}\n"
-        "Documentation preview is no longer deployed for this pull request (no `mkdocs.yml`)."
-    )
-    for preview in skipped:
-        update_comment(api, repository, preview["number"], skipped_body, create=False)
-
     # Reconcile recently closed same-repo PRs without scanning every issue comment in the repo.
     removed = f"{MARKER}\nDocumentation preview removed after this pull request closed."
-    active_numbers = {p["number"] for p in [*deployed, *failed, *skipped]}
+    active_numbers = {p["number"] for p in [*deployed, *failed]}
     recent_closed = api(
         f"/repos/{repository}/pulls?state=closed&sort=updated&direction=desc&per_page=30",
         "GET",
@@ -284,19 +272,16 @@ def main(argv: list[str]) -> int:
             with open(output_path, "a", encoding="utf-8") as handle:
                 handle.write(f"previews={json.dumps(result['deployed'])}\n")
                 handle.write(f"failed_previews={json.dumps(result['failed'])}\n")
-                handle.write(f"skipped_previews={json.dumps(result['skipped'])}\n")
         print(
             f"Built docs for main {sources['main']}: "
             f"{len(result['deployed'])} deployed, "
-            f"{len(result['failed'])} failed, "
-            f"{len(result['skipped'])} skipped."
+            f"{len(result['failed'])} failed."
         )
         return 0
 
     deployed = json.loads(os.environ["DEPLOYED_PREVIEWS"])
     failed = json.loads(os.environ.get("FAILED_PREVIEWS", "[]"))
-    skipped = json.loads(os.environ.get("SKIPPED_PREVIEWS", "[]"))
-    comment_previews(github_api, repository, os.environ["PAGE_URL"], deployed, failed, skipped)
+    comment_previews(github_api, repository, os.environ["PAGE_URL"], deployed, failed)
 
     trigger_pr = os.environ.get("TRIGGER_PR_NUMBER", "").strip()
     if trigger_pr and any(str(item["number"]) == trigger_pr for item in failed):
