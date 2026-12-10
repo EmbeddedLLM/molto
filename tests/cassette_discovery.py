@@ -31,6 +31,7 @@ SCENARIO_PROTOCOLS = dict.fromkeys(
         "input_image_remote_url",
         "tool_call",
         "tool_call_choice",
+        "tool_call_complex",
         "tool_call_parallel",
         "tool_call_image_result_parallel",
         "prompt_cache_implicit",
@@ -257,7 +258,13 @@ def public_conversations(root: Path) -> tuple[Conversation, ...]:
             root.name == "matched"
             and conversation.mode == "non_stream"
             and scenario
-            not in {"simple_text", "sampling_tests", "reasoning_encrypted", "web_search"}
+            not in {
+                "simple_text",
+                "sampling_tests",
+                "reasoning_encrypted",
+                "tool_call_complex",
+                "web_search",
+            }
         ):
             raise ValueError(
                 f"Unsupported matched response mode in {conversation.id}; add scenario assertions"

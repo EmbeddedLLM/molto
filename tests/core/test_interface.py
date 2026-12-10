@@ -1,6 +1,7 @@
 from copy import deepcopy
 from functools import lru_cache
 from itertools import product
+from json import dumps
 from pathlib import Path
 from typing import Any, Literal, cast
 
@@ -64,6 +65,7 @@ ENCRYPTED_REASONING_SCENARIOS: tuple[str, ...] = (
 TOOL_CALL_SCENARIOS: tuple[str, ...] = (
     "tool_call",
     "tool_call_choice",
+    "tool_call_complex",
     "tool_call_image_result_parallel",
     "tool_call_parallel",
     "tool_call_with_reasoning_encrypted",
@@ -154,6 +156,7 @@ NATIVE_SDK_CONVERSATIONS = (
             "simple_text",
             "sampling_tests",
             "tool_call",
+            "tool_call_complex",
             "tool_call_image_result_parallel",
             *PROMPT_CACHE_SCENARIOS,
         }
@@ -1099,7 +1102,7 @@ def _assert_matched_response(
     expected: dict[str, Any] | OpenAIResponsesResponse,
 ) -> None:
     # Parse the reference with the SDK, independently of Molto's translators and
-    # collectors. These scenarios contain ordered text and encrypted reasoning.
+    # collectors.
     expected_response = (
         expected
         if isinstance(expected, OpenAIResponsesResponse)
@@ -1139,6 +1142,11 @@ def _assert_matched_response(
                 assert (item.content or []) == (reference.content or [])
                 assert item.summary == reference.summary
                 assert item.encrypted_content == reference.encrypted_content
+            elif item.type == "function_call":
+                assert item.call_id == reference.call_id
+                assert item.name == reference.name
+                assert item.arguments == reference.arguments
+                assert item.status == reference.status
             else:
                 raise AssertionError(f"Unsupported matched response item: {item.type}")
         assert response.status == expected_response.status
@@ -1152,27 +1160,36 @@ def _assert_matched_response(
         assert response.usage.output_tokens_details.reasoning_tokens == reasoning_tokens
     elif downstream == "chat/completions":
         assert isinstance(response, OpenAIChatCompletionsResponse)
-        # Chat has only one scalar text field. Require the fixture's single text
-        # item/part instead of silently flattening unsupported output boundaries.
         assert len(expected_response.output) == 1
         reference = expected_response.output[0]
-        assert reference.type == "message"
-        assert len(reference.content) == 1
-        assert reference.content[0].type == "output_text"
         assert len(response.choices) == 1
         choice = response.choices[0]
         assert choice.index == 0
-        assert choice.message.role == reference.role == "assistant"
-        assert choice.message.content == reference.content[0].text
-        assert not choice.message.tool_calls
+        assert choice.message.role == "assistant"
         assert choice.message.refusal is None
         assert not getattr(choice.message, "reasoning_content", None)
-        if expected_response.status == "incomplete":
-            assert expected_response.incomplete_details.reason == "max_output_tokens"
-            assert choice.finish_reason == "length"
-        else:
+        if reference.type == "function_call":
             assert expected_response.status == "completed"
-            assert choice.finish_reason == "stop"
+            assert choice.finish_reason == "tool_calls"
+            assert choice.message.content is None
+            (call,) = choice.message.tool_calls
+            assert call.type == "function"
+            assert call.id == reference.call_id
+            assert call.function.name == reference.name
+            assert call.function.arguments == reference.arguments
+        else:
+            # Chat has one text field. Require a single part to preserve its boundary.
+            assert reference.type == "message" and reference.role == "assistant"
+            assert len(reference.content) == 1
+            assert reference.content[0].type == "output_text"
+            assert choice.message.content == reference.content[0].text
+            assert not choice.message.tool_calls
+            if expected_response.status == "incomplete":
+                assert expected_response.incomplete_details.reason == "max_output_tokens"
+                assert choice.finish_reason == "length"
+            else:
+                assert expected_response.status == "completed"
+                assert choice.finish_reason == "stop"
         assert response.usage is not None
         assert response.usage.prompt_tokens == expected_usage.input_tokens
         assert response.usage.completion_tokens == expected_usage.output_tokens
@@ -1183,6 +1200,7 @@ def _assert_matched_response(
     else:
         assert isinstance(response, AnthropicMessagesResponse)
         expected_content = []
+        expected_stop = "end_turn"
         for item in expected_response.output:
             if item.type == "message":
                 assert item.role == "assistant"
@@ -1201,6 +1219,17 @@ def _assert_matched_response(
                         "signature": item.encrypted_content,
                     }
                 )
+            elif item.type == "function_call":
+                expected_content.append(
+                    {
+                        "type": "tool_use",
+                        "id": item.call_id,
+                        "name": item.name,
+                        "input": json_loads(item.arguments),
+                        "caller": {"type": "direct"},
+                    }
+                )
+                expected_stop = "tool_use"
             else:
                 raise AssertionError(f"Unsupported matched response item: {item.type}")
         assert [block.model_dump(exclude_none=True) for block in response.content] == (
@@ -1208,7 +1237,7 @@ def _assert_matched_response(
         )
         assert response.role == "assistant"
         assert expected_response.status == "completed"
-        assert response.stop_reason == "end_turn"
+        assert response.stop_reason == expected_stop
         assert response.stop_sequence is None
         assert response.usage.input_tokens == (
             expected_usage.input_tokens - (cache_write_tokens or 0) - cached_tokens
@@ -1556,6 +1585,7 @@ async def _assert_matched_non_stream(
     upstream: Protocol,
     *,
     case: RouteCase | None = None,
+    requests: list[Request] | None = None,
 ) -> None:
     translated = downstream != upstream
     mode: Literal["stream", "non_stream"] = "stream" if translated else "non_stream"
@@ -1565,6 +1595,7 @@ async def _assert_matched_non_stream(
         upstream,
         translated=translated,
         continued=True,
+        requests=requests,
     ) as http_client:
         client = Molto(http_client=http_client)
         coordinator = {
@@ -2405,6 +2436,81 @@ async def test_tool_call_choice_stream(case: RouteCase):
     """Ensure tool selection changes retain the actual preceding tool call in history."""
     downstream, upstream = case.downstream.endpoint, case.upstream.endpoint
     await _assert_matched_stream_events("tool_call_choice", downstream, upstream, case=case)
+
+
+def _assert_complex_tool_continuation(upstream: Protocol, requests: list[Request]) -> None:
+    first, second = (json_loads(request.content) for request in requests)
+    (tool,) = first["tools"]
+    if upstream == "responses":
+        schema = tool["parameters"]
+        _, call, result = second["input"]
+        name, arguments = call["name"], json_loads(call["arguments"])
+        assert call["type"] == "function_call"
+        assert result["type"] == "function_call_output"
+        assert call["call_id"] == result["call_id"]
+        assert result["output"] == [{"type": "input_text", "text": "Sample accepted."}]
+    elif upstream == "chat/completions":
+        schema = tool["function"]["parameters"]
+        _, assistant, result = second["messages"]
+        (call,) = assistant["tool_calls"]
+        name, arguments = call["function"]["name"], json_loads(call["function"]["arguments"])
+        assert call["type"] == "function"
+        assert result["role"] == "tool"
+        assert call["id"] == result["tool_call_id"]
+        assert result["content"] == [{"type": "text", "text": "Sample accepted."}]
+    else:
+        schema = tool["input_schema"]
+        _, assistant, user = second["messages"]
+        (call,) = assistant["content"]
+        (result,) = user["content"]
+        name, arguments = call["name"], call["input"]
+        assert call["type"] == "tool_use"
+        assert result["type"] == "tool_result"
+        assert call["id"] == result["tool_use_id"]
+        assert result["content"] == [{"type": "text", "text": "Sample accepted."}]
+    assert {key: prop["type"] for key, prop in schema["properties"].items()} == {
+        "count": "integer",
+        "enabled": "boolean",
+        "label": "string",
+        "metadata": "object",
+        "note": ["string", "null"],
+        "ratio": "number",
+        "tags": "array",
+    }
+    assert name == "submit_sample"
+    expected = {
+        "count": 7,
+        "enabled": False,
+        "label": 'sample "A"',
+        "metadata": {"region": "west", "revision": 2},
+        "note": None,
+        "ratio": 1.25,
+        "tags": ["red", "blue"],
+    }
+    # Plain Python equality would also accept 0 for false and 7.0 for 7.
+    assert dumps(arguments, sort_keys=True) == dumps(expected, sort_keys=True)
+
+
+@pytest.mark.parametrize("case", _stream_cases("tool_call_complex"))
+async def test_tool_call_complex_stream(case: RouteCase) -> None:
+    """Ensures streamed argument deltas preserve every JSON type through the linked result."""
+    requests: list[Request] = []
+    downstream, upstream = case.downstream.endpoint, case.upstream.endpoint
+    await _assert_matched_stream_events(
+        "tool_call_complex", downstream, upstream, requests=requests, case=case
+    )
+    _assert_complex_tool_continuation(upstream, requests)
+
+
+@pytest.mark.parametrize("case", _non_stream_cases("tool_call_complex"))
+async def test_tool_call_complex_non_stream(case: RouteCase) -> None:
+    """Ensures complete tool calls preserve every JSON type and the result's call ID."""
+    requests: list[Request] = []
+    downstream, upstream = case.downstream.endpoint, case.upstream.endpoint
+    await _assert_matched_non_stream(
+        "tool_call_complex", downstream, upstream, requests=requests, case=case
+    )
+    _assert_complex_tool_continuation(upstream, requests)
 
 
 @pytest.mark.parametrize("case", _stream_cases("tool_call_image_result_parallel"))
