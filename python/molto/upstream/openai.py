@@ -916,6 +916,8 @@ class ResponsesClient(
 class OpenAIResponsesClient(ResponsesClient):
     """OpenAI's own Responses API, which defines no reasoning `format`."""
 
+    REQUIRED_API_KEY = "OPENAI_API_KEY"
+
     def _reasoning_part(self, item: Any) -> Thinking:
         # OpenAI never labels reasoning with a format, so one here is opaque
         # state from another implementation that translation would lose.
@@ -1640,6 +1642,8 @@ class ChatCompletionsClient(
 
 class OpenAIChatCompletionsClient(ChatCompletionsClient):
     """OpenAI's own Chat Completions API, which defines no `extra_content`."""
+
+    REQUIRED_API_KEY = "OPENAI_API_KEY"
 
     def _thought_state(self, extra_content: Any) -> tuple[bool, str | None]:
         # The OpenAI API has no opaque extensions. Accept explicitly configured

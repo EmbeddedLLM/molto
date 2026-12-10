@@ -197,7 +197,7 @@ The response projector does not consume normalized events directly. Because it u
 
 ## When the provider exposes Messages
 
-When another Molto method targets `endpoint="messages"`, the `AnthropicMessagesClient` constructs a Messages request from normalized input, uses the Anthropic SDK for transport, and converts native Messages events into the shared streaming lifecycle.
+When another Molto method targets `endpoint="messages"`, the selected Messages client constructs a Messages request from normalized input, uses the Anthropic SDK for transport, and converts native Messages events into the shared streaming lifecycle.
 
 ### Request construction
 
@@ -401,7 +401,7 @@ Relevant implementation and test entry points:
 
 - [`Molto.messages()`](../../python/molto/core.py)
 - [`AnthropicMessagesAdapter`](../../python/molto/adapters/anthropic.py)
-- [`AnthropicMessagesClient`](../../python/molto/upstream/anthropic.py)
+- [`MessagesClient` and `AnthropicMessagesClient`](../../python/molto/upstream/anthropic.py)
 - [Messages request and SDK aliases](../../python/molto/types/anthropic_messages.py)
 - [Normalized content and events](../../python/molto/types/normalized.py)
 - [Interface parity tests](../../tests/core/test_interface.py)

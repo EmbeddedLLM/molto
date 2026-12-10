@@ -3,7 +3,7 @@
 from anthropic import AsyncAnthropic, omit
 
 from molto.types.exceptions import AuthenticationError
-from molto.upstream.anthropic import AnthropicMessagesClient
+from molto.upstream.anthropic import MessagesClient
 from molto.upstream.openai import ChatCompletionsClient, ResponsesClient
 
 
@@ -21,7 +21,7 @@ class BedrockChatCompletionsClient(ChatCompletionsClient):
     REASONING_FIELD = "reasoning"
 
 
-class BedrockMessagesClient(AnthropicMessagesClient):
+class BedrockMessagesClient(MessagesClient):
     """Anthropic-native Messages on Bedrock runtime or Mantle's /anthropic route."""
 
     REQUIRED_API_KEY = "AWS_BEARER_TOKEN_BEDROCK"

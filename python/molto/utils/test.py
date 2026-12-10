@@ -276,6 +276,16 @@ def reconstructable_responses_event(
         }
         # SDK responses may omit this optional field when there is no incomplete reason.
         response.setdefault("incomplete_details", None)
+        # Chat and Messages preserve the total cache writes but do not report
+        # the Responses TTLs. With zero writes these two counts are redundant.
+        details = (response.get("usage") or {}).get("input_tokens_details") or {}
+        if details.get("cache_write_tokens") == 0 and details.get(
+            "cache_write_tokens_details"
+        ) == {
+            "ttl_30m_tokens": 0,
+            "ttl_12h_tokens": 0,
+        }:
+            del details["cache_write_tokens_details"]
         reasoning = response.get("reasoning")
         if isinstance(reasoning, dict):
             # Chat exposes reasoning effort, but not Responses context, mode, or summary.
@@ -306,6 +316,8 @@ def reconstructable_anthropic_event(sse: str) -> dict[str, Any]:
     if event["type"] == "message_start":
         message = event["message"]
         message.pop("stop_details", None)
+        # An explicit null and an omitted field both report no diagnostics.
+        message.setdefault("diagnostics", None)
         # Other protocols report usage only when the stream ends. Matching the
         # Messages start counts would require buffering its otherwise-live stream.
         usage = message.pop("usage", None)

@@ -158,6 +158,26 @@ def test_reconstructable_anthropic_event_preserves_stop_reason():
     )
 
 
+def test_reconstructable_anthropic_event_keeps_present_diagnostics() -> None:
+    """Ensures an omitted diagnostics field can match null but cannot hide reported data."""
+    start = {
+        "type": "message_start",
+        "message": {
+            "id": "msg_1",
+            "type": "message",
+            "role": "assistant",
+            "model": "test-model",
+            "content": [],
+            "usage": {"input_tokens": 1, "output_tokens": 0},
+        },
+    }
+    expected = reconstructable_anthropic_event(dumps_sse(start))
+    start["message"]["diagnostics"] = None
+    assert reconstructable_anthropic_event(dumps_sse(start)) == expected
+    start["message"]["diagnostics"] = {"detail": "reported"}
+    assert reconstructable_anthropic_event(dumps_sse(start)) != expected
+
+
 def test_reconstructable_chat_completions_chunks_preserve_each_delta():
     chunk = _chat_chunk(
         choices=[
@@ -334,6 +354,20 @@ def test_reconstructable_responses_event_preserves_missing_cache_write_count(
     event["response"]["usage"]["input_tokens_details"].pop("cache_write_tokens", None)
     actual = reconstructable_responses_event(dumps_sse(event), body)
     assert "cache_write_tokens" not in actual["response"]["usage"]["input_tokens_details"]
+
+
+def test_reconstructable_responses_event_keeps_cache_writes_by_ttl(
+    incomplete_responses_event: tuple[dict[str, Any], dict[str, Any]],
+) -> None:
+    """Ensures comparing zero cache writes cannot hide a reported per-TTL count."""
+    event, body = deepcopy(incomplete_responses_event)
+    details = event["response"]["usage"]["input_tokens_details"]
+    assert details["cache_write_tokens"] == 0
+    expected = reconstructable_responses_event(dumps_sse(event), body)
+    details["cache_write_tokens_details"] = {"ttl_30m_tokens": 0, "ttl_12h_tokens": 0}
+    assert reconstructable_responses_event(dumps_sse(event), body) == expected
+    details["cache_write_tokens_details"]["ttl_30m_tokens"] = 1
+    assert reconstructable_responses_event(dumps_sse(event), body) != expected
 
 
 @pytest.mark.parametrize(

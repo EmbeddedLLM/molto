@@ -36,7 +36,7 @@ Do not treat an endpoint or URL hostname as evidence about provider behavior. A 
 
 Add one explicit client per supported provider/protocol pair. Each client implements exactly one protocol. Prefer Responses when it supports the desired model and capabilities, then Messages, then Chat Completions; add separate clients when another protocol is needed for model coverage. Thin subclasses are appropriate when the shared protocol implementation is sufficient. Keep destination and credential defaults on the provider client, while `Molto` resolves configured credentials and request overrides. Inherit common protocol behavior and override only demonstrated provider differences. Extend `tests/upstream/test_multi_turn.py` with actual provider recordings instead of creating a parallel conversation suite or replaying another provider's fixtures as provider evidence.
 
-All Responses and Chat providers inherit their shared protocol clients. Translate known extensions there when the wire contract is shared. Keep provider-specific format checks and native transport adjustments in their provider subclasses.
+All Responses, Chat, and Messages providers inherit their shared protocol clients: `ResponsesClient`, `ChatCompletionsClient`, and `MessagesClient`. Translate known extensions there when the wire contract is shared. Keep provider-specific format checks, native transport adjustments, and the `REQUIRED_API_KEY` credential name in their provider subclasses. Do not subclass the OpenAI or Anthropic client for another provider: the subclass would inherit that provider's credential name and send its key to another server.
 
 Keep upstream clients specific to one supported wire protocol; never switch or override endpoints inside a client. Any desired endpoint override belongs in `Molto`, before client selection and the native-versus-translated route decision. See [endpoint selection ownership](ARCHITECTURE.md#endpoint-selection-belongs-to-the-coordinator).
 
@@ -163,7 +163,7 @@ The bypass belongs in the relevant coordinator; transport remains in the matchin
 
 ## OpenAI SDK transport
 
-Construct each short-lived `AsyncOpenAI` wrapper with Molto's injected `httpx.AsyncClient`, the resolved API key, and an explicit supplied or default base URL. Resolve an absent vLLM API key to the fixed non-secret `EMPTY` credential, and suppress OpenAI organization and project environment headers for compatible providers.
+Construct each short-lived `AsyncOpenAI` wrapper with Molto's injected `httpx.AsyncClient`, the resolved API key, and an explicit supplied or default base URL. Resolve an absent API key from the setting named by the client's `REQUIRED_API_KEY`. A client that names none, such as vLLM, receives the fixed non-secret `DUMMY_KEY` credential. Suppress OpenAI organization and project environment headers for compatible providers.
 
 Treat coordinator `extra_body` and `extra_headers` as request-scoped upstream transport options, not native protocol body fields or normalized semantics. Strip client credentials, account selectors, connection-specific fields, request framing, and proxy topology headers before passing `extra_headers` to a provider SDK. Capture successful SDK response headers before consuming events and expose a copy on the returned `MoltoStream`; do not filter response headers in the library, because an HTTP adapter must apply filtering for its own downstream transport.
 
