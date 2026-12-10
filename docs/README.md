@@ -36,7 +36,7 @@ Every `Molto` method separates protocol selection, provider behavior, and HTTP d
 | `extra_body`    | Merges opaque upstream body extensions after request projection.                                  |
 | `extra_headers` | Adds request-scoped upstream headers after Molto strips client credentials and transport headers. |
 
-Molto never infers provider behavior from a hostname. When `provider` is omitted, `endpoint` supplies its canonical default, and an explicit `provider` overrides that default without changing the endpoint or base URL. Both native and translated routes require an explicit registration for the selected `(provider, endpoint)` pair—supplying a custom `base_url` does not bypass this requirement.
+Molto never infers provider behavior from a hostname. When `provider` is omitted, `endpoint` supplies its canonical default, and an explicit `provider` overrides that default without changing the endpoint or an explicit `base_url` (though changing `provider` can change the default host or require an explicit `base_url`, as with Bedrock, Infinity, and vLLM). Both native and translated routes require an explicit registration for the selected `(provider, endpoint)` pair—supplying a custom `base_url` does not bypass this requirement.
 
 `Molto` owns a shared `httpx.AsyncClient` that closes when you exit its `async with` block or call `await molto.aclose()`. Conversational streams likewise release their underlying HTTP response when their context exits, including after early termination.
 

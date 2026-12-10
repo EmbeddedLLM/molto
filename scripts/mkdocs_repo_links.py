@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import pathlib
 import re
 
@@ -18,6 +19,7 @@ def _rewrite_line(
     docs_dir: pathlib.Path,
     repo_root: pathlib.Path,
     repo_url: str,
+    repo_ref: str,
 ) -> str:
     def replace(match: re.Match[str]) -> str:
         prefix, raw_target, suffix = match.groups()
@@ -38,7 +40,7 @@ def _rewrite_line(
             return match.group(0)
 
         rel_repo = resolved.relative_to(repo_root).as_posix()
-        github_url = f"{repo_url.rstrip('/')}/blob/main/{rel_repo}{sep}{anchor_part}"
+        github_url = f"{repo_url.rstrip('/')}/blob/{repo_ref}/{rel_repo}{sep}{anchor_part}"
         return f"{prefix}{github_url}{suffix}"
 
     return TOKEN_RE.sub(replace, line)
@@ -53,6 +55,7 @@ def on_page_markdown(markdown: str, page, config, files) -> str:
     docs_dir = pathlib.Path(config["docs_dir"]).resolve()
     repo_root = docs_dir.parent
     source_path = (docs_dir / page.file.src_path).resolve()
+    repo_ref = os.environ.get("MKDOCS_REPO_REF", "main").strip() or "main"
 
     in_fence = False
     output: list[str] = []
@@ -64,5 +67,5 @@ def on_page_markdown(markdown: str, page, config, files) -> str:
         if in_fence:
             output.append(line)
             continue
-        output.append(_rewrite_line(line, source_path, docs_dir, repo_root, repo_url))
+        output.append(_rewrite_line(line, source_path, docs_dir, repo_root, repo_url, repo_ref))
     return "".join(output)

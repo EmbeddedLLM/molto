@@ -27,14 +27,17 @@ def test_collect_anchors_deduplicates_repeated_headings(tmp_path: pathlib.Path) 
 
 
 def test_check_files_accepts_valid_links_and_ignores_code(tmp_path: pathlib.Path) -> None:
-    """Ensures valid relative paths, anchors, external URLs, and code-span links pass."""
-    target = tmp_path / "target.md"
+    """Ensures valid relative, repo-root, anchor, external, and code-span links pass."""
+    docs_dir = tmp_path / "docs"
+    docs_dir.mkdir()
+    target = docs_dir / "target.md"
     target.write_text("# Target\n\n## Details\n", encoding="utf-8")
 
-    source = tmp_path / "source.md"
+    source = docs_dir / "source.md"
     source.write_text(
         "# Source\n\n"
-        "See [target](target.md#details), [self](#source), and [web](https://example.com).\n"
+        "See [target](target.md#details), [root](/docs/target.md#details), "
+        "[self](#source), and [web](https://example.com).\n"
         "Inline `[broken](missing.md)` is ignored.\n\n"
         "```markdown\n"
         "[fenced](also-missing.md)\n"

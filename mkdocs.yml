@@ -6,6 +6,10 @@ repo_name: EmbeddedLLM/molto
 hooks:
   - scripts/mkdocs_repo_links.py
 
+validation:
+  links:
+    anchors: warn
+
 theme:
   name: material
   font:
@@ -59,8 +63,6 @@ markdown_extensions:
 plugins:
   - search
   - privacy:
-      enabled: !ENV [DEPLOY_DOCS, false]
-  - offline:
       enabled: !ENV [DEPLOY_DOCS, false]
 
 extra:

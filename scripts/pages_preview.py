@@ -31,6 +31,11 @@ def _git(repo: pathlib.Path, args: list[str]) -> str:
     return result.stdout
 
 
+def _is_same_repo_pull(pull: dict[str, Any], repository: str) -> bool:
+    head_repo = (pull.get("head") or {}).get("repo") or {}
+    return head_repo.get("full_name") == repository
+
+
 def github_api(
     endpoint: str,
     method: str = "GET",
@@ -79,7 +84,7 @@ def collect_sources(api: ApiFn, repository: str) -> dict[str, Any]:
     previews = [
         {"number": pull["number"], "sha": pull["head"]["sha"]}
         for pull in pulls
-        if (pull.get("head") or {}).get("repo", {}).get("full_name") == repository
+        if _is_same_repo_pull(pull, repository)
     ]
     return {"main": main_ref["object"]["sha"], "previews": previews}
 
@@ -100,6 +105,7 @@ def build_mkdocs_commit(repo: pathlib.Path, sha: str, destination: pathlib.Path)
                 **os.environ,
                 "DEPLOY_DOCS": "true",
                 "NO_MKDOCS_2_WARNING": "1",
+                "MKDOCS_REPO_REF": sha,
             }
             mkdocs_cmd = shutil.which("mkdocs")
             cmd = (
@@ -108,9 +114,8 @@ def build_mkdocs_commit(repo: pathlib.Path, sha: str, destination: pathlib.Path)
                 else [
                     "uv",
                     "run",
-                    "--no-project",
-                    "--with",
-                    "mkdocs-material~=9.7",
+                    "--extra",
+                    "docs",
                     "mkdocs",
                     "build",
                     "--strict",
@@ -134,12 +139,13 @@ def build_site(
     output: pathlib.Path,
     sources: dict[str, Any],
     builder: BuildFn = build_mkdocs_commit,
-) -> list[dict[str, Any]]:
-    """Build `main` into `output` and each buildable open PR into `output/pr-preview/<n>/`."""
+) -> dict[str, list[dict[str, Any]]]:
+    """Build `main` and each open PR preview without letting one broken PR block deploys."""
     # Rebuild from current refs so closed PR previews disappear without a gh-pages branch.
     shutil.rmtree(output, ignore_errors=True)
     output.mkdir(parents=True, exist_ok=True)
 
+    # A broken `main` build stays fatal; do not publish a broken primary site.
     main_built = builder(repo, sources["main"], output)
     if not main_built:
         (output / "index.html").write_text(
@@ -148,17 +154,33 @@ def build_site(
             encoding="utf-8",
         )
 
-    deployed_previews: list[dict[str, Any]] = []
+    deployed: list[dict[str, Any]] = []
+    failed: list[dict[str, Any]] = []
+    skipped: list[dict[str, Any]] = []
+
     for preview in sources["previews"]:
         number = preview["number"]
         sha = preview["sha"]
         if not isinstance(number, int) or isinstance(number, bool) or number <= 0:
             raise ValueError(f"Invalid pull request number: {number!r}")
         preview_dir = output / "pr-preview" / str(number)
-        if builder(repo, sha, preview_dir):
-            deployed_previews.append({"number": number, "sha": sha})
+        try:
+            built = builder(repo, sha, preview_dir)
+        except subprocess.CalledProcessError as exc:
+            shutil.rmtree(preview_dir, ignore_errors=True)
+            print(
+                f"Warning: PR #{number} ({sha[:8]}) docs build failed with exit code "
+                f"{exc.returncode}; skipping preview.",
+                file=sys.stderr,
+            )
+            failed.append({"number": number, "sha": sha})
+            continue
+        if built:
+            deployed.append({"number": number, "sha": sha})
+        else:
+            skipped.append({"number": number, "sha": sha})
 
-    return deployed_previews
+    return {"deployed": deployed, "failed": failed, "skipped": skipped}
 
 
 def update_comment(
@@ -190,11 +212,16 @@ def comment_previews(
     api: ApiFn,
     repository: str,
     page_url: str,
-    previews: list[dict[str, Any]],
+    deployed: list[dict[str, Any]],
+    failed: list[dict[str, Any]] | None = None,
+    skipped: list[dict[str, Any]] | None = None,
 ) -> None:
-    """Post preview links for deployed PRs and mark closed PR preview comments as removed."""
+    """Post preview links for deployed PRs and reconcile failed, skipped, and closed PRs."""
     base_url = page_url.rstrip("/")
-    for preview in previews:
+    failed = failed or []
+    skipped = skipped or []
+
+    for preview in deployed:
         number = preview["number"]
         sha = preview["sha"]
         url = f"{base_url}/pr-preview/{number}/"
@@ -206,30 +233,36 @@ def comment_previews(
         )
         update_comment(api, repository, number, body, create=True)
 
-    # Reconcile every published comment: a newer queued event may replace a close event.
+    for preview in failed:
+        number = preview["number"]
+        sha = preview["sha"]
+        body = (
+            f"{MARKER}\n"
+            "Documentation preview failed to build and was not deployed.\n\n"
+            f"Source commit: [{sha}](https://github.com/{repository}/commit/{sha})."
+        )
+        update_comment(api, repository, number, body, create=True)
+
+    skipped_body = (
+        f"{MARKER}\n"
+        "Documentation preview is no longer deployed for this pull request (no `mkdocs.yml`)."
+    )
+    for preview in skipped:
+        update_comment(api, repository, preview["number"], skipped_body, create=False)
+
+    # Reconcile recently closed same-repo PRs without scanning every issue comment in the repo.
     removed = f"{MARKER}\nDocumentation preview removed after this pull request closed."
-    active_numbers = {preview["number"] for preview in previews}
-    comments = list_paginated(api, f"/repos/{repository}/issues/comments")
-    for comment in comments:
-        if (
-            comment.get("user", {}).get("login") != "github-actions[bot]"
-            or MARKER not in (comment.get("body") or "")
-            or comment.get("body") == removed
-        ):
+    active_numbers = {p["number"] for p in [*deployed, *failed, *skipped]}
+    recent_closed = api(
+        f"/repos/{repository}/pulls?state=closed&sort=updated&direction=desc&per_page=30",
+        "GET",
+        None,
+    )
+    for pull in recent_closed:
+        number = pull["number"]
+        if number in active_numbers or not _is_same_repo_pull(pull, repository):
             continue
-        number = int(comment["issue_url"].rstrip("/").split("/")[-1])
-        if number in active_numbers:
-            continue
-        pull = api(f"/repos/{repository}/pulls/{number}", "GET", None)
-        if (
-            pull.get("state") == "closed"
-            and (pull.get("head") or {}).get("repo", {}).get("full_name") == repository
-        ):
-            api(
-                f"/repos/{repository}/issues/comments/{comment['id']}",
-                "PATCH",
-                {"body": removed},
-            )
+        update_comment(api, repository, number, removed, create=False)
 
 
 def main(argv: list[str]) -> int:
@@ -245,20 +278,30 @@ def main(argv: list[str]) -> int:
         if not all(SHA_RE.match(sha) for sha in commits):
             raise ValueError("Invalid source commit")
         _git(repo, ["fetch", "--no-tags", "origin", *dict.fromkeys(commits)])
-        deployed = build_site(repo, repo / "_site", sources)
+        result = build_site(repo, repo / "_site", sources)
         output_path = os.environ.get("GITHUB_OUTPUT")
         if output_path:
             with open(output_path, "a", encoding="utf-8") as handle:
-                handle.write(f"previews={json.dumps(deployed)}\n")
-        print(f"Built docs for main {sources['main']} and {len(deployed)} open pull requests.")
+                handle.write(f"previews={json.dumps(result['deployed'])}\n")
+                handle.write(f"failed_previews={json.dumps(result['failed'])}\n")
+                handle.write(f"skipped_previews={json.dumps(result['skipped'])}\n")
+        print(
+            f"Built docs for main {sources['main']}: "
+            f"{len(result['deployed'])} deployed, "
+            f"{len(result['failed'])} failed, "
+            f"{len(result['skipped'])} skipped."
+        )
         return 0
 
-    comment_previews(
-        github_api,
-        repository,
-        os.environ["PAGE_URL"],
-        json.loads(os.environ["DEPLOYED_PREVIEWS"]),
-    )
+    deployed = json.loads(os.environ["DEPLOYED_PREVIEWS"])
+    failed = json.loads(os.environ.get("FAILED_PREVIEWS", "[]"))
+    skipped = json.loads(os.environ.get("SKIPPED_PREVIEWS", "[]"))
+    comment_previews(github_api, repository, os.environ["PAGE_URL"], deployed, failed, skipped)
+
+    trigger_pr = os.environ.get("TRIGGER_PR_NUMBER", "").strip()
+    if trigger_pr and any(str(item["number"]) == trigger_pr for item in failed):
+        print(f"Docs build failed for triggering PR #{trigger_pr}.", file=sys.stderr)
+        return 1
     return 0
 
 

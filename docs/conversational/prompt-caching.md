@@ -1,6 +1,6 @@
 # Prompt caching
 
-Prompt caching reduces cost and latency without altering model-visible content or conversation history. Because Anthropic computes cache identity implicitly, Messages silently drops caller-defined cache keys without enabling caching or discarding the remaining options.
+Prompt caching can reduce cost and latency when input prefixes are reused, without altering model-visible content or conversation history (a one-off request can still pay the cache-write premium). Because Anthropic computes cache identity implicitly, Messages silently drops caller-defined cache keys without enabling caching or discarding the remaining options.
 
 ## Field mapping
 

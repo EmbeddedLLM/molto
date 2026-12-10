@@ -23,7 +23,7 @@ See [Cross-protocol comparison](protocols/comparison.md) for side-by-side format
 
 ## Routing and providers
 
-When `provider` is omitted on a conversational call, the endpoint supplies its canonical default (`openai` for `responses` and `chat/completions`, and `anthropic` for `messages`), while an explicit `provider` overrides that default without changing the endpoint or base URL. Both native and translated routes require an explicit registration in `LLM_CLIENTS` for the selected `(provider, endpoint)` pair, and a custom `base_url` does not bypass this requirement.
+When `provider` is omitted on a conversational call, the endpoint supplies its canonical default (`openai` for `responses` and `chat/completions`, and `anthropic` for `messages`), while an explicit `provider` overrides that default without changing the endpoint or an explicit `base_url` (though it can change the default host or require an explicit `base_url`, as with Bedrock). Both native and translated routes require an explicit registration in `LLM_CLIENTS` for the selected `(provider, endpoint)` pair, and a custom `base_url` does not bypass this requirement.
 
 While Responses labels raw reasoning text and summaries explicitly on the wire, Chat and Messages leave them unlabeled, so the selected client classifies that text—by model name on hosts that serve mixed model families.
 
