@@ -50,6 +50,10 @@ class JinaRerankRequest(BaseRerankRequest):
     """A Cohere v2 Rerank request for the Jina AI Reranker API."""
 
 
+class InfinityRerankRequest(BaseRerankRequest):
+    """A Cohere v2 Rerank request for the Infinity rerank API."""
+
+
 class _OpenModel(BaseModel):
     # Unmodeled fields are kept, as in the Cohere SDK models,
     # so that native provider extensions survive validation.
@@ -98,3 +102,10 @@ class JinaRerankResponse(BaseModel):
     results: list[RerankResult]
     model: StrictStr | None = None
     usage: _ProviderUsage
+
+
+class InfinityRerankResult(BaseModel):
+    """One Infinity rerank result; other fields are ignored."""
+
+    index: StrictInt
+    score: StrictFloat

@@ -278,12 +278,16 @@ class BasePostClient(BaseHTTPClient):
                 ) from error
         raise error
 
-    async def _post(self, body: dict[str, Any]) -> dict[str, Any]:
+    async def _post(self, body: dict[str, Any]) -> Any:
+        """Send one JSON request and return the parsed JSON body for the caller to validate.
+
+        The body may be any JSON value, such as Infinity's bare rerank array.
+        """
         try:
             return await self._sdk_client().post(
                 self.PATH,
                 body=body,
-                cast_to=dict[str, Any],
+                cast_to=object,
                 options={"headers": self._extra_headers or {}},
             )
         except Exception as error:
@@ -312,19 +316,23 @@ class BaseRerankClient(BasePostClient):
                 raise UnsupportedInput(f"{name} has no equivalent on this rerank route.")
 
     def _translated_response(
-        self, results: list[RerankResult], body: dict[str, Any], *, model: str | None, tokens: int
+        self, results: list[RerankResult], *, count: int, model: str | None, tokens: int | None
     ) -> RerankResponse:
         """Build the Cohere v2 result from a translated provider's ranked results and usage.
 
         The provider's token count is billed input, so it becomes `billed_units.input_tokens`.
-        The provider's `model` is returned as an extension, as on the native vLLM route.
+        A provider that reports no usage gets no `meta`.
+        The `model` is returned as an extension, as on the native vLLM route,
+        unless it is `None` because the provider does not identify its model.
         """
-        self._check_indices(results, len(body["documents"]))
-        return RerankResponse(
-            results=results,
-            meta=RerankMeta(billed_units=RerankBilledUnits(input_tokens=tokens)),
-            model=model or body["model"],
-        )
+        self._check_indices(results, count)
+        # Only the fields the provider reported are set, as when parsing a native response.
+        fields: dict[str, Any] = {"results": results}
+        if tokens is not None:
+            fields["meta"] = RerankMeta(billed_units=RerankBilledUnits(input_tokens=tokens))
+        if model is not None:
+            fields["model"] = model
+        return RerankResponse(**fields)
 
 
 class BaseEmbeddingsClient(BasePostClient):

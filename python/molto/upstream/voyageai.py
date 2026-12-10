@@ -62,5 +62,8 @@ class VoyageAIRerankClient(BaseRerankClient):
         body.update(self._extra_body or {})
         result = VoyageRerankResponse.model_validate(await self._post(body))
         return self._translated_response(
-            result.data, body, model=result.model, tokens=result.usage.total_tokens
+            result.data,
+            count=len(body["documents"]),
+            model=result.model or body["model"],
+            tokens=result.usage.total_tokens,
         )

@@ -6,7 +6,7 @@ from pathlib import Path
 import httpx
 import pytest
 import yaml
-from openai import AuthenticationError, BadRequestError, UnprocessableEntityError
+from openai import APIStatusError, AuthenticationError, BadRequestError, UnprocessableEntityError
 from pydantic import SecretStr, ValidationError
 
 from molto import Molto
@@ -17,11 +17,19 @@ from molto.types.exceptions import (
     UnsupportedInput,
 )
 from molto.types.exceptions import AuthenticationError as NormalizedAuthenticationError
-from molto.types.rerank import CohereRerankRequest, JinaRerankRequest, VoyageRerankRequest
+from molto.types.rerank import (
+    CohereRerankRequest,
+    InfinityRerankRequest,
+    JinaRerankRequest,
+    VoyageRerankRequest,
+)
 
 RECORDED = Path(__file__).parent / "cassettes" / "rerank" / "recorded"
 VOYAGE = "voyage/rerank"
 JINA = "jina/rerank"
+INFINITY = "infinity/rerank"
+# The local Infinity 3.0.0 container that the Infinity recordings were made against.
+INFINITY_URL = "http://127.0.0.1:7997"
 # Each translated provider's endpoint and the response field that holds its ranked results.
 ROUTES = {"voyageai": (VOYAGE, "data"), "jina": (JINA, "results")}
 BODY = {"model": "model", "query": "query", "documents": ["a", "b"]}
@@ -39,7 +47,12 @@ def _replay(recording, seen):
         assert request.headers["authorization"] == "Bearer test-key"
         return httpx.Response(
             recording["response"]["status_code"],
-            headers={"content-type": recording["response"]["headers"]["content-type"]},
+            # Infinity's 401 has an empty body and no content type.
+            headers={
+                key: value
+                for key, value in recording["response"]["headers"].items()
+                if key == "content-type"
+            },
             json=recording["response"]["body"],
         )
 
@@ -262,3 +275,149 @@ async def test_malformed_output_is_rejected(provider, results, error):
     async with Molto(_ranked(provider, results)) as molto:
         with pytest.raises(error):
             await molto.rerank(BODY, endpoint=ROUTES[provider][0], api_key="test-key")
+
+
+async def _infinity_rerank(body, transport, **kwargs):
+    async with Molto(httpx.AsyncClient(transport=transport)) as molto:
+        return await molto.rerank(
+            body, endpoint=INFINITY, base_url=INFINITY_URL, api_key="test-key", **kwargs
+        )
+
+
+def _infinity_ranked(results):
+    return httpx.MockTransport(lambda _: httpx.Response(200, json=results))
+
+
+def _infinity_body(wire):
+    """The public request that Molto translates into a recorded Infinity wire body."""
+    return {"model": wire["model"], "query": wire["query"], "documents": wire["texts"]}
+
+
+@pytest.mark.parametrize("scenario", ["default", "duplicates", "invalid-model"])
+async def test_infinity_recorded_public_translation(scenario):
+    """Ensures Infinity's bare result array keeps its order, indices, raw scores, and ties.
+
+    Each `score` becomes `relevance_score`. Infinity reports no usage, id, or model,
+    so the result has none. Infinity serves one model and ignores the requested name,
+    so an unknown model still succeeds, as recorded.
+    """
+    cassette = _recording("infinity", scenario)
+    seen = []
+    result = await _infinity_rerank(
+        _infinity_body(cassette["request"]["body"]), _replay(cassette, seen)
+    )
+    assert result.model_dump(exclude_unset=True) == {
+        "results": [
+            {"index": item["index"], "relevance_score": item["score"]}
+            for item in cassette["response"]["body"]
+        ],
+    }
+    assert len(seen) == 1
+
+
+@pytest.mark.parametrize("top_n", [1, 2, 4, 10])
+async def test_infinity_top_n_keeps_the_best_results(top_n):
+    """Ensures Molto applies `top_n` itself, because Infinity has no top-N field.
+
+    Infinity's results are sorted by score, so the first `top_n` are the best ones.
+    A `top_n` above the document count returns every result.
+    """
+    cassette = _recording("infinity", "default")
+    body = {**_infinity_body(cassette["request"]["body"]), "top_n": top_n}
+    result = await _infinity_rerank(body, _replay(cassette, []))
+    native = cassette["response"]["body"]
+    assert [(item.index, item.relevance_score) for item in result.results] == [
+        (item["index"], item["score"]) for item in native[:top_n]
+    ]
+
+
+@pytest.mark.parametrize(
+    ("scenario", "error_type", "cause_type"),
+    [
+        ("invalid-key", AuthenticationError, NormalizedAuthenticationError),
+        ("over-limit", APIStatusError, None),
+    ],
+)
+async def test_infinity_recorded_errors(scenario, error_type, cause_type):
+    """Ensures actual Infinity error bodies reach the caller intact.
+
+    A 401 gains a normalized cause. Infinity rejects an input over the model's token limit
+    with a 413, which the OpenAI SDK has no class for, so it stays a plain `APIStatusError`.
+    The recorded over-limit request disables Infinity's default truncation through `extra_body`.
+    """
+    cassette = _recording("infinity", scenario)
+    wire = cassette["request"]["body"]
+    extra_body = {"truncate": wire["truncate"]} if "truncate" in wire else None
+    seen = []
+    with pytest.raises(error_type) as caught:
+        await _infinity_rerank(
+            _infinity_body(wire), _replay(cassette, seen), extra_body=extra_body
+        )
+    assert type(caught.value) is error_type
+    assert caught.value.response.json() == cassette["response"]["body"]
+    cause = caught.value.__cause__
+    assert (type(cause) is cause_type) if cause_type else not isinstance(cause, APIException)
+    assert len(seen) == 1
+
+
+async def test_infinity_typed_request_reaches_the_provider():
+    """Ensures a typed request sends documents as Infinity's `texts` and never sends `top_n`."""
+    seen = []
+
+    def respond(request):
+        seen.append(json.loads(request.content))
+        return httpx.Response(200, json=[{"index": 1, "score": 0.5}])
+
+    result = await _infinity_rerank(
+        InfinityRerankRequest(**BODY, top_n=1), httpx.MockTransport(respond)
+    )
+    assert seen == [{"model": "model", "query": "query", "texts": ["a", "b"]}]
+    assert [item.index for item in result.results] == [1]
+
+
+async def test_infinity_requires_a_base_url():
+    """Ensures the self-hosted Infinity route is never sent to an implicit destination."""
+    async with Molto(_no_http()) as molto:
+        with pytest.raises(ValueError, match="base_url"):
+            await molto.rerank(BODY, endpoint=INFINITY)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"max_tokens_per_doc": 4},
+        {"relevant_spans": {"mode": "enabled"}},
+        {"priority": 1},
+        {"top_n": 0},
+        {"top_n": -1},
+    ],
+)
+async def test_infinity_unsupported_input_is_rejected_before_http(change):
+    """Ensures Cohere-only controls and a non-positive `top_n` are rejected, not misapplied.
+
+    Molto applies `top_n` by slicing, and a slice of zero or a negative length
+    would return a wrong subset instead of Cohere's error.
+    """
+    with pytest.raises(UnsupportedInput):
+        await _infinity_rerank(
+            {**BODY, **change}, httpx.MockTransport(lambda _: pytest.fail("HTTP"))
+        )
+
+
+@pytest.mark.parametrize(
+    ("results", "error"),
+    [
+        ([{"index": 0, "score": 0.4}, {"index": 1, "score": 0.5}], ValueError),
+        ([{"index": 0, "score": 0.5}, {"index": 0, "score": 0.4}], ValueError),
+        ([{"index": 2, "score": 0.5}], ValueError),
+        ([{"index": "0", "score": 0.5}], ValidationError),
+        ({"results": []}, ValidationError),
+    ],
+)
+async def test_infinity_malformed_output_is_rejected(results, error):
+    """Ensures unsorted scores or a bad index can never return the wrong documents.
+
+    Molto slices Infinity's results by position, so they must be sorted by score.
+    """
+    with pytest.raises(error):
+        await _infinity_rerank({**BODY, "top_n": 1}, _infinity_ranked(results))

@@ -240,8 +240,8 @@ class Molto:
 
         `endpoint` selects the wire protocol independently of `provider` and
         `base_url`. The `rerank` endpoint forwards the body natively.
-        `voyage/rerank` and `jina/rerank` validate it as `VoyageRerankRequest`
-        or `JinaRerankRequest`, and reject Cohere-only controls that the provider cannot apply.
+        `voyage/rerank`, `jina/rerank`, and `infinity/rerank` validate it as
+        `VoyageRerankRequest`, `JinaRerankRequest`, or `InfinityRerankRequest`, and reject Cohere-only controls that the provider cannot apply.
         A typed body must be the selected route's own request model, such as
         `CohereRerankRequest` on `rerank`; `BaseRerankRequest` itself is never accepted,
         as on the embedding routes.

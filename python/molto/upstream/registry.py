@@ -18,7 +18,7 @@ from molto.upstream.bedrock import (
 from molto.upstream.cohere import CohereEmbeddingsClient, CohereRerankClient, RerankClient
 from molto.upstream.fireworks import FireworksChatCompletionsClient, FireworksResponsesClient
 from molto.upstream.gemini import GeminiChatCompletionsClient
-from molto.upstream.infinity import InfinityEmbeddingsClient
+from molto.upstream.infinity import InfinityEmbeddingsClient, InfinityRerankClient
 from molto.upstream.jina import JinaRerankClient
 from molto.upstream.openai import (
     EmbeddingsClient,
@@ -68,10 +68,11 @@ EMBEDDING_CLIENTS: dict[
 
 RERANK_CLIENTS: dict[
     tuple[RerankProvider, RerankEndpoint],
-    type[RerankClient | VoyageAIRerankClient | JinaRerankClient],
+    type[RerankClient | VoyageAIRerankClient | JinaRerankClient | InfinityRerankClient],
 ] = {
     ("cohere", "rerank"): CohereRerankClient,
     ("vllm", "rerank"): VLLMRerankClient,
     ("voyageai", "voyage/rerank"): VoyageAIRerankClient,
     ("jina", "jina/rerank"): JinaRerankClient,
+    ("infinity", "infinity/rerank"): InfinityRerankClient,
 }
