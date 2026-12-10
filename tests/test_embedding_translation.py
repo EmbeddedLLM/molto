@@ -305,8 +305,8 @@ async def test_native_task_fields_are_not_interchangeable(endpoint, fields):
 async def test_typed_request_must_match_its_route(endpoint, body):
     """Ensures a typed request for one protocol is never sent through another.
 
-    The translated models subclass the OpenAI request model, so a subclass check would
-    accept them on the wrong route and send or drop the other provider's fields.
+    The route models are siblings, so a request for another route would otherwise
+    send or drop the other provider's fields.
     """
     async with Molto(
         httpx.AsyncClient(transport=httpx.MockTransport(lambda _: pytest.fail("HTTP")))

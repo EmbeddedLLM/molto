@@ -31,7 +31,7 @@ from molto.types.openai_chat_completions import (
     OpenAIChatCompletionsStreamChunk,
 )
 from molto.types.openai_embeddings import (
-    OpenAIEmbeddingsCreateRequest,
+    BaseEmbeddingsCreateRequest,
     OpenAIEmbeddingsResponse,
 )
 from molto.types.openai_responses import (
@@ -177,7 +177,7 @@ class Molto:
 
     async def embeddings(
         self,
-        body: OpenAIEmbeddingsCreateRequest | dict[str, Any],
+        body: BaseEmbeddingsCreateRequest | dict[str, Any],
         endpoint: EmbeddingEndpoint = "embeddings",
         provider: EmbeddingProvider | None = None,
         api_key: str | None = None,
@@ -204,9 +204,7 @@ class Molto:
                 f"Provider {provider!r} does not support embedding endpoint {endpoint!r}."
             )
         client_type = EMBEDDING_CLIENTS[provider, endpoint]
-        # The translated request models subclass the OpenAI one, so `isinstance` would accept
-        # a Cohere request on another route. Each route accepts only its own model.
-        if not (isinstance(body, dict) or type(body) is client_type.REQUEST_MODEL):
+        if not isinstance(body, dict | client_type.REQUEST_MODEL):
             raise TypeError(f"body must be a dictionary or {client_type.REQUEST_MODEL.__name__}.")
         if endpoint != "embeddings":
             body = client_type.REQUEST_MODEL.model_validate(body)

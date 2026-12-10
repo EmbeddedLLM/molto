@@ -29,7 +29,7 @@ from molto.types.normalized import (
     ThinkingDelta,
 )
 from molto.types.openai_embeddings import (
-    OpenAIEmbeddingsCreateRequest,
+    BaseEmbeddingsCreateRequest,
     OpenAIEmbeddingsResponse,
 )
 
@@ -308,7 +308,7 @@ class BaseEmbeddingsClient(BaseHTTPClient):
                 raise ValueError("Embedding output dimensions do not match the request.")
 
     @staticmethod
-    def _text_input(request: OpenAIEmbeddingsCreateRequest) -> str | list[str]:
+    def _text_input(request: BaseEmbeddingsCreateRequest) -> str | list[str]:
         value = request.input
         if not isinstance(value, str) and not (
             isinstance(value, list) and all(isinstance(item, str) for item in value)

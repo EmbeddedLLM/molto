@@ -10,17 +10,17 @@ from typing import Annotated, Any, Literal
 
 from pydantic import AfterValidator, BaseModel, StrictBool, StrictFloat, StrictInt, StrictStr
 
-from molto.types.openai_embeddings import OpenAIEmbeddingsCreateRequest
+from molto.types.openai_embeddings import BaseEmbeddingsCreateRequest
 
 
-class CohereEmbeddingsCreateRequest(OpenAIEmbeddingsCreateRequest):
+class CohereEmbeddingsCreateRequest(BaseEmbeddingsCreateRequest):
     """An OpenAI embedding request with Cohere v2 Embed task controls."""
 
     input_type: Literal["search_query", "search_document", "classification", "clustering"]
     truncate: Literal["NONE", "START", "END"] | None = None
 
 
-class VoyageEmbeddingsCreateRequest(OpenAIEmbeddingsCreateRequest):
+class VoyageEmbeddingsCreateRequest(BaseEmbeddingsCreateRequest):
     """An OpenAI embedding request with VoyageAI task controls."""
 
     input_type: Literal["query", "document"] | None = None
