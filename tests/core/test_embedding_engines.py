@@ -1,8 +1,8 @@
-"""Schema-based engine replay; these fixtures are not live engine recordings."""
+"""Infinity and vLLM SDK parity; no live engine recordings exist yet."""
 
+import base64
 import json
-from copy import deepcopy
-from pathlib import Path
+import struct
 
 import pytest
 from httpx import AsyncClient, MockTransport, Request, Response
@@ -16,68 +16,133 @@ from molto.upstream.infinity import InfinityEmbeddingsClient
 from molto.upstream.registry import EMBEDDING_CLIENTS
 from molto.upstream.vllm import VLLMEmbeddingsClient
 
-FIXTURES = Path(__file__).parents[1] / "cassettes" / "embeddings" / "synthetic"
 ENGINES = ("infinity", "vllm")
-CASES = [
-    (engine, case)
-    for engine in ENGINES
-    for case in json.loads((FIXTURES / engine / "manifest.json").read_text())["cases"]
+BASE_URL = "https://engine.example/v1"
+MODEL = "schema-test-model"
+VECTOR = [0.125, 0.25, 0.375]
+
+# Response and error shapes from each engine's source at a pinned version, not from a running server:
+# Infinity 3.0.0 (09acbe5) libs/infinity-v3/docs/openapi.json and
+# vLLM 0.33.0 (4ba787e) vllm/entrypoints/pooling/embed/protocol.py.
+# Only vLLM adds top-level and usage fields to the OpenAI response.
+RESPONSE_EXTRAS = {"infinity": {}, "vllm": {"id": "embd-schema-test", "created": 1793664000}}
+USAGE_EXTRAS = {"infinity": {}, "vllm": {"completion_tokens": 0}}
+# Infinity returns its error fields at the top level; vLLM wraps them in `error`.
+EMPTY_INPUT_ERRORS = {
+    "infinity": {"message": "Batch is empty", "code": 400, "error_type": "Empty"},
+    "vllm": {
+        "error": {
+            "message": "Input cannot be empty",
+            "type": "BadRequestError",
+            "param": None,
+            "code": 400,
+        }
+    },
+}
+
+# Each case is `(body, extra_body)`. The empty input makes the engine reject the request.
+COMMON_CASES = {
+    "single-default": ({"model": MODEL, "input": "one"}, None),
+    "batch-float": ({"model": MODEL, "input": ["one", "two"], "encoding_format": "float"}, None),
+    "tokens-base64": ({"model": MODEL, "input": [11, 12], "encoding_format": "base64"}, None),
+    "token-batch-float": (
+        {"model": MODEL, "input": [[11, 12], [21]], "encoding_format": "float"},
+        None,
+    ),
+    "dimensions": (
+        {"model": MODEL, "input": ["one", "two"], "encoding_format": "float", "dimensions": 2},
+        None,
+    ),
+    "user": (
+        {"model": MODEL, "input": "one", "encoding_format": "float", "user": "embedding-test"},
+        None,
+    ),
+    "empty-input": ({"model": MODEL, "input": [], "encoding_format": "float"}, None),
+}
+VLLM_CASES = {
+    "token-options": (
+        {"model": MODEL, "input": [11, 12], "encoding_format": "float"},
+        {"add_special_tokens": False, "truncate_prompt_tokens": 2, "truncation_side": "left"},
+    ),
+}
+CASES = [(engine, name, *case) for engine in ENGINES for name, case in COMMON_CASES.items()] + [
+    ("vllm", name, *case) for name, case in VLLM_CASES.items()
 ]
 
 
-@pytest.mark.parametrize("engine,case", CASES, ids=[f"{e}-{c['file']}" for e, c in CASES])
+def _engine_response(engine: str, body: dict) -> Response:
+    """Answer an embedding request in the engine's response or error shape."""
+    inputs = body["input"]
+    if not inputs:
+        return Response(400, json=EMPTY_INPUT_ERRORS[engine])
+    # A string or one token list is one input; any other list is a batch.
+    count = 1 if isinstance(inputs, str) or isinstance(inputs[0], int) else len(inputs)
+    embedding = (
+        base64.b64encode(struct.pack(f"<{len(VECTOR)}f", *VECTOR)).decode()
+        if body.get("encoding_format") == "base64"
+        else VECTOR
+    )
+    return Response(
+        200,
+        json={
+            "object": "list",
+            "data": [
+                {"object": "embedding", "index": index, "embedding": embedding}
+                for index in range(count)
+            ],
+            "model": body["model"],
+            "usage": {
+                "prompt_tokens": 2 * count,
+                "total_tokens": 2 * count,
+                **USAGE_EXTRAS[engine],
+            },
+            **RESPONSE_EXTRAS[engine],
+        },
+    )
+
+
+@pytest.mark.parametrize(
+    ("engine", "name", "body", "extra_body"), CASES, ids=[f"{c[0]}-{c[1]}" for c in CASES]
+)
 @pytest.mark.parametrize("api_key", [None, "engine-test-key"])
-async def test_engine_sdk_parity(engine, case, api_key):
-    """Ensures engine requests and parsed responses match the SDK for each input form."""
-    cassette = json.loads((FIXTURES / engine / case["file"]).read_text())
+async def test_engine_sdk_parity(engine, name, body, extra_body, api_key):
+    """Ensures Molto sends each engine request and parses its result exactly as the SDK does."""
     requests = []
     resolved_key = api_key or DUMMY_KEY
 
     def handle(request: Request) -> Response:
         requests.append(request)
-        assert request.method == cassette["request"]["method"]
-        assert str(request.url) == "https://engine.example/v1/embeddings"
+        assert str(request.url) == f"{BASE_URL}/embeddings"
         assert request.headers["authorization"] == f"Bearer {resolved_key}"
-        assert json.loads(request.content) == cassette["request"]["body"]
-        response = cassette["response"]
-        return Response(
-            response["status_code"], headers=response["headers"], json=response["body"]
-        )
+        return _engine_response(engine, json.loads(request.content))
 
+    failing = not body["input"]
     async with AsyncClient(transport=MockTransport(handle)) as reference_http:
         sdk = AsyncOpenAI(
-            api_key=resolved_key,
-            base_url="https://engine.example/v1",
-            http_client=reference_http,
-            max_retries=0,
+            api_key=resolved_key, base_url=BASE_URL, http_client=reference_http, max_retries=0
         )
-        if cassette["response"]["status_code"] >= 400:
+        if failing:
             with pytest.raises(BadRequestError) as reference_error:
-                await sdk.embeddings.create(**case["body"], extra_body=case["extra_body"])
+                await sdk.embeddings.create(**body, extra_body=extra_body)
         else:
-            expected = await sdk.embeddings.create(**case["body"], extra_body=case["extra_body"])
+            expected = await sdk.embeddings.create(**body, extra_body=extra_body)
 
-    original_body = deepcopy(case["body"])
+    original_body = json.loads(json.dumps(body))
     async with Molto(http_client=AsyncClient(transport=MockTransport(handle))) as molto:
-        kwargs = dict(
-            provider=engine,
-            api_key=api_key,
-            base_url="https://engine.example/v1",
-            extra_body=case["extra_body"],
-        )
-        if cassette["response"]["status_code"] >= 400:
+        kwargs = dict(provider=engine, api_key=api_key, base_url=BASE_URL, extra_body=extra_body)
+        if failing:
             with pytest.raises(BadRequestError) as actual_error:
-                await molto.embeddings(case["body"], **kwargs)
+                await molto.embeddings(body, **kwargs)
             assert actual_error.value.status_code == reference_error.value.status_code
             assert actual_error.value.body == reference_error.value.body
             assert actual_error.value.response.content == reference_error.value.response.content
         else:
-            actual = await molto.embeddings(case["body"], **kwargs)
+            actual = await molto.embeddings(body, **kwargs)
             assert type(actual) is type(expected)
             assert actual.model_dump() == expected.model_dump()
-            assert [item.index for item in actual.data] == list(range(len(actual.data)))
-    assert case["body"] == original_body
-    assert len(requests) == 2
+    assert body == original_body
+    sdk_request, molto_request = requests
+    assert json.loads(molto_request.content) == json.loads(sdk_request.content)
 
 
 @pytest.mark.parametrize("engine", ENGINES)
@@ -122,29 +187,25 @@ async def test_engine_rejects_non_dense_vectors(engine, embedding):
             await molto.embeddings(
                 {"model": "test", "input": "text", "encoding_format": "float"},
                 provider=engine,
-                base_url="https://engine.example/v1",
+                base_url=BASE_URL,
             )
 
 
 @pytest.mark.parametrize("engine", ENGINES)
 async def test_engine_preserves_response_order_and_indices(engine):
     """Ensures reordered native results retain their indices and extensions without reassociation."""
-    cassette = json.loads((FIXTURES / engine / "batch-float.json").read_text())
-    response_body = cassette["response"]["body"]
+    body = COMMON_CASES["batch-float"][0]
+    response_body = _engine_response(engine, body).json()
     response_body["data"].reverse()
     response_body["server_extension"] = {"revision": "test"}
     response_body["data"][0]["item_extension"] = "retained"
 
     def handle(request: Request) -> Response:
-        assert json.loads(request.content) == cassette["request"]["body"]
+        assert json.loads(request.content) == body
         return Response(200, json=response_body)
 
     async with Molto(http_client=AsyncClient(transport=MockTransport(handle))) as molto:
-        result = await molto.embeddings(
-            cassette["request"]["body"],
-            provider=engine,
-            base_url="https://engine.example/v1",
-        )
+        result = await molto.embeddings(body, provider=engine, base_url=BASE_URL)
     assert [item.index for item in result.data] == [1, 0]
     assert result.model_dump() == response_body
 
@@ -191,6 +252,6 @@ async def test_engine_sends_placeholder_instead_of_configured_openai_key(engine,
             await molto.embeddings(
                 {"model": "model", "input": "text"},
                 provider=engine,
-                base_url="https://engine.example/v1",
+                base_url=BASE_URL,
             )
     assert [request.headers["authorization"] for request in requests] == [f"Bearer {DUMMY_KEY}"]

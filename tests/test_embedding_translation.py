@@ -1,4 +1,4 @@
-"""Public embedding translation against faithful recordings and explicit synthetic cases."""
+"""Public embedding translation against faithful recordings."""
 
 import json
 from pathlib import Path
@@ -167,19 +167,20 @@ async def test_recorded_native_errors(provider, scenario, error_type, cause_type
     assert len(seen) == 1
 
 
-@pytest.mark.parametrize("encoding", [None, "float", "base64"])
-@pytest.mark.parametrize("input_type", [None, "query", "document"])
-async def test_voyage_schema_translation_synthetic(encoding, input_type):
-    """Ensures Voyage's documented schema preserves reordered vectors and reports its token count.
+@pytest.mark.parametrize(
+    ("scenario", "encoding"),
+    [("batch-document", None), ("batch-document", "float"), ("batch-base64", "base64")],
+)
+async def test_voyage_translation_keeps_reordered_vectors(scenario, encoding):
+    """Ensures each Voyage vector keeps its own index when the response is out of order.
 
-    This is deliberate synthetic schema coverage, not a successful live Voyage
-    capture: https://docs.voyageai.com/reference/embeddings-api.
+    The live recordings always return indices in order, so this test reverses the
+    recorded data. Molto must keep each index and not renumber the vectors by position,
+    which would associate them with the wrong inputs.
     """
-    name = f"{input_type or 'default'}-{'base64' if encoding == 'base64' else 'float'}"
-    fixture = yaml.safe_load(
-        (RECORDED.parent / "synthetic" / "voyageai" / f"{name}.yaml").read_text()
-    )
+    fixture = _recording("voyageai", scenario)
     native = fixture["response"]["body"]
+    native["data"].reverse()
     expected = fixture["request"]["body"]
     seen = []
 
@@ -196,8 +197,8 @@ async def test_voyage_schema_translation_synthetic(encoding, input_type):
         "model": expected["model"],
         "input": expected["input"],
         "dimensions": expected["output_dimension"],
-        "input_type": input_type,
-        "truncation": False,
+        "input_type": expected["input_type"],
+        "truncation": expected["truncation"],
     }
     if encoding is not None:
         body["encoding_format"] = encoding
@@ -217,7 +218,8 @@ async def test_voyage_schema_translation_synthetic(encoding, input_type):
     assert [item.embedding for item in result.data] == [
         item["embedding"] for item in native["data"]
     ]
-    assert result.usage.model_dump() == {"prompt_tokens": 7, "total_tokens": 7}
+    tokens = native["usage"]["total_tokens"]
+    assert result.usage.model_dump() == {"prompt_tokens": tokens, "total_tokens": tokens}
     assert len(seen) == 1
 
 
@@ -349,13 +351,7 @@ async def test_typed_translated_request_reaches_the_provider(provider):
 async def test_native_extra_body_overrides_are_applied_before_output_projection(provider):
     """Ensures upstream overrides control model, inputs, dimensions, encoding, and task together."""
     cohere = provider == "cohere"
-    fixture = (
-        _recording(provider, "batch-base64")
-        if cohere
-        else yaml.safe_load(
-            (RECORDED.parent / "synthetic" / provider / "document-base64.yaml").read_text()
-        )
-    )
+    fixture = _recording(provider, "batch-base64")
     wire = fixture["request"]["body"]
 
     def respond(request):
