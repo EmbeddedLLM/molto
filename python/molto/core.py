@@ -4,14 +4,21 @@ from typing import Any, Self, get_args
 from httpx import AsyncClient, Headers
 
 from molto.adapters.anthropic import AnthropicMessagesAdapter, CitationPolicy
-from molto.adapters.openai import OpenAIChatCompletionsAdapter, OpenAIResponsesAdapter
+from molto.adapters.openai import (
+    OpenAIChatCompletionsAdapter,
+    OpenAIResponsesAdapter,
+    raise_openai_error,
+)
 from molto.configs import ENV_CONFIG
 from molto.providers import (
-    DEFAULT_PROVIDER_BY_ENDPOINT,
+    DEFAULT_EMBEDDING_PROVIDER,
+    DEFAULT_LLM_PROVIDER,
     ChatReasoningField,
     ClientCapabilities,
-    Endpoint,
-    Provider,
+    EmbeddingEndpoint,
+    EmbeddingProvider,
+    LLMEndpoint,
+    LLMProvider,
 )
 from molto.types.anthropic_messages import (
     AnthropicMessagesCreateRequest,
@@ -23,13 +30,17 @@ from molto.types.openai_chat_completions import (
     OpenAIChatCompletionsResponse,
     OpenAIChatCompletionsStreamChunk,
 )
+from molto.types.openai_embeddings import (
+    BaseEmbeddingsCreateRequest,
+    OpenAIEmbeddingsResponse,
+)
 from molto.types.openai_responses import (
     OpenAIResponsesCreateRequest,
     OpenAIResponsesResponse,
     OpenAIResponsesStreamEvent,
 )
-from molto.upstream.base import BaseClient
-from molto.upstream.registry import CLIENTS
+from molto.upstream.base import BaseHTTPClient, BaseLLMClient
+from molto.upstream.registry import EMBEDDING_CLIENTS, LLM_CLIENTS
 from molto.utils.io import request_to_dict
 
 DUMMY_KEY = "DUMMY_KEY"
@@ -164,8 +175,55 @@ class Molto:
     async def aclose(self) -> None:
         await self._http_client.aclose()
 
+    async def embeddings(
+        self,
+        body: BaseEmbeddingsCreateRequest | dict[str, Any],
+        endpoint: EmbeddingEndpoint = "embeddings",
+        provider: EmbeddingProvider | None = None,
+        api_key: str | None = None,
+        base_url: str | None = None,
+        extra_body: Mapping[str, Any] | None = None,
+        extra_headers: Mapping[str, str] | None = None,
+    ) -> OpenAIEmbeddingsResponse:
+        """Create dense embeddings with an OpenAI-shaped request and result.
+
+        `endpoint` selects the wire protocol independently of `provider` and
+        `base_url`. The `embeddings` endpoint forwards the body natively.
+        `cohere/embed` and `voyage/embeddings` validate it as
+        `CohereEmbeddingsCreateRequest` or `VoyageEmbeddingsCreateRequest`,
+        which add each provider's task and truncation controls.
+        Translated results report the provider's input token count as usage. See
+        `docs/embeddings.md` for supported forms and evidence limits.
+        """
+        if endpoint not in DEFAULT_EMBEDDING_PROVIDER:
+            raise ValueError(f"Unsupported embedding endpoint: {endpoint!r}.")
+        if provider is None:
+            provider = DEFAULT_EMBEDDING_PROVIDER[endpoint]
+        if (provider, endpoint) not in EMBEDDING_CLIENTS:
+            raise ValueError(
+                f"Provider {provider!r} does not support embedding endpoint {endpoint!r}."
+            )
+        client_type = EMBEDDING_CLIENTS[provider, endpoint]
+        if not isinstance(body, dict | client_type.REQUEST_MODEL):
+            raise TypeError(f"body must be a dictionary or {client_type.REQUEST_MODEL.__name__}.")
+        if endpoint != "embeddings":
+            body = client_type.REQUEST_MODEL.model_validate(body)
+        upstream = client_type(
+            self._http_client,
+            api_key=self._resolve_api_key(client_type, api_key),
+            base_url=base_url,
+            extra_body=extra_body,
+            extra_headers=_upstream_headers(extra_headers),
+        )
+        try:
+            if endpoint == "embeddings":
+                return await upstream.native_response(request_to_dict(body))
+            return await upstream.response(body)
+        except Exception as error:
+            raise_openai_error(error)
+
     @staticmethod
-    def _resolve_api_key(client_type: type[BaseClient], api_key: str | None) -> str:
+    def _resolve_api_key(client_type: type[BaseHTTPClient], api_key: str | None) -> str:
         if api_key is not None:
             return api_key
         # A client that names no credential serves a self-hosted endpoint, such as vLLM.
@@ -175,20 +233,20 @@ class Molto:
         return getattr(ENV_CONFIG, client_type.REQUIRED_API_KEY.lower()).get_secret_value()
 
     @staticmethod
-    def _resolve_provider(endpoint: Endpoint, provider: Provider | None) -> Provider:
+    def _resolve_provider(endpoint: LLMEndpoint, provider: LLMProvider | None) -> LLMProvider:
         # Validate the endpoint before any adapter normalization so an unknown
         # endpoint cannot surface as an unrelated translation error.
-        if endpoint not in DEFAULT_PROVIDER_BY_ENDPOINT:
+        if endpoint not in DEFAULT_LLM_PROVIDER:
             raise ValueError(f"Unsupported endpoint: {endpoint!r}.")
-        if provider is not None and provider not in get_args(Provider):
+        if provider is not None and provider not in get_args(LLMProvider):
             raise ValueError(f"Unsupported provider: {provider!r}.")
-        resolved_provider = provider or DEFAULT_PROVIDER_BY_ENDPOINT[endpoint]
+        resolved_provider = provider or DEFAULT_LLM_PROVIDER[endpoint]
         return resolved_provider
 
     def _upstream_client(
         self,
-        endpoint: Endpoint,
-        provider: Provider,
+        endpoint: LLMEndpoint,
+        provider: LLMProvider,
         *,
         chat_reasoning_field: ChatReasoningField | None = None,
         extra_content_namespace: str | None = None,
@@ -196,9 +254,9 @@ class Molto:
         base_url: str | None,
         extra_body: Mapping[str, Any] | None,
         extra_headers: Mapping[str, str] | None,
-    ) -> tuple[BaseClient, ClientCapabilities]:
+    ) -> tuple[BaseLLMClient, ClientCapabilities]:
         """Select a registered client and resolve its translation capabilities."""
-        client_type = CLIENTS.get((provider, endpoint))
+        client_type = LLM_CLIENTS.get((provider, endpoint))
         if client_type is None:
             raise ValueError(
                 f"Unsupported upstream endpoint {endpoint!r} for provider {provider!r}."
@@ -223,8 +281,8 @@ class Molto:
     async def responses(
         self,
         body: OpenAIResponsesCreateRequest | dict[str, Any],
-        endpoint: Endpoint = "responses",
-        provider: Provider | None = None,
+        endpoint: LLMEndpoint = "responses",
+        provider: LLMProvider | None = None,
         api_key: str | None = None,
         base_url: str | None = None,
         extra_body: Mapping[str, Any] | None = None,
@@ -291,8 +349,8 @@ class Molto:
     async def chat_completions(
         self,
         body: OpenAIChatCompletionsCreateRequest | dict[str, Any],
-        endpoint: Endpoint = "chat/completions",
-        provider: Provider | None = None,
+        endpoint: LLMEndpoint = "chat/completions",
+        provider: LLMProvider | None = None,
         api_key: str | None = None,
         base_url: str | None = None,
         extra_body: Mapping[str, Any] | None = None,
@@ -344,8 +402,8 @@ class Molto:
     async def messages(
         self,
         body: AnthropicMessagesCreateRequest | dict[str, Any],
-        endpoint: Endpoint = "messages",
-        provider: Provider | None = None,
+        endpoint: LLMEndpoint = "messages",
+        provider: LLMProvider | None = None,
         api_key: str | None = None,
         base_url: str | None = None,
         extra_body: Mapping[str, Any] | None = None,

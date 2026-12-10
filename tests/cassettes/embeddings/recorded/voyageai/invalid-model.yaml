@@ -1,0 +1,33 @@
+filename: 2026-12-09-01a25b2e-ce15-72f3-9892-8135932a29ab
+request:
+  body:
+    input: Hello
+    model: molto-invalid-embedding-model
+    output_dtype: float
+  headers:
+    accept: '*/*'
+    accept-encoding: gzip, deflate
+    authorization: Bearer ***
+    connection: keep-alive
+    content-length: '80'
+    content-type: application/json
+    user-agent: python-httpx/0.29.0
+  method: POST
+  path: /v1/embeddings
+  query_params: {}
+request_id: 01a25b2e-ce15-72f3-9892-8135932a29ab
+response:
+  body:
+    detail: Model molto-invalid-embedding-model is not supported. Supported models
+      are ['voyage-4-large', 'voyage-4', 'voyage-4-lite', 'voyage-code-4', 'voyage-3',
+      'voyage-3-lite', 'voyage-finance-2', 'voyage-large-2-instruct', 'voyage-law-2',
+      'voyage-code-2', 'voyage-02', 'voyage-2', 'voyage-01', 'voyage-lite-01', 'voyage-lite-01-instruct',
+      'voyage-lite-02-instruct', 'voyage-code-3', 'voyage-3-large', 'voyage-multilingual-2',
+      'voyage-large-2', 'voyage-3.5', 'voyage-3.5-lite', 'voyage-code-3.5'].
+  headers:
+    content-length: '502'
+    content-type: application/json
+    x-request-id: 4bfab94c3a769e68734c0f90948ee740
+  status_code: 400
+timestamp: '2026-12-09T14:22:03.797886+00:00'
+upstream_url: https://api.voyageai.com/v1/embeddings

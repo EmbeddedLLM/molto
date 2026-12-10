@@ -2,12 +2,21 @@ import re
 from dataclasses import dataclass
 from typing import Literal, TypeAlias
 
-Endpoint: TypeAlias = Literal["responses", "chat/completions", "messages"]
-Provider: TypeAlias = Literal[
+LLMEndpoint: TypeAlias = Literal["responses", "chat/completions", "messages"]
+LLMProvider: TypeAlias = Literal[
     "anthropic", "bedrock", "fireworks", "gemini", "openai", "openrouter", "togetherai", "vllm"
 ]
 ChatReasoningField: TypeAlias = Literal["reasoning_content", "reasoning"]
+EmbeddingEndpoint: TypeAlias = Literal["embeddings", "cohere/embed", "voyage/embeddings"]
+EmbeddingProvider: TypeAlias = Literal["openai", "cohere", "voyageai", "infinity", "vllm"]
 ReasoningRepresentation: TypeAlias = Literal["raw", "summary"]
+
+DEFAULT_EMBEDDING_PROVIDER: dict[EmbeddingEndpoint, EmbeddingProvider] = {
+    "embeddings": "openai",
+    "cohere/embed": "cohere",
+    "voyage/embeddings": "voyageai",
+}
+
 
 # OpenAI o-series names, optionally after a vendor or region prefix such as
 # `openai/o4-mini`, `us.openai.o3`, or `openai:o3`,
@@ -47,7 +56,7 @@ class ClientCapabilities:
         return self.thinking or model_reasoning_representation(model or "")
 
 
-DEFAULT_PROVIDER_BY_ENDPOINT: dict[Endpoint, Provider] = {
+DEFAULT_LLM_PROVIDER: dict[LLMEndpoint, LLMProvider] = {
     "responses": "openai",
     "chat/completions": "openai",
     "messages": "anthropic",

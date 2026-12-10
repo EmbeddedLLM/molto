@@ -1,21 +1,34 @@
 """Explicit client selection for every accepted provider/protocol combination."""
 
-from molto.providers import Endpoint, Provider
+from molto.providers import EmbeddingEndpoint, EmbeddingProvider, LLMEndpoint, LLMProvider
 from molto.upstream.anthropic import AnthropicMessagesClient
-from molto.upstream.base import BaseClient
+from molto.upstream.base import BaseLLMClient
 from molto.upstream.bedrock import (
     BedrockChatCompletionsClient,
     BedrockMessagesClient,
     BedrockResponsesClient,
 )
+from molto.upstream.cohere import CohereEmbeddingsClient
 from molto.upstream.fireworks import FireworksChatCompletionsClient, FireworksResponsesClient
 from molto.upstream.gemini import GeminiChatCompletionsClient
-from molto.upstream.openai import OpenAIChatCompletionsClient, OpenAIResponsesClient
+from molto.upstream.infinity import InfinityEmbeddingsClient
+from molto.upstream.openai import (
+    EmbeddingsClient,
+    OpenAIChatCompletionsClient,
+    OpenAIEmbeddingsClient,
+    OpenAIResponsesClient,
+)
 from molto.upstream.openrouter import OpenRouterResponsesClient
 from molto.upstream.together import TogetherAIChatCompletionsClient, TogetherAIResponsesClient
-from molto.upstream.vllm import VLLMChatCompletionsClient, VLLMMessagesClient, VLLMResponsesClient
+from molto.upstream.vllm import (
+    VLLMChatCompletionsClient,
+    VLLMEmbeddingsClient,
+    VLLMMessagesClient,
+    VLLMResponsesClient,
+)
+from molto.upstream.voyageai import VoyageAIEmbeddingsClient
 
-CLIENTS: dict[tuple[Provider, Endpoint], type[BaseClient]] = {
+LLM_CLIENTS: dict[tuple[LLMProvider, LLMEndpoint], type[BaseLLMClient]] = {
     ("openai", "responses"): OpenAIResponsesClient,
     ("openai", "chat/completions"): OpenAIChatCompletionsClient,
     ("anthropic", "messages"): AnthropicMessagesClient,
@@ -31,4 +44,15 @@ CLIENTS: dict[tuple[Provider, Endpoint], type[BaseClient]] = {
     ("togetherai", "responses"): TogetherAIResponsesClient,
     ("togetherai", "chat/completions"): TogetherAIChatCompletionsClient,
     ("gemini", "chat/completions"): GeminiChatCompletionsClient,
+}
+
+EMBEDDING_CLIENTS: dict[
+    tuple[EmbeddingProvider, EmbeddingEndpoint],
+    type[EmbeddingsClient | CohereEmbeddingsClient | VoyageAIEmbeddingsClient],
+] = {
+    ("openai", "embeddings"): OpenAIEmbeddingsClient,
+    ("infinity", "embeddings"): InfinityEmbeddingsClient,
+    ("vllm", "embeddings"): VLLMEmbeddingsClient,
+    ("cohere", "cohere/embed"): CohereEmbeddingsClient,
+    ("voyageai", "voyage/embeddings"): VoyageAIEmbeddingsClient,
 }

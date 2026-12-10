@@ -52,7 +52,7 @@ from molto.types.normalized import (
 )
 from molto.upstream.anthropic import AnthropicMessagesClient
 from molto.upstream.openai import OpenAIResponsesClient
-from molto.upstream.registry import CLIENTS
+from molto.upstream.registry import LLM_CLIENTS
 from molto.upstream.vllm import VLLMMessagesClient, VLLMResponsesClient
 
 VLLM_CAPABILITIES = VLLMResponsesClient._build_capabilities()
@@ -127,7 +127,7 @@ def test_adapter_classifies_ambiguous_thinking_history(
     )
 
     normalized = AnthropicMessagesAdapter(
-        CLIENTS[provider, "messages"]._build_capabilities()
+        LLM_CLIENTS[provider, "messages"]._build_capabilities()
     ).normalize_request(request)
 
     assert normalized.input == [AssistantInput(content=[expected, TextOutput(content="Answer")])]

@@ -38,13 +38,13 @@ Add one explicit client per supported provider/protocol pair. Each client implem
 
 All Responses, Chat, and Messages providers inherit their shared protocol clients: `ResponsesClient`, `ChatCompletionsClient`, and `MessagesClient`. Translate known extensions there when the wire contract is shared. Keep provider-specific format checks, native transport adjustments, and the `REQUIRED_API_KEY` credential name in their provider subclasses. Do not subclass the OpenAI or Anthropic client for another provider: the subclass would inherit that provider's credential name and send its key to another server.
 
-Keep upstream clients specific to one supported wire protocol; never switch or override endpoints inside a client. Any desired endpoint override belongs in `Molto`, before client selection and the native-versus-translated route decision. See [endpoint selection ownership](ARCHITECTURE.md#endpoint-selection-belongs-to-the-coordinator).
+Keep upstream clients specific to one supported wire protocol; never switch or override endpoints inside a client. Register each supported embedding `(provider, endpoint)` pair with a distinct client class in `upstream/registry.py`, using thin subclasses of the shared `EmbeddingsClient` when its wire implementation is sufficient. Do not subclass `OpenAIEmbeddingsClient`: the subclass would inherit `OPENAI_API_KEY` and send that key to another server. Default destinations, explicit-URL requirements, and credential names belong to those clients. Any desired endpoint override belongs in `Molto`, before client selection and the native-versus-translated route decision. See [endpoint selection ownership](ARCHITECTURE.md#endpoint-selection-belongs-to-the-coordinator).
 
 ## Adapter and client base classes
 
 Create a fresh `BaseAdapter[NativeRequestT, NativeEventT, NativeResponseT]` subclass instance for each translated request, specifying its concrete native request, event, and response types. Call its public `normalize_request()` before `project_events()` or `project_response()` so it can retain the validated downstream model as `native_request`. Implement protocol-specific translation in `_normalize_request()`, `_project_events()`, and `_project_response()`: `_project_events()` consumes normalized events and yields downstream-native events, while `_project_response()` consumes that projected native event stream and returns the downstream-native response. Translate known IR failures into downstream-native exceptions in `_handle_error()`. Re-raise errors without a native equivalent. Do not override the public lifecycle methods or bypass their state and error handling. Same-protocol passthrough composes `project_native_events()` or `project_native_response()` so native failures receive the same downstream-native error projection.
 
-Every upstream client must subclass `BaseClient[NativeRequestT, NativeEventT, NativeResponseT]`, specify its concrete native types, and implement its native paths, normalized path, and error translation:
+Every conversational upstream client must subclass `BaseLLMClient[NativeRequestT, NativeEventT, NativeResponseT]`, specify its concrete native types, and implement its native paths, normalized path, and error translation:
 
 - `native_events()` accepts an upstream-native request dictionary or request model, yields native SDK events, and delegates failures to `_handle_error()`;
 - `native_response()` accepts an upstream-native request dictionary or request model, returns a non-streaming SDK response, and delegates failures to `_handle_error()`;
@@ -52,6 +52,8 @@ Every upstream client must subclass `BaseClient[NativeRequestT, NativeEventT, Na
 - `_handle_error()` translates known upstream-native exceptions into IR exceptions and re-raises errors without an IR equivalent.
 
 The public `events()` wrapper owns error interception; do not override it. Clients do not retain adapter request state. Pass normalized requests explicitly and keep downstream-native request handling in the adapter.
+
+Embedding clients inherit `BaseHTTPClient`, sharing transport and client ownership without artificial event methods. Keep translated request models, response models, and vectors in the separate embedding types. Native OpenAI embeddings return the SDK result directly. Cohere and VoyageAI clients build the same SDK response from validated vectors, without an intermediate model or unmapped provider fields. Preserve the SDK's omitted-encoding behavior and keep each provider's task fields on its own request model. Translated usage is the provider's input token count; a response without it fails validation. See the [embedding contract](../docs/embeddings.md).
 
 ## Error translation
 
@@ -161,7 +163,7 @@ The bypass belongs in the relevant coordinator; transport remains in the matchin
 
 ## OpenAI SDK transport
 
-Construct each short-lived `AsyncOpenAI` wrapper with Molto's injected `httpx.AsyncClient`, the resolved API key, and an explicit supplied or default base URL. Resolve an absent API key from the setting named by the client's `REQUIRED_API_KEY`. A client that names none, such as vLLM, receives the fixed non-secret `DUMMY_KEY` credential. Suppress OpenAI organization and project environment headers for compatible providers.
+Construct each short-lived `AsyncOpenAI` wrapper with Molto's injected `httpx.AsyncClient`, the resolved API key, and an explicit supplied or default base URL. Resolve an absent API key from the setting named by the client's `REQUIRED_API_KEY`. A client that names none, such as vLLM or Infinity, receives the fixed non-secret `DUMMY_KEY` credential. Suppress OpenAI organization and project environment headers for compatible providers.
 
 Treat coordinator `extra_body` and `extra_headers` as request-scoped upstream transport options, not native protocol body fields or normalized semantics. Strip client credentials, account selectors, connection-specific fields, request framing, and proxy topology headers before passing `extra_headers` to a provider SDK. Capture successful SDK response headers before consuming events and expose a copy on the returned `MoltoStream`; do not filter response headers in the library, because an HTTP adapter must apply filtering for its own downstream transport.
 
@@ -209,7 +211,7 @@ tests/cassettes/matched/reasoning_raw/vllm-messages-stream-00.yaml
 
 Matched cassettes represent semantically equivalent requests expressed in each protocol's native schema, not identical request bodies. When a behavior-changing setting has protocol-specific field names, include its equivalent in every matched request, even if some protocols make it optional. Retain fields required by a protocol; do not remove them merely because a counterpart protocol makes the equivalent optional. For example, match Anthropic `max_tokens` with Responses `max_output_tokens` and Chat Completions `max_completion_tokens`.
 
-Treat each cassette as authoritative native wire data for its own downstream protocol. For cross-protocol matching, the Responses cassette is the canonical behavioral reference. Paired fixtures may align source-backed IDs, timestamps, model, usage, and delta boundaries, but each must remain valid native wire data.
+Treat each cassette as authoritative native wire data for its own downstream protocol. For cross-protocol matching, the Responses cassette is the canonical behavioral reference. For embeddings, the OpenAI Embeddings cassette is the canonical reference, as described in the [cassette README](../tests/cassettes/README.md#matched-embedding-cassettes). Paired fixtures may align source-backed IDs, timestamps, model, usage, and delta boundaries, but each must remain valid native wire data.
 
 When Responses exposes `added`, `done`, and terminal encrypted snapshots but Messages exposes only a start signature and a later delta, preserve `added` and `done`. Do not buffer a stream solely to retrofit the separately observed terminal ciphertext. A deliberately curated continuation may use the prior turn's `done` snapshot in both native request fixtures when testing this cross-protocol policy; document and test that exception explicitly.
 

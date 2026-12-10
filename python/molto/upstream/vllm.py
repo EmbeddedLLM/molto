@@ -1,7 +1,7 @@
 """vLLM protocol clients sharing the canonical wire implementations."""
 
 from molto.upstream.anthropic import MessagesClient
-from molto.upstream.openai import ChatCompletionsClient, ResponsesClient
+from molto.upstream.openai import ChatCompletionsClient, EmbeddingsClient, ResponsesClient
 
 
 class VLLMResponsesClient(ResponsesClient):
@@ -21,3 +21,9 @@ class VLLMMessagesClient(MessagesClient):
     """vLLM Messages transport and normalization."""
 
     THINKING = "raw"
+
+
+class VLLMEmbeddingsClient(EmbeddingsClient):
+    """vLLM embeddings using the shared Embeddings implementation."""
+
+    REQUIRES_BASE_URL = True

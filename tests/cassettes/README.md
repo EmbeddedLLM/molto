@@ -6,7 +6,7 @@ Non-SSE responses have one `response.body`: parsed JSON, UTF-8 text for non-JSON
 
 On November 18, 2026, the duplicate `response.body_bytes` field was removed from 59 committed non-streaming recordings at the developer's request. Each removed byte copy was verified to parse to the existing JSON body; all remaining cassette data and formatting were preserved. The provenance descriptions below refer to the original imports, with this storage-only removal applied afterward.
 
-Normal test runs are playback-only. Do not record or rewrite cassettes during a test run. Pytest has no recording option or cassette manager; its default async HTTP transport is blocked unconditionally. Approved recordings use standalone tooling such as `scripts/recorder_proxy.py`, which retains its authorization masking and retry policy. The header whitelist and masking live in the recorder and are covered by `tests/test_recorder_proxy.py`.
+Normal test runs are playback-only. Do not record or rewrite cassettes during a test run. Pytest has no recording option or cassette manager; its default async HTTP transport is blocked unconditionally. Approved recordings use standalone tooling such as `scripts/recorder_proxy.py`, which masks authorization. The proxy forwards each request once, without retries, so each recording is one real upstream exchange. A failed attempt, such as a `429`, is recorded as-is; discard it and record again. Recording drivers must also disable SDK retries, because each SDK retry would become a separate recording. The header whitelist and masking live in the recorder and are covered by `tests/test_recorder_proxy.py`.
 
 ## Conversation discovery
 
@@ -25,6 +25,30 @@ Generic discovery of `matched/` and `native/` accepts only `openai`, `anthropic`
 Each additional matched upstream provider runs against the canonical downstream companion and Responses reference, preferring the endpoint's default provider or requiring a unique available conversation. Native routes use that upstream provider's own request and SDK result. This preserves the existing routes without taking a cross-product of providers. Both native SDK runners pass the discovered provider explicitly. The existing native SDK baseline scenarios remain selected; other supported matched scenarios retain their native public-route assertions.
 
 Malformed filenames, duplicate numeric identities, missing turns or required counterparts, unsupported scenarios/modes, and reasoning classifications incompatible with the provider's registered clients fail collection with the affected identity. Matched scenarios retain their required two-turn conversations, three-turn sequential tool exchanges, and single-turn unknown-error cases. A new error category or unsupported scenario still needs explicit assertions. Raw reasoning requires raw classification; encrypted matched fixtures retain the single-issuer assumption described below, including the existing `anthropic` Messages filename label. Filenames select replay behavior; they do not establish live provider support or provenance.
+
+## Embedding evidence
+
+`embeddings/recorded/{openai,cohere,voyageai}/` contains independent native HTTP captures. They were recorded on 2026-12-09 by `scripts/record_embedding_cassettes.py --sets recorded`, outside pytest, through `scripts/recorder_proxy.py`, so they have the format of the conversational cassettes. The script defines every request.
+
+- OpenAI requests use `OpenAI.embeddings.create()` from openai 2.53.0, because the native route must match the SDK. The parity tests take the SDK arguments from each recorded request body. The SDK requests base64 when `encoding_format` is omitted, so `tests/core/test_embeddings.py` names `default-dimensions` as the recording made without it.
+- Cohere and VoyageAI requests post the exact wire body that Molto's translated route sends, with httpx. The Voyage SDK always requests base64, so it cannot send a float request.
+
+Retries are disabled. Tests replay each `response.body` as JSON with its `content-type`, and compare exact request bodies. No vector values are matched across independently generated models.
+
+OpenAI captures include text and token-ID inputs, single inputs and batches, omitted/float/base64 encoding, explicit/default dimensions, and real request errors. Public native replay compares against the parsed pinned OpenAI SDK on the same evidence. Cohere v2 captures cover query/document/classification/clustering tasks, dimensions, float/base64, and a missing-model error. VoyageAI captures use `voyage-4-lite` and cover default/query/document intent, dimensions, float/base64, and an unsupported-model `400`. Each Voyage vector item includes `text: null`, which the translated response does not carry. Both providers also have a `401` from an invalid key and a `400` from over-length input with no truncation. The `invalid-key` requests send a placeholder key, not a real one. The `context-length` requests use `embed-english-v3.0` and `voyage-2`, which have short context windows. After recording, their repeated `Hello` input was shortened to a single `x`, as in `errors/context_length_exceeded/`, to keep the fixtures small. The recorded responses, including the token counts in their messages, are unchanged. These shortened requests test error handling through replay; they no longer cause the error against a live provider. `scripts/record_embedding_cassettes.py` still sends the full input, so shorten a new recording in the same way.
+
+Infinity and vLLM have no cassettes. `tests/core/test_embedding_engines.py` builds their responses and error bodies in code, from each engine's source at a pinned version, and checks SDK parity, not live server or model compatibility. The live Voyage captures always return indices in order, so `test_voyage_translation_keeps_reordered_vectors` reverses the recorded data to test out-of-order indices. The [support matrix](../../docs/embeddings.md) records the remaining access and deployment gaps. Existing conversational cassettes are unchanged.
+
+### Matched embedding cassettes
+
+`embeddings/matched/{scenario}/{provider}-{endpoint}.yaml` holds deliberately edited embedding fixtures. The endpoint name replaces `/` with `_`. OpenAI Embeddings is the canonical reference. Each scenario sends the same inputs, 256 dimensions, the same vector encoding, and no truncation through each provider's official SDK:
+
+- `query-float` and `documents-float` cover OpenAI and Cohere.
+- `query-base64` and `documents-base64` cover OpenAI, Cohere, and VoyageAI. The Voyage SDK always requests base64 on the wire and decodes it locally, so it cannot produce the float scenarios. The faithful recordings under `embeddings/recorded/voyageai/` cover Voyage float output.
+
+`scripts/record_embedding_cassettes.py --sets matched` records the scenarios through `scripts/recorder_proxy.py`, with SDK retries disabled. The unchanged recordings are committed first. `scripts/match_embedding_cassettes.py` then copies the requested model, the vectors, the response model, and the input token count from the OpenAI cassette into each Cohere and Voyage cassette. Every other field stays as recorded. The script rejects a pair whose inputs, dimensions, or encoding differ.
+
+`tests/test_embedding_matched.py` sends each OpenAI request through every route. It asserts the exact upstream request against the provider cassette and compares the result with the OpenAI SDK's parsed reference response.
 
 ## Recorded cassettes
 

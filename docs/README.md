@@ -7,7 +7,9 @@ Molto has two design goals:
 - Support any implemented downstream protocol through any implemented upstream protocol with one provider-neutral translation model.
 - Bypass translation when both sides use the same protocol, preserving native requests, events, and responses with the [shared error policy](errors.md).
 
-Streaming and non-streaming requests are supported on native and translated routes. Streaming is the translated execution primitive; translated non-streaming responses are collected from the downstream-native event stream produced by the same event projector.
+Conversational streaming and non-streaming requests are supported on native and translated routes. Streaming is the conversational translated execution primitive; translated non-streaming responses are collected from the downstream-native event stream produced by the same event projector.
+
+`Molto.embeddings()` provides a separate OpenAI-shaped dense embedding API, with native OpenAI-compatible transport and Cohere/VoyageAI translation. It does not use conversational messages or streams. See the [five-provider support matrix, examples, and evidence limits](embeddings.md).
 
 ## Cross-protocol contract
 
@@ -38,6 +40,7 @@ The public method selects the protocol returned to the application. The `endpoin
 | OpenAI Responses | `Molto.responses()` | `responses` | OpenAI Responses SDK events | OpenAI SDK `Response` | [OpenAI Responses](protocols/openai-responses.md) |
 | OpenAI Chat Completions | `Molto.chat_completions()` | `chat/completions` | OpenAI `ChatCompletionChunk` values | OpenAI SDK `ChatCompletion` | [OpenAI Chat Completions](protocols/openai-chat-completions.md) |
 | Anthropic Messages | `Molto.messages()` | `messages` | Anthropic Messages SDK events | Anthropic SDK `Message` | [Anthropic Messages](protocols/anthropic-messages.md) |
+| OpenAI Embeddings | `Molto.embeddings()` | `embeddings` | Not supported | OpenAI SDK `CreateEmbeddingResponse` | [Embeddings](embeddings.md) |
 
 Use Responses when an application benefits from typed output items and a rich streaming lifecycle. Use Chat Completions for applications built around the widely supported `messages` and choice-delta interface. Use Messages for applications that need the Anthropic SDK contract and its content-block model. The selected upstream endpoint does not have to match that choice.
 
@@ -87,7 +90,7 @@ Four independent choices define a route:
 
 See [hosted provider compatibility](provider-compatibility.md) for provider keys, exact destinations, history constraints, and the recorded/matched/synthetic evidence matrix.
 
-Molto never infers provider behavior from a hostname. When `provider` is omitted, the endpoint supplies a convenience default: OpenAI for Responses and Chat Completions, and Anthropic for Messages. An explicit provider overrides that default without changing the endpoint or base URL. Both native and translated routes require an explicit registration in `CLIENTS` for the selected pair; an explicit `base_url` does not bypass this requirement.
+Molto never infers provider behavior from a hostname. When `provider` is omitted, the endpoint supplies a convenience default: OpenAI for Responses and Chat Completions, and Anthropic for Messages. An explicit provider overrides that default without changing the endpoint or base URL. Both native and translated routes require an explicit registration in `LLM_CLIENTS` for the selected pair; an explicit `base_url` does not bypass this requirement.
 
 The selected client classifies unlabeled Chat and Messages reasoning, by model name on hosts that serve mixed model families. Responses labels raw text and summaries explicitly.
 
@@ -352,7 +355,7 @@ For open-weight models, the selected renderer or chat template is the most autho
 
 OpenAI request wrappers track the exact SDK version pinned in `pyproject.toml`. Narrow Responses schema extensions accept an omitted cache-write count as `None` and an omitted function name on argument completion. Native Responses transport preserves the SDK result.
 
-Responses is the canonical behavioral reference for matched cross-protocol cassettes. Same-protocol tests compare native request bodies and parsed SDK events. Translated tests compare reconstructable semantics and separately validate lifecycle ordering, generated identifiers, target defaults, and exact upstream request construction. Normal test runs replay committed cassettes and never record or rewrite them.
+Responses is the canonical behavioral reference for matched cross-protocol cassettes. OpenAI Embeddings is the canonical reference for matched embedding cassettes. Same-protocol tests compare native request bodies and parsed SDK events. Translated tests compare reconstructable semantics and separately validate lifecycle ordering, generated identifiers, target defaults, and exact upstream request construction. Normal test runs replay committed cassettes and never record or rewrite them.
 
 Implementation and maintenance details remain canonical in:
 
