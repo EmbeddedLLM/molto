@@ -2,7 +2,7 @@
 
 `await Molto.rerank(...)` accepts a Cohere v2 Rerank request and returns a Cohere v2 Rerank result as Molto's `RerankResponse`. OpenAI has no rerank API, so Cohere v2 Rerank is the canonical contract. Molto does not stream, split document batches, chunk documents, normalize scores, or break ties. One call sends one upstream HTTP request. The route uses the OpenAI SDK transport, which may retry a failed request.
 
-This guide covers the routes implemented so far: the native Cohere v2 Rerank protocol for Cohere and vLLM, and the translated `voyage/rerank`, `jina/rerank`, and `infinity/rerank` routes for VoyageAI, Jina AI, and Infinity. The Cohere, VoyageAI, and Jina AI routes are tested against live recordings of `rerank-v3.5`, `rerank-2.5-lite`, and `jina-reranker-v2-base-multilingual`. The Infinity route is tested against recordings of a local Infinity 3.0.0 CPU server running `BAAI/bge-reranker-base`. The vLLM route has no recording yet.
+This guide covers the routes implemented so far: the native Cohere v2 Rerank protocol for Cohere and vLLM, and the translated `voyage/rerank`, `jina/rerank`, and `infinity/rerank` routes for VoyageAI, Jina AI, and Infinity. The Cohere, VoyageAI, and Jina AI routes are tested against live recordings of `rerank-v3.5`, `rerank-2.5-lite`, and `jina-reranker-v2-base-multilingual`. The Infinity and vLLM routes are tested against recordings of local Infinity 3.0.0 (CPU) and vLLM 0.33.0 (GPU) servers running `BAAI/bge-reranker-base`.
 
 ## Public contract
 
@@ -47,7 +47,7 @@ The captures under `tests/cassettes/rerank/recorded/` were recorded on 2026-12-1
 | VoyageAI | `voyage/rerank`; `https://api.voyageai.com/v1/rerank` | Bearer; `VOYAGE_API_KEY` | Live `rerank-2.5-lite` | Default, `top_n` as `top_k`, duplicate documents, usage. Errors: unknown model `400`, invalid key `401`, over-limit with `truncation: false` `400` as `ContextLengthExceededError`. |
 | Jina AI | `jina/rerank`; `https://api.jina.ai/v1/rerank` | Bearer; `JINA_API_KEY` | Live `jina-reranker-v2-base-multilingual` | Default, `top_n`, duplicate documents, usage, and an over-limit document that Jina truncated. Errors: unknown model `422`, invalid key `401`. |
 | Infinity | `infinity/rerank`; caller-supplied base, then `/rerank` | Configured bearer or `DUMMY_KEY` | Local Infinity **3.0.0** (`infinity_v3:cpu-3.0.0`) with `BAAI/bge-reranker-base` | Default, duplicate documents, an unknown model name that Infinity ignored, and `top_n` applied by Molto. Errors: invalid key `401`, over-limit with `truncate: false` `413`. |
-| vLLM | `rerank`; caller-supplied base ending in `/v2`, then `/rerank` | Configured bearer or `DUMMY_KEY` | Source pinned to **0.33.0**, commit `4ba787e`. Not recorded yet | Routing, credentials, and output checks with synthetic vLLM-shaped responses. |
+| vLLM | `rerank`; caller-supplied base ending in `/v2`, then `/rerank` | Configured bearer or `DUMMY_KEY` | Local vLLM **0.33.0** (`vllm/vllm-openai:v0.33.0`, `--dtype half`) with `BAAI/bge-reranker-base` | Exact result parity for default, `top_n`, `top_n: 0` (every document), duplicate documents, and `max_tokens_per_doc`, including vLLM's echoed `document`, `model`, and `usage`. Errors: unknown model `404`, invalid key `401`, over-limit `400` as `ContextLengthExceededError`. |
 
 In every recording, equal documents received equal scores, and each provider kept them in its own order. Molto keeps that order and does not break ties.
 
@@ -81,7 +81,7 @@ Infinity returns a bare array of `{index, score}`. Each `score` becomes `relevan
 
 `RerankResponse` mirrors Cohere's `V2RerankResponse`: optional `id`, `results` of `index` and `relevance_score`, and optional `meta`. Like the Cohere SDK models, it keeps fields it does not model, so vLLM's echoed `document`, `model`, and `usage`, and Cohere's `relevant_spans`, are returned unchanged.
 
-For Cohere, the recordings show that `RerankResponse` returns the exact body Cohere sent, including `meta.api_version`. Cohere truncates a document longer than the model's context instead of rejecting it, and rejects `top_n: 0` with a `400`. Molto accepts `top_n: 0` and lets the provider decide, because the vLLM 0.33.0 source treats it as "return every document". No vLLM recording confirms this yet.
+For Cohere, the recordings show that `RerankResponse` returns the exact body Cohere sent, including `meta.api_version`. Cohere truncates a document longer than the model's context instead of rejecting it, and rejects `top_n: 0` with a `400`. Molto accepts `top_n: 0` and lets the provider decide, because vLLM 0.33.0 returns every document for it, as recorded.
 
 Results keep the upstream order and raw scores. Each `index` refers to the request's `documents`, including duplicate texts and `top_n` subsets. A response with a duplicate or negative index fails with `ValueError`. When the effective `documents` is a list, an index outside it also fails. Other native document forms, such as vLLM multimodal content, are validated by the provider.
 

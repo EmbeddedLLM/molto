@@ -52,16 +52,17 @@ Infinity and vLLM have no cassettes. `tests/core/test_embedding_engines.py` buil
 
 ## Rerank evidence
 
-`rerank/recorded/{cohere,voyageai,jina,infinity}/` contains independent native HTTP captures. They were recorded on 2026-12-10 by `scripts/record_rerank_cassettes.py`, outside pytest, through `scripts/recorder_proxy.py`. The script sends raw wire bodies, so no provider SDK is involved. Every provider receives the same query and four documents, with the most relevant document third, so a reordered result is visible.
+`rerank/recorded/{cohere,voyageai,jina,infinity,vllm}/` contains independent native HTTP captures. They were recorded on 2026-12-10 by `scripts/record_rerank_cassettes.py`, outside pytest, through `scripts/recorder_proxy.py`. The script sends raw wire bodies, so no provider SDK is involved. Every provider receives the same query and four documents, with the most relevant document third, so a reordered result is visible.
 
 - Cohere uses `rerank-v3.5`, VoyageAI uses `rerank-2.5-lite`, and Jina AI uses `jina-reranker-v2-base-multilingual`.
 - Infinity is a local Infinity 3.0.0 CPU container (`ghcr.io/michaelfeil/infinity_v3:cpu-3.0.0`) serving `BAAI/bge-reranker-base`, started with `--api-key molto-engine-key`. That key is not a secret. The recorded `upstream_url` is the container's local address.
-- Each provider has `default`, `duplicates`, `invalid-model`, `invalid-key`, and `over-limit` captures. Cohere, VoyageAI, and Jina AI also have `top-n`. Cohere also has `max-tokens-per-doc` and `top-n-zero`. Infinity has no top-N field, so Molto's `top_n` is tested by slicing the `default` capture.
+- vLLM is a local vLLM 0.33.0 GPU container (`vllm/vllm-openai:v0.33.0`) serving the same model with `--dtype half` and the same non-secret key, on its Cohere-compatible `/v2/rerank` route.
+- Each provider has `default`, `duplicates`, `invalid-model`, `invalid-key`, and `over-limit` captures. VoyageAI and Jina AI also have `top-n`. Cohere and vLLM also have `top-n`, `max-tokens-per-doc`, and `top-n-zero`. Infinity has no top-N field, so Molto's `top_n` is tested by slicing the `default` capture.
 - The `invalid-key` requests send a placeholder key, not a real one.
 - The `over-limit` requests send one long document. VoyageAI asks for `truncation: false`, and Infinity asks for `truncate: false`. Infinity rejects a request over 128000 characters before it counts tokens, so its document is shorter: 2000 words, still over the model's 512-token limit.
 - After recording, the 40000-word Cohere, VoyageAI, and Jina AI `over-limit` documents were shortened to the single word `Paris`, as for the embedding `context-length` captures, to keep the fixtures small. The recorded responses are unchanged, including the truncated scores and the VoyageAI error. These requests test replay only; they no longer exceed a live context window. `scripts/record_rerank_cassettes.py` still sends the full document, so shorten a new recording in the same way. The 12 KB Infinity document is unchanged.
 
-`tests/test_rerank_recorded.py` compares the native Cohere route with each recorded Cohere response. `tests/test_rerank_translation.py` asserts each translated request against the VoyageAI, Jina AI, and Infinity captures, and compares Molto's result with that provider's own recorded result. Scores are never compared across providers. vLLM has no rerank capture yet; `tests/core/test_rerank.py` builds vLLM-shaped responses in code.
+`tests/test_rerank_recorded.py` compares the native route with each recorded Cohere and vLLM response. `tests/test_rerank_translation.py` asserts each translated request against the VoyageAI, Jina AI, and Infinity captures, and compares Molto's result with that provider's own recorded result. Scores are never compared across providers.
 
 ## Recorded cassettes
 

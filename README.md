@@ -101,7 +101,7 @@ async with Molto() as molto:
         print(item.index, item.relevance_score)
 ```
 
-The [rerank guide and support matrix](docs/rerank.md) covers Cohere, VoyageAI, Jina AI, Infinity, and vLLM. Cohere, VoyageAI, and Jina AI have live recordings, and Infinity has recordings of a local server. Results keep each provider's order and raw scores.
+The [rerank guide and support matrix](docs/rerank.md) covers Cohere, VoyageAI, Jina AI, Infinity, and vLLM. Cohere, VoyageAI, and Jina AI have live recordings, and Infinity and vLLM have recordings of local servers. Results keep each provider's order and raw scores.
 
 ## Error handling
 

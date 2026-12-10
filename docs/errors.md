@@ -26,6 +26,7 @@ Recognition uses error codes and SDK classes (`isinstance`, including subclasses
 | `ContextLengthExceededError` | Anthropic Messages | `anthropic.BadRequestError` | SDK error message containing `prompt is too long:` |
 | `ContextLengthExceededError` | Cohere v2 Embed | `openai.BadRequestError` | SDK error message containing `too long` |
 | `ContextLengthExceededError` | VoyageAI Embeddings and Rerank | `openai.BadRequestError` | SDK error message containing `does not fit` |
+| `ContextLengthExceededError` | vLLM Rerank | `openai.BadRequestError` | SDK error message containing `maximum context length` |
 | `ModelNotFoundError` | OpenAI Responses and Chat Completions | `openai.APIStatusError` | `code == "model_not_found"` |
 | `ModelNotFoundError` | Anthropic Messages | `anthropic.NotFoundError` | error message containing `model:` |
 | `ResourceNotFoundError` | all | protocol `NotFoundError` | SDK class |
@@ -69,11 +70,11 @@ Embedding replay covers real OpenAI invalid-dimensions/missing-model errors, and
 
 ## Reranking
 
-Rerank clients use the same OpenAI SDK transport and error normalization as the embedding clients. Errors keep the OpenAI SDK classes and the provider's status, body, and URL. A `401` uses `AuthenticationError` and a `404` uses `ResourceNotFoundError`. A VoyageAI `400` whose message contains its recorded context-length phrase, "does not fit", uses `ContextLengthExceededError`. Other provider errors keep no normalized cause: a VoyageAI unknown-model `400`, a Jina AI unknown-model `422` (`UnprocessableEntityError`), a Cohere `top_n: 0` `400`, and an Infinity over-limit `413`. The OpenAI SDK has no class for `413`, so that one is a plain `APIStatusError`.
+Rerank clients use the same OpenAI SDK transport and error normalization as the embedding clients. Errors keep the OpenAI SDK classes and the provider's status, body, and URL. A `401` uses `AuthenticationError` and a `404` uses `ResourceNotFoundError`. A VoyageAI `400` whose message contains its recorded context-length phrase, "does not fit", uses `ContextLengthExceededError`. So does a vLLM `400` containing "maximum context length": vLLM 0.33.0 sends `code: 400`, not `context_length_exceeded`. Other provider errors keep no normalized cause: a VoyageAI unknown-model `400`, a Jina AI unknown-model `422` (`UnprocessableEntityError`), a Cohere `top_n: 0` `400`, and an Infinity over-limit `413`. The OpenAI SDK has no class for `413`, so that one is a plain `APIStatusError`.
 
 Cohere and Jina AI truncate an over-limit document instead of returning an error, so they never produce a context-length error. Infinity truncates by default; its `413` occurs only when the caller turns truncation off with `extra_body`.
 
-Missing hosted keys fail locally before HTTP, as on the embedding routes. Self-hosted routes require an explicit base URL and use `DUMMY_KEY` when no key is supplied. On translated routes, Cohere-only controls (`max_tokens_per_doc`, `relevant_spans`, `priority`) raise `UnsupportedInput` before HTTP, and native fields of another protocol fail request validation. A response with a duplicate, negative, or out-of-range index, or unsorted Infinity scores, raises `ValueError`. Rerank replay covers the recorded Cohere, VoyageAI, Jina AI, and Infinity errors. See the [rerank evidence matrix](rerank.md#evidence-and-support-matrix).
+Missing hosted keys fail locally before HTTP, as on the embedding routes. Self-hosted routes require an explicit base URL and use `DUMMY_KEY` when no key is supplied. On translated routes, Cohere-only controls (`max_tokens_per_doc`, `relevant_spans`, `priority`) raise `UnsupportedInput` before HTTP, and native fields of another protocol fail request validation. A response with a duplicate, negative, or out-of-range index, or unsorted Infinity scores, raises `ValueError`. Rerank replay covers the recorded Cohere, VoyageAI, Jina AI, Infinity, and vLLM errors. See the [rerank evidence matrix](rerank.md#evidence-and-support-matrix).
 
 ## Implementation and verification
 

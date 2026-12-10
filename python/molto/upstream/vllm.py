@@ -34,3 +34,5 @@ class VLLMRerankClient(RerankClient):
     """vLLM's Cohere-compatible rerank endpoint, using the shared Rerank implementation."""
 
     REQUIRES_BASE_URL = True
+    # vLLM 0.33.0 sends `code: 400`, not `context_length_exceeded`, for an over-limit document.
+    CONTEXT_LENGTH_PHRASE = "maximum context length"
