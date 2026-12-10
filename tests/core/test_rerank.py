@@ -22,6 +22,7 @@ from molto.types.rerank import CohereRerankRequest, RerankResponse
 from molto.upstream.cohere import CohereRerankClient
 from molto.upstream.registry import RERANK_CLIENTS
 from molto.upstream.vllm import VLLMRerankClient
+from molto.upstream.voyageai import VoyageAIRerankClient
 
 BODY = {"model": "rerank-v3.5", "query": "capital", "documents": ["a", "b", "a"], "top_n": 2}
 # Synthetic vLLM 0.33.0 shape: the document and usage are vLLM extensions.
@@ -251,7 +252,11 @@ def test_rerank_clients_declare_their_credential() -> None:
 
     A self-hosted client that inherited the Cohere key would send it to another server.
     """
-    expected = {CohereRerankClient: "COHERE_API_KEY", VLLMRerankClient: None}
+    expected = {
+        CohereRerankClient: "COHERE_API_KEY",
+        VLLMRerankClient: None,
+        VoyageAIRerankClient: "VOYAGE_API_KEY",
+    }
     assert {client: client.REQUIRED_API_KEY for client in RERANK_CLIENTS.values()} == expected
     for key in filter(None, expected.values()):
         assert EnvConfig.model_fields[key.lower()].annotation is SecretStr

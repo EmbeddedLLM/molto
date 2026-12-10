@@ -7,7 +7,7 @@ They track the fields of `cohere==7.3.2` `AsyncClientV2.rerank` and `V2RerankRes
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, StrictFloat, StrictInt, StrictStr
+from pydantic import BaseModel, ConfigDict, StrictBool, StrictFloat, StrictInt, StrictStr
 
 from molto.types.base import ExcludeNoneModel
 
@@ -40,6 +40,12 @@ class CohereRerankRequest(BaseRerankRequest):
     """A request for the native Cohere v2 Rerank protocol."""
 
 
+class VoyageRerankRequest(BaseRerankRequest):
+    """A Cohere v2 Rerank request with VoyageAI's truncation control."""
+
+    truncation: StrictBool | None = None
+
+
 class _OpenModel(BaseModel):
     # Unmodeled fields are kept, as in the Cohere SDK models,
     # so that native provider extensions survive validation.
@@ -68,3 +74,15 @@ class RerankResponse(_OpenModel):
     id: StrictStr | None = None
     results: list[RerankResult]
     meta: RerankMeta | None = None
+
+
+class _ProviderUsage(BaseModel):
+    total_tokens: StrictInt
+
+
+class VoyageRerankResponse(BaseModel):
+    """The VoyageAI rerank fields that Molto maps; other fields are ignored."""
+
+    data: list[RerankResult]
+    model: StrictStr | None = None
+    usage: _ProviderUsage

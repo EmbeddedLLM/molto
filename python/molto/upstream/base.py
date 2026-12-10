@@ -32,7 +32,13 @@ from molto.types.openai_embeddings import (
     BaseEmbeddingsCreateRequest,
     OpenAIEmbeddingsResponse,
 )
-from molto.types.rerank import RerankResult
+from molto.types.rerank import (
+    BaseRerankRequest,
+    RerankBilledUnits,
+    RerankMeta,
+    RerankResponse,
+    RerankResult,
+)
 
 
 class BaseHTTPClient:
@@ -297,6 +303,28 @@ class BaseRerankClient(BasePostClient):
         limit = float("inf") if document_count is None else document_count
         if len(set(indices)) != len(indices) or not all(0 <= index < limit for index in indices):
             raise ValueError("Rerank response indices do not match the requested documents.")
+
+    @staticmethod
+    def _check_translatable(request: BaseRerankRequest) -> None:
+        """Reject Cohere-only controls, which another provider would silently ignore."""
+        for name in ("max_tokens_per_doc", "relevant_spans", "priority"):
+            if getattr(request, name) is not None:
+                raise UnsupportedInput(f"{name} has no equivalent on this rerank route.")
+
+    def _translated_response(
+        self, results: list[RerankResult], body: dict[str, Any], *, model: str | None, tokens: int
+    ) -> RerankResponse:
+        """Build the Cohere v2 result from a translated provider's ranked results and usage.
+
+        The provider's token count is billed input, so it becomes `billed_units.input_tokens`.
+        The provider's `model` is returned as an extension, as on the native vLLM route.
+        """
+        self._check_indices(results, len(body["documents"]))
+        return RerankResponse(
+            results=results,
+            meta=RerankMeta(billed_units=RerankBilledUnits(input_tokens=tokens)),
+            model=model or body["model"],
+        )
 
 
 class BaseEmbeddingsClient(BasePostClient):

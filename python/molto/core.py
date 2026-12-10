@@ -240,6 +240,8 @@ class Molto:
 
         `endpoint` selects the wire protocol independently of `provider` and
         `base_url`. The `rerank` endpoint forwards the body natively.
+        `voyage/rerank` validates it as `VoyageRerankRequest`
+        and rejects Cohere-only controls that the provider cannot apply.
         A typed body must be the selected route's own request model, such as
         `CohereRerankRequest` on `rerank`; `BaseRerankRequest` itself is never accepted,
         as on the embedding routes.
@@ -257,6 +259,8 @@ class Molto:
         client_type = RERANK_CLIENTS[provider, endpoint]
         if not isinstance(body, dict | client_type.REQUEST_MODEL):
             raise TypeError(f"body must be a dictionary or {client_type.REQUEST_MODEL.__name__}.")
+        if endpoint != "rerank":
+            body = client_type.REQUEST_MODEL.model_validate(body)
         upstream = client_type(
             self._http_client,
             api_key=self._resolve_api_key(client_type, api_key),
@@ -265,7 +269,9 @@ class Molto:
             extra_headers=_upstream_headers(extra_headers),
         )
         try:
-            return await upstream.native_response(request_to_dict(body))
+            if endpoint == "rerank":
+                return await upstream.native_response(request_to_dict(body))
+            return await upstream.response(body)
         except Exception as error:
             raise_openai_error(error)
 

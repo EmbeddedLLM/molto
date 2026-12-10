@@ -34,7 +34,7 @@ from molto.upstream.vllm import (
     VLLMRerankClient,
     VLLMResponsesClient,
 )
-from molto.upstream.voyageai import VoyageAIEmbeddingsClient
+from molto.upstream.voyageai import VoyageAIEmbeddingsClient, VoyageAIRerankClient
 
 LLM_CLIENTS: dict[tuple[LLMProvider, LLMEndpoint], type[BaseLLMClient]] = {
     ("openai", "responses"): OpenAIResponsesClient,
@@ -65,7 +65,10 @@ EMBEDDING_CLIENTS: dict[
     ("voyageai", "voyage/embeddings"): VoyageAIEmbeddingsClient,
 }
 
-RERANK_CLIENTS: dict[tuple[RerankProvider, RerankEndpoint], type[RerankClient]] = {
+RERANK_CLIENTS: dict[
+    tuple[RerankProvider, RerankEndpoint], type[RerankClient | VoyageAIRerankClient]
+] = {
     ("cohere", "rerank"): CohereRerankClient,
     ("vllm", "rerank"): VLLMRerankClient,
+    ("voyageai", "voyage/rerank"): VoyageAIRerankClient,
 }
