@@ -6,53 +6,7 @@ request:
     input_type: search_query
     model: embed-english-v3.0
     texts:
-    - Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
-      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
-      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
-      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
-      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
-      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
-      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
-      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
-      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
-      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
-      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
-      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
-      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
-      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
-      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
-      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
-      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
-      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
-      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
-      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
-      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
-      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
-      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
-      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
-      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
-      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
-      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
-      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
-      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
-      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
-      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
-      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
-      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
-      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
-      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
-      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
-      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
-      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
-      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
-      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
-      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
-      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
-      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
-      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
-      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
-      Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello Hello
-      Hello Hello
+    - x
     truncate: NONE
   headers:
     accept: '*/*'
