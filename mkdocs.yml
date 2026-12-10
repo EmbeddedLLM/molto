@@ -1,0 +1,99 @@
+site_name: Molto Documentation
+site_url: https://embeddedllm.github.io/molto/
+repo_url: https://github.com/EmbeddedLLM/molto
+repo_name: EmbeddedLLM/molto
+
+hooks:
+  - scripts/mkdocs_repo_links.py
+
+validation:
+  links:
+    anchors: warn
+
+theme:
+  name: material
+  font:
+    text: Roboto
+    code: Roboto Mono
+  features:
+    - content.tooltips
+    - navigation.footer
+  palette:
+    # Dark Mode
+    - scheme: slate
+      toggle:
+        icon: material/weather-sunny
+        name: Dark mode
+      primary: green
+      accent: deep purple
+
+    # Light Mode
+    - scheme: default
+      toggle:
+        icon: material/weather-night
+        name: Light mode
+      primary: blue
+      accent: deep orange
+
+markdown_extensions:
+  - abbr
+  - admonition
+  - attr_list
+  - md_in_html
+  - pymdownx.details
+  - pymdownx.emoji:
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
+  - pymdownx.highlight:
+      anchor_linenums: true
+      line_spans: __span
+      pygments_lang_class: true
+  - pymdownx.inlinehilite
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.tabbed:
+      alternate_style: true
+  - toc:
+      permalink: true
+      toc_depth: 3
+
+plugins:
+  - search
+  - privacy:
+      enabled: !ENV [DEPLOY_DOCS, false]
+
+extra:
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/EmbeddedLLM/molto
+    - icon: fontawesome/brands/linkedin
+      link: https://www.linkedin.com/company/embedded-llm/
+    - icon: fontawesome/brands/x-twitter
+      link: https://www.twitter.com/EmbeddedLLM/
+    - icon: fontawesome/brands/discord
+      link: https://discord.com/invite/FGpBcnTfQe
+
+copyright: Copyright &copy; 2026 Embedded LLM. All rights reserved.
+
+nav:
+  - Overview: README.md
+  - Conversational APIs:
+      - Overview: conversational/README.md
+      - Protocols:
+          - OpenAI Responses: conversational/protocols/openai-responses.md
+          - OpenAI Chat Completions: conversational/protocols/openai-chat-completions.md
+          - Anthropic Messages: conversational/protocols/anthropic-messages.md
+          - Cross-protocol Comparison: conversational/protocols/comparison.md
+      - Features:
+          - Reasoning and Signatures: conversational/reasoning.md
+          - Prompt Caching: conversational/prompt-caching.md
+          - Hosted Web Search: conversational/web-search.md
+      - Hosted Providers: conversational/providers.md
+  - Embeddings:
+      - Overview: embeddings/README.md
+  - Errors: errors.md
+  - Roadmap:
+      - Codex Server: roadmap/codex-server.md

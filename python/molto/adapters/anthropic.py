@@ -1,6 +1,6 @@
 """Translate Anthropic Messages at Molto's downstream protocol boundary.
 
-See `docs/protocols/anthropic-messages.md` for supported semantics and
+See `docs/conversational/protocols/anthropic-messages.md` for supported semantics and
 compatibility mappings.
 """
 

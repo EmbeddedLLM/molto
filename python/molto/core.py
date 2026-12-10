@@ -193,7 +193,7 @@ class Molto:
         `CohereEmbeddingsCreateRequest` or `VoyageEmbeddingsCreateRequest`,
         which add each provider's task and truncation controls.
         Translated results report the provider's input token count as usage. See
-        `docs/embeddings.md` for supported forms and evidence limits.
+        `docs/embeddings/README.md` for supported forms and evidence limits.
         """
         if endpoint not in DEFAULT_EMBEDDING_PROVIDER:
             raise ValueError(f"Unsupported embedding endpoint: {endpoint!r}.")

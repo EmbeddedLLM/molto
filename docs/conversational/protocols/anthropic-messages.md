@@ -1,6 +1,6 @@
 # Anthropic Messages
 
-Anthropic Messages is both a public protocol that applications can use with Molto and an upstream protocol that Molto can target. This guide describes the Messages-specific wire contract and both translation directions. For routing, the normalized representation, shared parity classes, termination policy, and provider-renderer behavior, start with the [documentation overview](../README.md).
+Anthropic Messages is both a public protocol that applications can use with Molto and an upstream protocol that Molto can target. This guide describes the Messages-specific wire contract and both translation directions. For routing, the normalized representation, shared parity classes, termination policy, and provider-renderer behavior, start with the [conversational overview](../README.md).
 
 ## At a glance
 
@@ -96,7 +96,7 @@ stream = await molto.responses(
 
 Here the provider receives a Messages request and the application receives OpenAI Responses events. The downstream method, not the upstream endpoint, determines the returned SDK types.
 
-For Claude on Bedrock, use `provider="bedrock"`, `endpoint="messages"`, and an explicit runtime or Mantle `base_url` ending in `/anthropic`. Molto uses the selected Bedrock API key with the regular Anthropic SDK; the SDK appends `/v1/messages`. See [Bedrock configuration and examples](../provider-compatibility.md#selected-protocols-and-configuration). Native Messages and translated Responses/Chat requests support streaming and non-streaming results.
+For Claude on Bedrock, use `provider="bedrock"`, `endpoint="messages"`, and an explicit runtime or Mantle `base_url` ending in `/anthropic`. Molto uses the selected Bedrock API key with the regular Anthropic SDK; the SDK appends `/v1/messages`. See [Bedrock configuration and examples](../providers.md#selected-protocols-and-configuration). Native Messages and translated Responses/Chat requests support streaming and non-streaming results.
 
 ## Native wire contract
 
@@ -147,7 +147,7 @@ The native stream may start a block with content already present in the `content
 
 `Molto.messages(endpoint="messages")` preserves the request dictionary and calls `AsyncAnthropic.messages.create()` without local protocol-model validation. Unknown properties, nested extensions, and explicit nulls are retained for SDK and provider validation. It yields the Anthropic SDK's native events directly for a streaming request and returns the SDK's native `Message` directly for a non-streaming request. Neither path crosses Molto's normalized representation.
 
-This path retains native content variants, event variants, provider service tiers, cache metadata, `tool_use.caller`, and other fields the Anthropic SDK supports. Wire-level `ping` keepalives are filtered by the SDK before events are yielded, so callers never observe them on this path either. Errors follow the [shared policy](../errors.md).
+This path retains native content variants, event variants, provider service tiers, cache metadata, `tool_use.caller`, and other fields the Anthropic SDK supports. Wire-level `ping` keepalives are filtered by the SDK before events are yielded, so callers never observe them on this path either. Errors follow the [shared policy](../../errors.md).
 
 Request bodies may be dictionaries or `AnthropicMessagesCreateRequest` models. Models use their normal `model_dump()` behavior. Unknown top-level dictionary properties reach the SDK through `extra_body`, with explicit caller `extra_body` overrides taking precedence. See the [shared input policy](../README.md#cross-protocol-contract) for model serialization and null handling.
 
@@ -316,9 +316,9 @@ Messages request tier values (`auto` and `standard_only`) are distinct from resp
 
 Anthropic derives cache identity from the matching tools, system, and message prefix. Molto silently drops OpenAI `prompt_cache_key` without enabling caching and independently processes options and content markers; `prompt_cache_retention` is rejected. Top-level `cache_control` normalizes to implicit mode, while block-only caching normalizes to explicit mode. Supported text/image block markers retain their position and optional lifetime.
 
-OpenAI markers resolve an omitted mode to `implicit` and omitted lifetime to `30m`. Messages maps that minimum to `1h` for both marked blocks and automatic caching; explicit mode omits only the automatic control. This selects longer retention and cache-write pricing of 2x the base input-token price, compared with 1.25x for five minutes. Without markers, implicit mode with no lifetime uses Anthropic's five-minute default. Explicit `5m` and `1h` lifetimes pass through to Messages. On OpenAI targets, all explicit request and block lifetimes map to one request-wide `30m` TTL, preserving mode and marker positions. This rounds `5m` up but weakens `1h` to a thirty-minute minimum; mixed block lifetimes lose their distinctions. Omitted lifetimes remain unspecified unless another explicit lifetime supplies the shared TTL. This approximation follows the [shared cache policy](../README.md#prompt-caching).
+OpenAI markers resolve an omitted mode to `implicit` and omitted lifetime to `30m`. Messages maps that minimum to `1h` for both marked blocks and automatic caching; explicit mode omits only the automatic control. This selects longer retention and cache-write pricing of 2x the base input-token price, compared with 1.25x for five minutes. Without markers, implicit mode with no lifetime uses Anthropic's five-minute default. Explicit `5m` and `1h` lifetimes pass through to Messages. On OpenAI targets, all explicit request and block lifetimes map to one request-wide `30m` TTL, preserving mode and marker positions. This rounds `5m` up but weakens `1h` to a thirty-minute minimum; mixed block lifetimes lose their distinctions. Omitted lifetimes remain unspecified unless another explicit lifetime supplies the shared TTL. This approximation follows the [shared cache policy](../prompt-caching.md).
 
-Messages forwards all supported markers and leaves breakpoint-count limits to the upstream. Conflicting automatic and final explicit lifetimes are rejected, and one-hour markers must precede five-minute markers. Mid-conversation instructions are rejected whenever any marker is present. Marked system blocks stay separate. Markers on outer tool-result, tool-use, thinking, or tool-definition objects remain provider-native. See [Prompt caching](../README.md#prompt-caching) for the complete mapping and provider references.
+Messages forwards all supported markers and leaves breakpoint-count limits to the upstream. Conflicting automatic and final explicit lifetimes are rejected, and one-hour markers must precede five-minute markers. Mid-conversation instructions are rejected whenever any marker is present. Marked system blocks stay separate. Markers on outer tool-result, tool-use, thinking, or tool-definition objects remain provider-native. See [Prompt caching](../prompt-caching.md) for the complete mapping and provider references.
 
 ### Usage and cache accounting
 
@@ -330,7 +330,7 @@ Cache-creation TTL breakdowns, `inference_geo`, and `server_tool_use` have no cu
 
 ## Errors
 
-Recognized errors use the Anthropic SDK namespace and the [shared error contract](../errors.md). A Responses upstream's [mid-stream context-length failure](../errors.md#responses-failures-during-streaming) becomes a plain `anthropic.APIError`; only [missing SDK credentials](../errors.md#missing-sdk-credentials) receive a synthetic `401`.
+Recognized errors use the Anthropic SDK namespace and the [shared error contract](../../errors.md). A Responses upstream's [mid-stream context-length failure](../../errors.md#responses-failures-during-streaming) becomes a plain `anthropic.APIError`; only [missing SDK credentials](../../errors.md#missing-sdk-credentials) receive a synthetic `401`.
 
 ## Fidelity
 
@@ -382,17 +382,17 @@ Model support for mid-conversation system instructions is not locally validated.
 
 ## Compatibility and references
 
-Responses is the canonical behavioral reference for matched cross-protocol fixtures. Same-protocol tests compare parsed Anthropic SDK events or non-streaming responses. Translated streaming tests compare reconstructible semantics and separately assert balanced lifecycles, stable indexes, matching delta accumulation, terminal usage, termination, and target-default service tier; non-streaming tests verify accumulation of those projected native events into an SDK `Message`. Cassettes are replayed only; see the [cassette policy](../../tests/cassettes/README.md).
+Responses is the canonical behavioral reference for matched cross-protocol fixtures. Same-protocol tests compare parsed Anthropic SDK events or non-streaming responses. Translated streaming tests compare reconstructible semantics and separately assert balanced lifecycles, stable indexes, matching delta accumulation, terminal usage, termination, and target-default service tier; non-streaming tests verify accumulation of those projected native events into an SDK `Message`. Cassettes are replayed only; see the [cassette policy](../../../tests/cassettes/README.md).
 
 Relevant implementation and test entry points:
 
-- [`Molto.messages()`](../../python/molto/core.py)
-- [`AnthropicMessagesAdapter`](../../python/molto/adapters/anthropic.py)
-- [`MessagesClient` and `AnthropicMessagesClient`](../../python/molto/upstream/anthropic.py)
-- [Messages request and SDK aliases](../../python/molto/types/anthropic_messages.py)
-- [Normalized content and events](../../python/molto/types/normalized.py)
-- [Interface parity tests](../../tests/core/test_interface.py)
-- [Anthropic cassette matcher](../../scripts/match_anthropic_cassette_events.py)
+- [`Molto.messages()`](../../../python/molto/core.py)
+- [`AnthropicMessagesAdapter`](../../../python/molto/adapters/anthropic.py)
+- [`MessagesClient` and `AnthropicMessagesClient`](../../../python/molto/upstream/anthropic.py)
+- [Messages request and SDK aliases](../../../python/molto/types/anthropic_messages.py)
+- [Normalized content and events](../../../python/molto/types/normalized.py)
+- [Interface parity tests](../../../tests/core/test_interface.py)
+- [Anthropic cassette matcher](../../../scripts/match_anthropic_cassette_events.py)
 - [Cross-protocol comparison](comparison.md)
 
 External protocol references:
