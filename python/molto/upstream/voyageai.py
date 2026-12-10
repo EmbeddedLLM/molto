@@ -46,6 +46,8 @@ class VoyageAIEmbeddingsClient(BaseEmbeddingsClient):
 
 
 class VoyageAIRerankClient(BaseRerankClient):
+    """VoyageAI Rerank, translated from a Cohere v2 Rerank request."""
+
     DEFAULT_BASE_URL = "https://api.voyageai.com/v1"
     REQUEST_MODEL = VoyageRerankRequest
     REQUIRED_API_KEY = "VOYAGE_API_KEY"
@@ -64,6 +66,6 @@ class VoyageAIRerankClient(BaseRerankClient):
         return self._translated_response(
             result.data,
             count=len(body["documents"]),
-            model=result.model or body["model"],
+            model=result.model,
             tokens=result.usage.total_tokens,
         )

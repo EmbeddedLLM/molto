@@ -12,14 +12,14 @@ from molto.types.exceptions import (
 )
 from molto.types.exceptions import AuthenticationError as NormalizedAuthenticationError
 from molto.types.rerank import CohereRerankRequest
-from tests.test_rerank_translation import _recording, _replay
+from tests.rerank_cassettes import load_recording, replay_recording
 
 # vLLM requires an explicit destination: the local vLLM 0.33.0 container that was recorded.
 BASE_URLS = {"cohere": None, "vllm": "http://127.0.0.1:8000/v2"}
 
 
 async def _rerank(provider, body, cassette, seen):
-    async with Molto(httpx.AsyncClient(transport=_replay(cassette, seen))) as molto:
+    async with Molto(httpx.AsyncClient(transport=replay_recording(cassette, seen))) as molto:
         return await molto.rerank(
             body, provider=provider, base_url=BASE_URLS[provider], api_key="test-key"
         )
@@ -44,7 +44,7 @@ async def test_recorded_native_parity(provider, scenario, typed):
     `document`, `model`, and `usage`. Cohere truncates an over-limit document
     instead of rejecting it. vLLM returns every document for `top_n: 0`.
     """
-    cassette = _recording(provider, scenario)
+    cassette = load_recording(provider, scenario)
     wire = cassette["request"]["body"]
     seen = []
     result = await _rerank(
@@ -73,7 +73,7 @@ async def test_recorded_native_errors(provider, scenario, error_type, cause_type
     Cohere rejects `top_n: 0` with a 400, which passes through without a guessed
     classification. Molto does not reject it itself, because vLLM accepts it.
     """
-    cassette = _recording(provider, scenario)
+    cassette = load_recording(provider, scenario)
     seen = []
     with pytest.raises(error_type) as caught:
         await _rerank(provider, cassette["request"]["body"], cassette, seen)

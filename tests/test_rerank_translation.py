@@ -1,11 +1,9 @@
 """Public rerank translation against faithful provider recordings."""
 
 import json
-from pathlib import Path
 
 import httpx
 import pytest
-import yaml
 from openai import APIStatusError, AuthenticationError, BadRequestError, UnprocessableEntityError
 from pydantic import SecretStr, ValidationError
 
@@ -23,45 +21,22 @@ from molto.types.rerank import (
     JinaRerankRequest,
     VoyageRerankRequest,
 )
+from tests.rerank_cassettes import load_recording, replay_recording
 
-RECORDED = Path(__file__).parent / "cassettes" / "rerank" / "recorded"
 VOYAGE = "voyage/rerank"
 JINA = "jina/rerank"
 INFINITY = "infinity/rerank"
 # The local Infinity 3.0.0 container that the Infinity recordings were made against.
 INFINITY_URL = "http://127.0.0.1:7997"
-# Each translated provider's endpoint and the response field that holds its ranked results.
-ROUTES = {"voyageai": (VOYAGE, "data"), "jina": (JINA, "results")}
+ENDPOINTS = {"voyageai": VOYAGE, "jina": JINA}
+# The response field that holds each provider's ranked results.
+RESULTS_FIELD = {"voyageai": "data", "jina": "results"}
 BODY = {"model": "model", "query": "query", "documents": ["a", "b"]}
-
-
-def _recording(provider, scenario):
-    return yaml.safe_load((RECORDED / provider / f"{scenario}.yaml").read_text())
-
-
-def _replay(recording, seen):
-    def respond(request):
-        seen.append(request)
-        assert str(request.url) == recording["upstream_url"]
-        assert json.loads(request.content) == recording["request"]["body"]
-        assert request.headers["authorization"] == "Bearer test-key"
-        return httpx.Response(
-            recording["response"]["status_code"],
-            # Infinity's 401 has an empty body and no content type.
-            headers={
-                key: value
-                for key, value in recording["response"]["headers"].items()
-                if key == "content-type"
-            },
-            json=recording["response"]["body"],
-        )
-
-    return httpx.MockTransport(respond)
 
 
 def _ranked(provider, results, seen=None):
     """A client that answers with `results` in the provider's response shape."""
-    body = {ROUTES[provider][1]: results, "usage": {"total_tokens": 3}}
+    body = {RESULTS_FIELD[provider]: results, "usage": {"total_tokens": 3}}
 
     def respond(request):
         if seen is not None:
@@ -91,7 +66,7 @@ def _public_body(wire):
     ("provider", "scenario"),
     [
         (provider, scenario)
-        for provider in ROUTES
+        for provider in ENDPOINTS
         for scenario in ["default", "top-n", "duplicates"]
     ]
     + [("jina", "over-limit")],
@@ -103,10 +78,10 @@ async def test_recorded_public_translation(provider, scenario):
     so it becomes `meta.billed_units.input_tokens`. Neither provider sends a response id.
     Jina truncates an over-limit document instead of rejecting it, and Molto returns that result.
     """
-    endpoint, results = ROUTES[provider]
-    cassette = _recording(provider, scenario)
+    endpoint, results = ENDPOINTS[provider], RESULTS_FIELD[provider]
+    cassette = load_recording(provider, scenario)
     seen = []
-    async with Molto(httpx.AsyncClient(transport=_replay(cassette, seen))) as molto:
+    async with Molto(httpx.AsyncClient(transport=replay_recording(cassette, seen))) as molto:
         result = await molto.rerank(
             _public_body(cassette["request"]["body"]), endpoint=endpoint, api_key="test-key"
         )
@@ -137,10 +112,10 @@ async def test_recorded_errors(provider, scenario, error_type, cause_type):
     so a context-length 400 is recognized by a phrase from its recorded message.
     Other errors, such as an unknown model, pass through without a guessed classification.
     """
-    endpoint = ROUTES[provider][0]
-    cassette = _recording(provider, scenario)
+    endpoint = ENDPOINTS[provider]
+    cassette = load_recording(provider, scenario)
     seen = []
-    async with Molto(httpx.AsyncClient(transport=_replay(cassette, seen))) as molto:
+    async with Molto(httpx.AsyncClient(transport=replay_recording(cassette, seen))) as molto:
         with pytest.raises(error_type) as caught:
             await molto.rerank(
                 _public_body(cassette["request"]["body"]), endpoint=endpoint, api_key="test-key"
@@ -220,12 +195,14 @@ async def test_typed_request_reaches_the_provider(provider, request_body, wire):
     """Ensures a typed request sends only its set fields in the provider's own names.
 
     Jina returns every document's text unless asked not to, so Molto always disables it.
+    The response names no model, so the result names none either:
+    Molto never reports the requested name as the provider's model.
     """
     seen = []
     async with Molto(_ranked(provider, [{"index": 1, "relevance_score": 0.5}], seen)) as molto:
-        result = await molto.rerank(request_body, endpoint=ROUTES[provider][0], api_key="test-key")
+        result = await molto.rerank(request_body, endpoint=ENDPOINTS[provider], api_key="test-key")
     assert seen == [wire]
-    assert result.model == "model"
+    assert "model" not in result.model_dump(exclude_unset=True)
 
 
 @pytest.mark.parametrize(
@@ -240,7 +217,7 @@ async def test_missing_credential_does_not_use_openai(endpoint, field, monkeypat
             await molto.rerank(BODY, endpoint=endpoint)
 
 
-@pytest.mark.parametrize("provider", list(ROUTES))
+@pytest.mark.parametrize("provider", list(ENDPOINTS))
 async def test_extra_body_is_applied_before_the_index_check(provider):
     """Ensures `extra_body` replaces body fields before indices are checked.
 
@@ -253,14 +230,14 @@ async def test_extra_body_is_applied_before_the_index_check(provider):
     results = [{"index": 2, "relevance_score": 0.5, "document": {"text": "c"}}]
     async with Molto(_ranked(provider, results, seen)) as molto:
         result = await molto.rerank(
-            BODY, endpoint=ROUTES[provider][0], api_key="test-key", extra_body=extra_body
+            BODY, endpoint=ENDPOINTS[provider], api_key="test-key", extra_body=extra_body
         )
     assert seen[0]["documents"] == ["a", "b", "c"]
     assert seen[0]["return_documents"] is True
     assert result.model_dump(exclude_unset=True)["results"] == results
 
 
-@pytest.mark.parametrize("provider", list(ROUTES))
+@pytest.mark.parametrize("provider", list(ENDPOINTS))
 @pytest.mark.parametrize(
     ("results", "error"),
     [
@@ -274,7 +251,7 @@ async def test_malformed_output_is_rejected(provider, results, error):
     """Ensures a duplicate, out-of-range, or coerced index can never score the wrong document."""
     async with Molto(_ranked(provider, results)) as molto:
         with pytest.raises(error):
-            await molto.rerank(BODY, endpoint=ROUTES[provider][0], api_key="test-key")
+            await molto.rerank(BODY, endpoint=ENDPOINTS[provider], api_key="test-key")
 
 
 async def _infinity_rerank(body, transport, **kwargs):
@@ -301,10 +278,10 @@ async def test_infinity_recorded_public_translation(scenario):
     so the result has none. Infinity serves one model and ignores the requested name,
     so an unknown model still succeeds, as recorded.
     """
-    cassette = _recording("infinity", scenario)
+    cassette = load_recording("infinity", scenario)
     seen = []
     result = await _infinity_rerank(
-        _infinity_body(cassette["request"]["body"]), _replay(cassette, seen)
+        _infinity_body(cassette["request"]["body"]), replay_recording(cassette, seen)
     )
     assert result.model_dump(exclude_unset=True) == {
         "results": [
@@ -322,9 +299,9 @@ async def test_infinity_top_n_keeps_the_best_results(top_n):
     Infinity's results are sorted by score, so the first `top_n` are the best ones.
     A `top_n` above the document count returns every result.
     """
-    cassette = _recording("infinity", "default")
+    cassette = load_recording("infinity", "default")
     body = {**_infinity_body(cassette["request"]["body"]), "top_n": top_n}
-    result = await _infinity_rerank(body, _replay(cassette, []))
+    result = await _infinity_rerank(body, replay_recording(cassette, []))
     native = cassette["response"]["body"]
     assert [(item.index, item.relevance_score) for item in result.results] == [
         (item["index"], item["score"]) for item in native[:top_n]
@@ -345,13 +322,13 @@ async def test_infinity_recorded_errors(scenario, error_type, cause_type):
     with a 413, which the OpenAI SDK has no class for, so it stays a plain `APIStatusError`.
     The recorded over-limit request disables Infinity's default truncation through `extra_body`.
     """
-    cassette = _recording("infinity", scenario)
+    cassette = load_recording("infinity", scenario)
     wire = cassette["request"]["body"]
     extra_body = {"truncate": wire["truncate"]} if "truncate" in wire else None
     seen = []
     with pytest.raises(error_type) as caught:
         await _infinity_rerank(
-            _infinity_body(wire), _replay(cassette, seen), extra_body=extra_body
+            _infinity_body(wire), replay_recording(cassette, seen), extra_body=extra_body
         )
     assert type(caught.value) is error_type
     assert caught.value.response.json() == cassette["response"]["body"]

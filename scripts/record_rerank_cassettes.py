@@ -68,46 +68,34 @@ def _scenarios(model: str, top_n_field: str | None, extra: dict) -> dict[str, di
     return scenarios
 
 
-COHERE_RECORDED = {
-    **_scenarios("rerank-v3.5", "top_n", {}),
-    "max-tokens-per-doc": {
-        "model": "rerank-v3.5",
-        "query": QUERY,
-        "documents": DOCUMENTS,
-        "max_tokens_per_doc": 4,
-    },
-    "top-n-zero": {"model": "rerank-v3.5", "query": QUERY, "documents": DOCUMENTS, "top_n": 0},
-}
-VLLM_RECORDED = {
-    **_scenarios(ENGINE_MODEL, "top_n", {}),
-    "max-tokens-per-doc": {
-        "model": ENGINE_MODEL,
-        "query": QUERY,
-        "documents": DOCUMENTS,
-        "max_tokens_per_doc": 4,
-    },
-    "top-n-zero": {"model": ENGINE_MODEL, "query": QUERY, "documents": DOCUMENTS, "top_n": 0},
-}
+def _cohere_v2(model: str) -> dict[str, dict]:
+    """The Cohere v2 scenarios, shared by Cohere and vLLM's Cohere-compatible route."""
+    base = {"model": model, "query": QUERY, "documents": DOCUMENTS}
+    return {
+        **_scenarios(model, "top_n", {}),
+        "max-tokens-per-doc": {**base, "max_tokens_per_doc": 4},
+        "top-n-zero": {**base, "top_n": 0},
+    }
+
+
+COHERE_RECORDED = _cohere_v2("rerank-v3.5")
+VLLM_RECORDED = _cohere_v2(ENGINE_MODEL)
 # Voyage truncates over-long input by default; Molto's request asks it not to.
 VOYAGE_RECORDED = _scenarios("rerank-2.5-lite", "top_k", {})
-VOYAGE_RECORDED["over-limit"] = {**VOYAGE_RECORDED["over-limit"], "truncation": False}
+VOYAGE_RECORDED["over-limit"] |= {"truncation": False}
 # Jina returns documents by default; Molto's translated request turns that off.
 JINA_RECORDED = _scenarios(
     "jina-reranker-v2-base-multilingual", "top_n", {"return_documents": False}
 )
 # Infinity has no top-N field, so Molto slices the sorted `default` result instead.
 INFINITY_RECORDED = {
-    name: {
-        "model": body["model"],
-        "query": body["query"],
-        "texts": body["documents"],
-        **({"truncate": False} if name == "over-limit" else {}),
-    }
+    name: {"model": body["model"], "query": body["query"], "texts": body["documents"]}
     for name, body in _scenarios(ENGINE_MODEL, None, {}).items()
 }
+# Infinity truncates by default, so the over-limit request turns that off.
 # Infinity rejects a request over 128000 characters before it counts tokens.
 # This shorter text still exceeds the engine model's 512-token context, so it reaches that check.
-INFINITY_RECORDED["over-limit"]["texts"] = [" ".join(["Paris"] * 2000)]
+INFINITY_RECORDED["over-limit"] |= {"texts": [" ".join(["Paris"] * 2000)], "truncate": False}
 
 
 def calls(
@@ -141,20 +129,23 @@ def main() -> None:
     args = parser.parse_args()
 
     # Resolve every destination and key before any request, so a run never stops halfway.
-    keys = {}
-    for provider, (target, key_name, _, _) in PROVIDERS.items():
+    selected = {}
+    for offset, (provider, (target, key_name, path, recorded)) in enumerate(PROVIDERS.items()):
         if provider not in args.providers:
             continue
-        if key_name is None and not getattr(args, target):
-            sys.exit(f"Recording {provider} needs --{target.replace('_', '-')}.")
-        keys[provider] = ENGINE_KEY if key_name is None else api_key(key_name)
+        if key_name is None:
+            # A self-hosted engine: `target` names the option that holds its URL.
+            url = getattr(args, target)
+            if not url:
+                sys.exit(f"Recording {provider} needs --{target.replace('_', '-')}.")
+            target, key = url, ENGINE_KEY
+        else:
+            key = api_key(key_name)
+        selected[provider] = (offset, target, key, path, recorded)
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    for offset, (provider, (target, key_name, path, recorded)) in enumerate(PROVIDERS.items()):
-        if provider not in keys:
-            continue
-        key = keys[provider]
+    for provider, (offset, target, key, path, recorded) in selected.items():
         record_provider(
-            target=target if key_name else getattr(args, target),
+            target=target,
             port=args.port + offset,
             output_dir=args.output_dir,
             calls=calls(provider, path, recorded, key, pace=provider == "voyageai"),

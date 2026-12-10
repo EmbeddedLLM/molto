@@ -7,6 +7,8 @@ from molto.upstream.base import BaseRerankClient
 
 
 class JinaRerankClient(BaseRerankClient):
+    """The Jina AI Reranker API, translated from a Cohere v2 Rerank request."""
+
     DEFAULT_BASE_URL = "https://api.jina.ai/v1"
     REQUEST_MODEL = JinaRerankRequest
     REQUIRED_API_KEY = "JINA_API_KEY"
@@ -25,6 +27,6 @@ class JinaRerankClient(BaseRerankClient):
         return self._translated_response(
             result.results,
             count=len(body["documents"]),
-            model=result.model or body["model"],
+            model=result.model,
             tokens=result.usage.total_tokens,
         )

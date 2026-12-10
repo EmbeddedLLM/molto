@@ -27,6 +27,8 @@ class InfinityEmbeddingsClient(EmbeddingsClient):
 
 
 class InfinityRerankClient(BaseRerankClient):
+    """Infinity rerank, translated from a Cohere v2 Rerank request."""
+
     REQUEST_MODEL = InfinityRerankRequest
     REQUIRES_BASE_URL = True
     PATH = "/rerank"
@@ -48,11 +50,8 @@ class InfinityRerankClient(BaseRerankClient):
         if scores != sorted(scores, reverse=True):
             raise ValueError("Infinity rerank results are not sorted by score.")
         results = [RerankResult(index=item.index, relevance_score=item.score) for item in ranked]
+        # The whole list is checked before the slice, so a malformed tail is not hidden.
+        self._check_indices(results, len(body["texts"]))
         # Infinity serves one model and ignores the requested name,
         # so the result names no model. Infinity also reports no usage.
-        response = self._translated_response(
-            results, count=len(body["texts"]), model=None, tokens=None
-        )
-        # Every index is checked before the slice, so a malformed tail is not hidden.
-        response.results = response.results[: request.top_n]
-        return response
+        return self._translated_response(results[: request.top_n], count=len(body["texts"]))

@@ -316,7 +316,12 @@ class BaseRerankClient(BasePostClient):
                 raise UnsupportedInput(f"{name} has no equivalent on this rerank route.")
 
     def _translated_response(
-        self, results: list[RerankResult], *, count: int, model: str | None, tokens: int | None
+        self,
+        results: list[RerankResult],
+        *,
+        count: int,
+        model: str | None = None,
+        tokens: int | None = None,
     ) -> RerankResponse:
         """Build the Cohere v2 result from a translated provider's ranked results and usage.
 

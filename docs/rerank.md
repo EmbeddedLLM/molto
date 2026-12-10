@@ -57,7 +57,7 @@ The `voyage/rerank` endpoint validates the body as `VoyageRerankRequest`: the Co
 
 `max_tokens_per_doc`, `relevant_spans`, and `priority` have no VoyageAI equivalent. A request that sets one raises `UnsupportedInput` before HTTP, instead of being sent without it. Native Voyage fields such as `top_k` and `return_documents`, and structured documents, fail validation.
 
-The response maps Voyage's `data` to `results`, with each index and raw score unchanged. Voyage's `usage.total_tokens` becomes `meta.billed_units.input_tokens`, and Voyage's `model` is kept as an extension field. Voyage sends no response id, so `id` is `None`.
+The response maps Voyage's `data` to `results`, with each index and raw score unchanged. Voyage's `usage.total_tokens` becomes `meta.billed_units.input_tokens`, and Voyage's `model` is kept as an extension field. When Voyage omits `model`, the result has none; Molto does not copy the requested name. Voyage sends no response id, so `id` is `None`.
 
 ## Jina AI translation
 
@@ -65,7 +65,7 @@ The `jina/rerank` endpoint validates the body as `JinaRerankRequest`, which has 
 
 As on VoyageAI, `max_tokens_per_doc`, `relevant_spans`, and `priority` raise `UnsupportedInput` before HTTP. Native Jina fields such as `return_documents`, and structured documents, fail validation.
 
-The response keeps Jina's `results`, with each index and raw score unchanged. Jina's `usage.total_tokens` becomes `meta.billed_units.input_tokens`, and Jina's `model` is kept as an extension field. Jina sends no response id, so `id` is `None`.
+The response keeps Jina's `results`, with each index and raw score unchanged. Jina's `usage.total_tokens` becomes `meta.billed_units.input_tokens`, and Jina's `model` is kept as an extension field, or left out when Jina omits it. Jina sends no response id, so `id` is `None`.
 
 Jina truncates a document that is longer than the model's context instead of rejecting it. The recorded over-limit request returned `200` with a score for the truncated document, so the Jina route never raises `ContextLengthExceededError`.
 
