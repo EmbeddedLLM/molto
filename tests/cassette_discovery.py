@@ -42,8 +42,10 @@ SCENARIO_PROTOCOLS = dict.fromkeys(
     PROTOCOLS,
 )
 SCENARIO_PROTOCOLS.update(dict.fromkeys(ENCRYPTED_SCENARIOS, ("responses", "messages")))
-# Provider features without a translation contract. Their recordings may only
-# prove native passthrough, so they are rejected anywhere outside `native/`.
+# Faithful provider recordings without matched companions, registered for their
+# native endpoint only. They are rejected anywhere outside `native/`, so they
+# cannot become matched cross-protocol evidence.
+# A focused test may still replay one as the upstream of a translated route.
 NATIVE_SCENARIO_PROTOCOLS: dict[str, tuple[Endpoint, ...]] = {
     "response_format_json_object": ("chat/completions",),
     "response_format_json_schema": ("chat/completions",),
@@ -53,8 +55,7 @@ NATIVE_SCENARIO_PROTOCOLS: dict[str, tuple[Endpoint, ...]] = {
     "web_search_tool_options": ("responses",),
     "web_search_api_source": ("responses",),
     "conversation_id": ("responses",),
-    # Faithful Anthropic recordings without matched companions.
-    # Focused tests replay them as the Messages upstream of translated routes.
+    # Focused tests replay these as the Messages upstream of translated routes.
     "redacted_thinking": ("messages",),
     "web_search_history": ("messages",),
 }

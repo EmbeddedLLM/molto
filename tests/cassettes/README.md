@@ -15,7 +15,7 @@ Public-route and matcher tests discover files directly inside scenario directori
 Discovery has separate purposes for each root:
 
 - `matched/` supplies compatible protocol conversations and Responses-referenced translation checks.
-- `native/` holds [native-only feature recordings](#native-only-feature-recordings) and optionally faithful provider-deviation recordings, for native SDK parity in supported scenarios. They do not require matched counterparts or establish translated behavior.
+- `native/` holds [native-only feature recordings](#native-only-feature-recordings) and optionally faithful provider-deviation recordings, for native SDK parity in supported scenarios. They do not require matched counterparts. Generic discovery replays them on native routes only. A focused test can replay one as the upstream of a translated route.
 - `errors/` supplies only the explicitly registered `ERROR_SCENARIOS`. The Responses-only incomplete-result recordings retain their focused interface tests.
 - `upstream_ir/` retains its separate projection and continuation runner; archives and legacy provider directories do not join generic discovery.
 
@@ -77,7 +77,7 @@ Native SDK parity and all nine route tests replay `matched/tool_call_complex/`. 
 
 ### Native-only feature recordings
 
-`native/` holds unchanged OpenAI and Anthropic recordings for features that have no matched cross-protocol fixtures. The OpenAI request features have no translation contract. `NATIVE_SCENARIO_PROTOCOLS` in `tests/cassette_discovery.py` registers those scenarios for their native endpoint only and rejects them under any other root, so they cannot become matched cross-protocol evidence:
+`native/` holds unchanged OpenAI and Anthropic recordings for features that have no matched cross-protocol fixtures. The OpenAI request features have no translation contract. Three scenarios are also the upstream of focused translated-route tests: `web_search_api_source`, `web_search_history`, and `redacted_thinking`. `NATIVE_SCENARIO_PROTOCOLS` in `tests/cassette_discovery.py` registers every scenario below for its native endpoint only and rejects it under any other root, so none can become matched cross-protocol evidence:
 
 | Scenario | Endpoint | Model | Behavior covered |
 | --- | --- | --- | --- |
@@ -95,7 +95,7 @@ Native SDK parity and all nine route tests replay `matched/tool_call_complex/`. 
 
 `native/input_image_base64/openai-chat_completions-non_stream-00.yaml` reuses the shared scenario name. It adds a non-streaming native Chat recording with a base64 image input, which the streaming-only matched image scenarios do not provide. `matched/tool_call_choice` covers only a named-function choice and `none`, so `tool_choice_required` adds the `required` choice in both modes.
 
-Every other scenario has one `stream` and one `non_stream` turn per endpoint, with these exceptions: `web_search_api_source` has two turns per mode, and `web_search_history` and `redacted_thinking` each have two streaming turns and no non-streaming recording. The generic native runners in `tests/core/test_interface.py` assert the exact outgoing request and SDK-parsed parity for every file, and the `test_native_chat_*` and `test_native_responses_*` tests assert the behavior above. These remain native passthrough features. Streaming image input is already covered by the matched image scenarios.
+Every other scenario has one `stream` and one `non_stream` turn per endpoint, with these exceptions: `web_search_api_source` has two turns per mode, and `web_search_history` and `redacted_thinking` each have two streaming turns and no non-streaming recording. The generic native runners in `tests/core/test_interface.py` assert the exact outgoing request and SDK-parsed parity for every file. The `test_native_chat_*` and `test_native_responses_*` tests assert the OpenAI behavior above, and the focused tests named in the two Anthropic sections assert the Messages behavior. The OpenAI scenarios remain native passthrough features, apart from the translated regression for `web_search_api_source` described below. Streaming image input is already covered by the matched image scenarios.
 
 The Chat files were recorded from the official OpenAI API with `AsyncOpenAI/Python 2.30.0` by the former cassette manager; the server version was not recorded. Authorization is masked, and the retained headers are a subset of the `scripts/recorder_proxy.py` whitelist. They were restored byte-for-byte from `openai/chat_completions/{test_response_format,test_model_settings,test_messages,test_tools}/` at commit `acf4abe`, and renamed by scenario. The former `*-non-stream-sse.yaml` companions are not restored. They captured independent streamed generations that the removed non-streaming implementation consumed internally, and native non-streaming passthrough replays the genuine JSON recording.
 
