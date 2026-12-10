@@ -52,6 +52,10 @@ NATIVE_SCENARIO_PROTOCOLS: dict[str, tuple[Endpoint, ...]] = {
     "web_search_tool_options": ("responses",),
     "web_search_api_source": ("responses",),
     "conversation_id": ("responses",),
+    # Faithful Anthropic recordings without matched companions.
+    # Focused tests replay them as the Messages upstream of translated routes.
+    "redacted_thinking": ("messages",),
+    "web_search_history": ("messages",),
 }
 _FILENAME = re.compile(
     r"(?P<provider>[a-z0-9_]+)-(?P<endpoint>responses|chat_completions|messages)-"

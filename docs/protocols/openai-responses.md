@@ -293,6 +293,7 @@ These values are opaque, provider-issued continuation state. Mapping Responses `
   "id": "<generated item ID>",
   "type": "reasoning",
   "status": "completed",
+  "content": [],
   "summary": [],
   "encrypted_content": "<original redacted_thinking data>",
   "extra_content": {

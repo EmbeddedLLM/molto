@@ -18,7 +18,7 @@ from tests.core.test_interface import _get_http_client, _read_cassette
 REDACTED = (
     Path(__file__).parents[1]
     / "cassettes"
-    / "anthropic"
+    / "native"
     / "redacted_thinking"
     / "anthropic-messages-stream-00.yaml"
 )
@@ -54,27 +54,6 @@ async def _redacted_data() -> list[str]:
 
 def _fail_on_http(request: Request) -> Response:
     raise AssertionError("The request must fail before HTTP")
-
-
-async def test_recorded_redacted_thinking_preserves_native_sdk_events():
-    """Ensures native Messages passthrough returns recorded `redacted_thinking` blocks unchanged."""
-    expected = await _sdk_events(REDACTED)
-    async with _get_http_client([REDACTED], "messages") as http_client:
-        stream = await Molto(http_client=http_client).messages(
-            body=_read_cassette(REDACTED)["request"]["body"],
-            endpoint="messages",
-            api_key="test-api-key",
-        )
-        actual = [event async for event in stream]
-    assert_stream_lifecycle("messages", actual)
-    assert [event.model_dump(exclude_unset=True) for event in actual] == [
-        event.model_dump(exclude_unset=True) for event in expected
-    ]
-    assert [
-        event.content_block.data
-        for event in actual
-        if event.type == "content_block_start" and event.content_block.type == "redacted_thinking"
-    ] == await _redacted_data()
 
 
 @pytest.mark.parametrize("stream", [True, False])
