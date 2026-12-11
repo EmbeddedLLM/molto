@@ -197,7 +197,7 @@ class Molto:
         `CohereEmbeddingsCreateRequest` or `VoyageEmbeddingsCreateRequest`,
         which add each provider's task and truncation controls.
         Translated results report the provider's input token count as usage. See
-        `docs/embeddings.md` for supported forms and evidence limits.
+        `docs/embeddings/README.md` for supported forms and evidence limits.
         """
         if endpoint not in DEFAULT_EMBEDDING_PROVIDER:
             raise ValueError(f"Unsupported embedding endpoint: {endpoint!r}.")
@@ -246,7 +246,7 @@ class Molto:
         `CohereRerankRequest` on `rerank`; `BaseRerankRequest` itself is never accepted,
         as on the embedding routes.
         Results keep the upstream order, indices, and raw relevance scores.
-        See `docs/rerank.md` for supported forms and evidence limits.
+        See `docs/rerank/README.md` for supported forms and evidence limits.
         """
         if endpoint not in DEFAULT_RERANK_PROVIDER:
             raise ValueError(f"Unsupported rerank endpoint: {endpoint!r}.")

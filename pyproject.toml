@@ -93,6 +93,7 @@ dependencies = [
 dynamic = ["version"]
 
 [project.optional-dependencies]
+docs = ["mkdocs-material==9.8.2"]
 lint = ["ruff~=0.12"]
 # Exact versions the suite is developed and verified against. Keep the SDKs
 # inside the windows declared in the core dependencies.

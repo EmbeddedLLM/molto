@@ -1,6 +1,6 @@
 # OpenAI Chat Completions
 
-This guide describes OpenAI Chat Completions as a native protocol and as either side of a Molto translation. For routing, parity classes, shared termination and service-tier policy, and the distinction between wire messages, model-visible turns, and streaming parts, start with the [documentation overview](../README.md).
+This guide describes OpenAI Chat Completions as a native protocol and as either side of a Molto translation. For routing, parity classes, shared termination and service-tier policy, and the distinction between wire messages, model-visible turns, and streaming parts, start with the [conversational overview](../README.md).
 
 ## At a glance
 
@@ -88,13 +88,13 @@ A Chat stream represents one generated assistant message per choice. Each `ChatC
 
 `[DONE]` is an SSE transport terminator, not a `ChatCompletionChunk`. The OpenAI SDK consumes it and Molto yields only parsed SDK chunk models. Chat does not have native output-part start/end events or per-part statuses; those structures must be synthesized when translating into a richer lifecycle protocol.
 
-Transport chunk boundaries are observable but are not conversation-message boundaries. See [Boundaries and ordering](../README.md#boundaries-and-ordering) for the shared distinction.
+Transport chunk boundaries are observable but are not conversation-message boundaries. See [Boundaries and ordering](comparison.md#boundaries-and-ordering) for the shared distinction.
 
 ## Native passthrough
 
-When both sides use Chat Completions, Molto preserves the request dictionary and calls the OpenAI SDK's `chat.completions.create()` without local protocol-model validation. Unknown properties, nested extensions, and explicit nulls are retained for SDK and provider validation. The exception is the Gemini and Fireworks Chat clients, which omit null top-level message fields and `stream_options.include_obfuscation` because their endpoints reject them; nested values are unchanged. See [provider differences](../provider-compatibility.md#provider-differences). It yields `ChatCompletionChunk` objects directly for a streaming request and returns the SDK `ChatCompletion` directly for a non-streaming request. Neither path crosses Molto's normalized representation.
+When both sides use Chat Completions, Molto preserves the request dictionary and calls the OpenAI SDK's `chat.completions.create()` without local protocol-model validation. Unknown properties, nested extensions, and explicit nulls are retained for SDK and provider validation. The exception is the Gemini and Fireworks Chat clients, which omit null top-level message fields and `stream_options.include_obfuscation` because their endpoints reject them; nested values are unchanged. See [provider differences](../providers.md#provider-differences). It yields `ChatCompletionChunk` objects directly for a streaming request and returns the SDK `ChatCompletion` directly for a non-streaming request. Neither path crosses Molto's normalized representation.
 
-This path preserves system and developer instruction arrays, native choices, result fields, event order, usage placement, service tier, and provider extensions accepted by the pinned SDK. Errors follow the [shared policy](../errors.md). Passthrough is typed SDK processing rather than a byte proxy: Molto does not promise the original JSON or SSE byte representation.
+This path preserves system and developer instruction arrays, native choices, result fields, event order, usage placement, service tier, and provider extensions accepted by the pinned SDK. Errors follow the [shared policy](../../errors.md). Passthrough is typed SDK processing rather than a byte proxy: Molto does not promise the original JSON or SSE byte representation.
 
 Request bodies may be dictionaries or `OpenAIChatCompletionsCreateRequest` models. Models use their normal `model_dump()` behavior. Unknown top-level dictionary properties reach the SDK through `extra_body`, with explicit caller `extra_body` overrides taking precedence. See the [shared input policy](../README.md#cross-protocol-contract) for model serialization and null handling.
 
@@ -197,7 +197,7 @@ assistant, tool A, tool B, user image A, user image B
 
 Interleaving `user image A` before `tool B` would violate Chat's tool-response ordering contract. Non-successful tool outcomes are rejected because OpenAI protocols cannot preserve that semantic distinction. Marked tool returns are also rejected when image relocation would move content past a marker, including a marked later parallel result while earlier images remain deferred.
 
-This relocation matches how vLLM itself handles a `tool_result` image through its Anthropic Messages endpoint, which is likewise a conversion to Chat: text stays in `tool` and the image is remapped to a later `user` prompt. SGLang's Messages-to-Chat conversion instead embeds the `image_url` parts inside the `tool` message's content array. See [Provider and model renderers](../README.md#provider-and-model-renderers).
+This relocation matches how vLLM itself handles a `tool_result` image through its Anthropic Messages endpoint, which is likewise a conversion to Chat: text stays in `tool` and the image is remapped to a later `user` prompt. SGLang's Messages-to-Chat conversion instead embeds the `image_url` parts inside the `tool` message's content array. See [Provider and model renderers](comparison.md#provider-and-model-renderers).
 
 ### Upstream stream normalization
 
@@ -222,7 +222,7 @@ The first native chunk supplies response ID, creation time, model, and source se
 | Multiple assistant text items        | Retained as ordered text parts of one assistant message                               |
 | Chat choice index                    | Only index `0` is currently normalized                                                |
 
-The provider or model renderer can still merge, move, or reinterpret accepted wire messages before tokenization. Those model-visible transformations are outside the endpoint schema and are covered in the [provider and renderer discussion](../README.md#provider-and-model-renderers).
+The provider or model renderer can still merge, move, or reinterpret accepted wire messages before tokenization. Those model-visible transformations are outside the endpoint schema and are covered in the [provider and renderer discussion](comparison.md#provider-and-model-renderers).
 
 ### Reasoning and continuation state
 
@@ -238,7 +238,7 @@ Successful text tool results preserve call ID, content order, and conversation o
 
 Both OpenAI protocols preserve the shared request-level cache fields and supported content-part markers. Chat projects markers on system/developer text, user text/images, assistant text, and tool-result text; marked system and assistant text use content-part lists. Tool-image relocation is rejected whenever it would change a marker's prefix.
 
-With markers present, omitted OpenAI mode resolves to `implicit` and omitted lifetime to `30m`. Messages maps that minimum to `1h` for both blocks and automatic caching. Explicit mode disables only the automatic control, retaining marked blocks. Without markers, implicit mode with no lifetime uses Anthropic's five-minute default. Messages silently drops caller-defined keys without enabling caching and rejects retention policies. Explicit Anthropic request and block lifetimes map to Chat's shared `30m` TTL: `5m` rounds up, while `1h` loses its one-hour minimum guarantee. Mixed lifetimes collapse to that value without moving markers or changing mode; omission leaves the TTL unspecified unless another explicit lifetime sets it. See [Prompt caching](../README.md#prompt-caching) for pricing and the remaining translation limits.
+With markers present, omitted OpenAI mode resolves to `implicit` and omitted lifetime to `30m`. Messages maps that minimum to `1h` for both blocks and automatic caching. Explicit mode disables only the automatic control, retaining marked blocks. Without markers, implicit mode with no lifetime uses Anthropic's five-minute default. Messages silently drops caller-defined keys without enabling caching and rejects retention policies. Explicit Anthropic request and block lifetimes map to Chat's shared `30m` TTL: `5m` rounds up, while `1h` loses its one-hour minimum guarantee. Mixed lifetimes collapse to that value without moving markers or changing mode; omission leaves the TTL unspecified unless another explicit lifetime sets it. See [Prompt caching](../prompt-caching.md) for pricing and the remaining translation limits.
 
 ### Termination and usage
 
@@ -272,7 +272,7 @@ Chat stream options expose `include_obfuscation`, but the generated `ChatComplet
 
 ## Errors
 
-Recognized errors use the OpenAI SDK namespace and the [shared error contract](../errors.md). A Responses upstream's [mid-stream context-length failure](../errors.md#responses-failures-during-streaming) remains a plain `openai.APIError`; only [missing SDK credentials](../errors.md#missing-sdk-credentials) receive a synthetic `401`.
+Recognized errors use the OpenAI SDK namespace and the [shared error contract](../../errors.md). A Responses upstream's [mid-stream context-length failure](../../errors.md#responses-failures-during-streaming) remains a plain `openai.APIError`; only [missing SDK credentials](../../errors.md#missing-sdk-credentials) receive a synthetic `401`.
 
 ## Fidelity
 
@@ -281,7 +281,7 @@ Recognized errors use the OpenAI SDK namespace and the [shared error contract](.
 - One boundary per supported user message and the order of its text and image parts.
 - Choice-zero text, classified reasoning, and function-argument delta boundaries.
 - Response ID, creation time when supplied by the source, model, supported finish semantics, and semantic token usage.
-- Prompt-cache intent under the [shared mapping policy](../README.md#prompt-caching), including silent key omission and `30m` to `1h` mapping on Messages.
+- Prompt-cache intent under the [shared mapping policy](../prompt-caching.md), including silent key omission and `30m` to `1h` mapping on Messages.
 - Function names, JSON argument bytes, call IDs, successful text results, selection, and parallel-call intent.
 
 ### Generated, defaulted, or unavailable
@@ -323,15 +323,15 @@ Same-protocol tests compare validated SDK chunks. Translated tests assert the up
 
 Repository references:
 
-- [Architecture and route composition](../../python/ARCHITECTURE.md)
-- [Implementation conventions](../../python/CONVENTIONS.md)
-- [Chat request types](../../python/molto/types/openai_chat_completions.py)
-- [Chat downstream adapter](../../python/molto/adapters/openai.py)
-- [Chat upstream client](../../python/molto/upstream/openai.py)
-- [Protocol coordination](../../python/molto/core.py)
-- [Interface parity tests](../../tests/core/test_interface.py)
-- [OpenAI cassette matcher](../../scripts/match_openai_cassette_events.py) and its reconstructable Chat Completions canonicalization helper, `reconstructable_chat_completions_chunks` in [`molto/utils/test.py`](../../python/molto/utils/test.py)
-- [Cassette policy](../../tests/cassettes/README.md)
+- [Architecture and route composition](../../../python/ARCHITECTURE.md)
+- [Implementation conventions](../../../python/CONVENTIONS.md)
+- [Chat request types](../../../python/molto/types/openai_chat_completions.py)
+- [Chat downstream adapter](../../../python/molto/adapters/openai.py)
+- [Chat upstream client](../../../python/molto/upstream/openai.py)
+- [Protocol coordination](../../../python/molto/core.py)
+- [Interface parity tests](../../../tests/core/test_interface.py)
+- [OpenAI cassette matcher](../../../scripts/match_openai_cassette_events.py) and its reconstructable Chat Completions canonicalization helper, `reconstructable_chat_completions_chunks` in [`molto/utils/test.py`](../../../python/molto/utils/test.py)
+- [Cassette policy](../../../tests/cassettes/README.md)
 - [Cross-protocol comparison](comparison.md)
 
 External protocol references:
@@ -341,4 +341,4 @@ External protocol references:
 
 ## Hosted extensions
 
-See [provider compatibility](../provider-compatibility.md) for Google `extra_content` at message/part/call attachments, Gemini missing index repair, and native history preservation. Native acceptance does not establish translated portability. On translated input, populated opaque state rejects where there is no lossless mapping; on output, only a client that models an extension validates it.
+See [hosted providers](../providers.md) for Google `extra_content` at message/part/call attachments, Gemini missing index repair, and native history preservation. Native acceptance does not establish translated portability. On translated input, populated opaque state rejects where there is no lossless mapping; on output, only a client that models an extension validates it.
