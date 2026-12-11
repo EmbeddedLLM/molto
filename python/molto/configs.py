@@ -33,6 +33,7 @@ class EnvConfig(BaseSettings):
     deepseek_api_key: SecretStr = ""
     fireworks_api_key: SecretStr = ""
     gemini_api_key: SecretStr = ""
+    jina_api_key: SecretStr = ""
     openai_api_key: SecretStr = ""
     openrouter_api_key: SecretStr = ""
     together_ai_api_key: SecretStr = ""

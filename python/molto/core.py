@@ -13,12 +13,15 @@ from molto.configs import ENV_CONFIG
 from molto.providers import (
     DEFAULT_EMBEDDING_PROVIDER,
     DEFAULT_LLM_PROVIDER,
+    DEFAULT_RERANK_PROVIDER,
     ChatReasoningField,
     ClientCapabilities,
     EmbeddingEndpoint,
     EmbeddingProvider,
     LLMEndpoint,
     LLMProvider,
+    RerankEndpoint,
+    RerankProvider,
 )
 from molto.types.anthropic_messages import (
     AnthropicMessagesCreateRequest,
@@ -39,8 +42,9 @@ from molto.types.openai_responses import (
     OpenAIResponsesResponse,
     OpenAIResponsesStreamEvent,
 )
+from molto.types.rerank import BaseRerankRequest, RerankResponse
 from molto.upstream.base import BaseHTTPClient, BaseLLMClient
-from molto.upstream.registry import EMBEDDING_CLIENTS, LLM_CLIENTS
+from molto.upstream.registry import EMBEDDING_CLIENTS, LLM_CLIENTS, RERANK_CLIENTS
 from molto.utils.io import request_to_dict
 
 DUMMY_KEY = "DUMMY_KEY"
@@ -217,6 +221,55 @@ class Molto:
         )
         try:
             if endpoint == "embeddings":
+                return await upstream.native_response(request_to_dict(body))
+            return await upstream.response(body)
+        except Exception as error:
+            raise_openai_error(error)
+
+    async def rerank(
+        self,
+        body: BaseRerankRequest | dict[str, Any],
+        endpoint: RerankEndpoint = "rerank",
+        provider: RerankProvider | None = None,
+        api_key: str | None = None,
+        base_url: str | None = None,
+        extra_body: Mapping[str, Any] | None = None,
+        extra_headers: Mapping[str, str] | None = None,
+    ) -> RerankResponse:
+        """Rerank documents with a Cohere v2 Rerank request and result.
+
+        `endpoint` selects the wire protocol independently of `provider` and
+        `base_url`. The `rerank` endpoint forwards the body natively.
+        `voyage/rerank`, `jina/rerank`, and `infinity/rerank` validate it as
+        `VoyageRerankRequest`, `JinaRerankRequest`, or `InfinityRerankRequest`, and reject Cohere-only controls that the provider cannot apply.
+        A typed body must be the selected route's own request model, such as
+        `CohereRerankRequest` on `rerank`; `BaseRerankRequest` itself is never accepted,
+        as on the embedding routes.
+        Results keep the upstream order, indices, and raw relevance scores.
+        See `docs/rerank/README.md` for supported forms and evidence limits.
+        """
+        if endpoint not in DEFAULT_RERANK_PROVIDER:
+            raise ValueError(f"Unsupported rerank endpoint: {endpoint!r}.")
+        if provider is None:
+            provider = DEFAULT_RERANK_PROVIDER[endpoint]
+        if (provider, endpoint) not in RERANK_CLIENTS:
+            raise ValueError(
+                f"Provider {provider!r} does not support rerank endpoint {endpoint!r}."
+            )
+        client_type = RERANK_CLIENTS[provider, endpoint]
+        if not isinstance(body, dict | client_type.REQUEST_MODEL):
+            raise TypeError(f"body must be a dictionary or {client_type.REQUEST_MODEL.__name__}.")
+        if endpoint != "rerank":
+            body = client_type.REQUEST_MODEL.model_validate(body)
+        upstream = client_type(
+            self._http_client,
+            api_key=self._resolve_api_key(client_type, api_key),
+            base_url=base_url,
+            extra_body=extra_body,
+            extra_headers=_upstream_headers(extra_headers),
+        )
+        try:
+            if endpoint == "rerank":
                 return await upstream.native_response(request_to_dict(body))
             return await upstream.response(body)
         except Exception as error:

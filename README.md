@@ -2,7 +2,7 @@
 
 [![Lint](https://github.com/EmbeddedLLM/molto/actions/workflows/lint.yml/badge.svg?branch=main&event=push)](https://github.com/EmbeddedLLM/molto/actions/workflows/lint.yml?query=branch%3Amain+event%3Apush) [![CI](https://github.com/EmbeddedLLM/molto/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/EmbeddedLLM/molto/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush) [![OpenAI schema](https://github.com/EmbeddedLLM/molto/actions/workflows/weekly-provider-tests.yml/badge.svg?branch=main&event=schedule)](https://github.com/EmbeddedLLM/molto/actions/workflows/weekly-provider-tests.yml?query=branch%3Amain+event%3Aschedule)
 
-A Python library for translating between LLM and embedding API protocols without giving up native SDK compatibility.
+A Python library for translating between LLM, embedding, and reranking API protocols without giving up native SDK compatibility.
 
 ## Design goals
 
@@ -10,8 +10,9 @@ A Python library for translating between LLM and embedding API protocols without
 - **Native when no translation is needed.** When the downstream and upstream protocols match, Molto preserves request dictionaries, including unknown properties and explicit nulls, and leaves request validation to the SDK and provider. Returned events and responses remain native SDK classes and objects.
 - **Strict translation inputs, lenient outputs.** Cross-protocol requests are closed and lossless-or-rejected, with documented [cache-lifetime approximations](docs/conversational/prompt-caching.md#lifetimes-and-approximations). Normalized outputs tolerate provider extensions; retaining unknown output data does not authorize projecting it into another protocol.
 - **OpenAI-shaped dense embeddings.** Accept OpenAI embeddings requests through `Molto.embeddings()` for OpenAI, Infinity, vLLM, Cohere, and VoyageAI, returning parsed OpenAI SDK responses.
+- **Cohere v2-shaped document reranking.** Accept Cohere v2 Rerank requests through `Molto.rerank()` for Cohere, VoyageAI, Jina AI, Infinity, and vLLM, returning Molto's `RerankResponse`.
 
-Start with the [Molto documentation](docs/README.md) for conversational and embedding guides, translation guarantees, and provider support. See [Molto Architecture](python/ARCHITECTURE.md) for the internal translation and native-passthrough design.
+Start with the [Molto documentation](docs/README.md) for conversational, embedding, and reranking guides, translation guarantees, and provider support. See [Molto Architecture](python/ARCHITECTURE.md) for the internal translation and native-passthrough design.
 
 ## Quickstart
 
@@ -81,9 +82,28 @@ async with Molto() as molto:
 
 The [embedding guide and support matrix](docs/embeddings/README.md) covers OpenAI, Cohere, VoyageAI, Infinity, and vLLM, including native task options and evidence limitations. OpenAI, Cohere, and VoyageAI have successful live recordings; Infinity and vLLM require further live verification. Embeddings use one ordinary asynchronous request, without streaming or automatic batching.
 
+### Reranking
+
+`Molto.rerank()` accepts a Cohere v2 Rerank body and returns Molto's `RerankResponse` in the Cohere v2 shape. With `COHERE_API_KEY` configured:
+
+```python
+async with Molto() as molto:
+    result = await molto.rerank(
+        {
+            "model": "rerank-v3.5",
+            "query": "Which city is the capital of France?",
+            "documents": ["Berlin is in Germany.", "Paris is the capital of France."],
+        }
+    )
+    for item in result.results:
+        print(item.index, item.relevance_score)
+```
+
+The [rerank guide and support matrix](docs/rerank/README.md) covers Cohere, VoyageAI, Jina AI, Infinity, and vLLM, with live recordings for the hosted providers and local-server recordings for Infinity and vLLM. Results keep each provider's order and raw scores.
+
 ### Shared route options
 
-Both conversational methods and `Molto.embeddings()` accept the same independent route options:
+Conversational methods, `Molto.embeddings()`, and `Molto.rerank()` accept the same independent route options:
 
 - `endpoint` selects the upstream wire protocol.
 - `provider` (optional) selects the serving implementation and its capabilities.

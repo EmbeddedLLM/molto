@@ -94,6 +94,8 @@ nav:
       - Hosted Providers: conversational/providers.md
   - Embeddings:
       - Overview: embeddings/README.md
+  - Reranking:
+      - Overview: rerank/README.md
   - Errors: errors.md
   - Roadmap:
       - Codex Server: roadmap/codex-server.md

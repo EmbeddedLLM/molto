@@ -1,15 +1,16 @@
 # Molto documentation
 
-Molto is a Python library for calling LLM and embedding APIs through native SDK types, with protocol translation when the application and provider speak different wire formats.
+Molto is a Python library for calling LLM, embedding, and reranking APIs through native SDK types, with protocol translation when the application and provider speak different wire formats.
 
 ## API families
 
-Molto exposes two API families through the `Molto` client:
+Molto exposes three API families through the `Molto` client:
 
 | API family | Methods | Execution model | Guide |
 | --- | --- | --- | --- |
 | Conversational APIs | `Molto.responses()`, `Molto.chat_completions()`, `Molto.messages()` | Any-to-any translation across three protocols, or native passthrough; streaming and non-streaming | [Conversational APIs](conversational/README.md) |
 | Embeddings API | `Molto.embeddings()` | OpenAI-shaped dense embeddings with native OpenAI-compatible transport and Cohere/VoyageAI translation; single non-streaming request | [Embeddings](embeddings/README.md) |
+| Reranking API | `Molto.rerank()` | Cohere v2-shaped document reranking with native Cohere/vLLM transport and VoyageAI/Jina AI/Infinity translation; single non-streaming request | [Reranking](rerank/README.md) |
 
 ### Conversational guides
 
@@ -21,6 +22,10 @@ Molto exposes two API families through the `Molto` client:
 ### Embeddings guide
 
 - [Embeddings](embeddings/README.md): public contract, five-provider support matrix (OpenAI, Cohere, VoyageAI, Infinity, and vLLM), encodings, task and truncation controls, modality limits, and replay sources.
+
+### Reranking guide
+
+- [Reranking](rerank/README.md): Cohere v2 public contract, five-provider support matrix (Cohere, VoyageAI, Jina AI, Infinity, and vLLM), translation rules, response fidelity, and replay sources.
 
 ## Shared routing and lifecycle
 
@@ -42,13 +47,13 @@ Molto never infers provider behavior from a hostname. When `provider` is omitted
 
 ## Shared error contract
 
-Recognized failures expose a downstream SDK exception with a normalized Molto `APIException` cause; unknown errors pass through unchanged. See [Errors](errors.md) for recognition rules, HTTP status mappings, mid-stream Responses failures, missing-credential handling, and embedding errors.
+Recognized failures expose a downstream SDK exception with a normalized Molto `APIException` cause; unknown errors pass through unchanged. See [Errors](errors.md) for recognition rules, HTTP status mappings, mid-stream Responses failures, missing-credential handling, and embedding and reranking errors.
 
 ## Compatibility and maintenance
 
 OpenAI request wrappers track the exact SDK version pinned in `pyproject.toml`, with narrow Responses schema extensions that accept an omitted cache-write count as `None` and an omitted function name on argument completion, while native transport preserves the SDK result directly.
 
-Responses is the canonical behavioral reference for matched conversational cassettes, and OpenAI Embeddings plays the same role for matched embedding cassettes. Same-protocol tests compare native request bodies alongside parsed SDK events or responses, whereas translated tests compare reconstructable semantics and separately validate lifecycle ordering, generated identifiers, target defaults, and exact upstream request construction. Normal test runs only replay committed cassettes and never record or rewrite them.
+Responses is the canonical behavioral reference for matched conversational cassettes, OpenAI Embeddings plays the same role for matched embedding cassettes, and Cohere v2 Rerank defines the canonical contract for rerank recordings. Same-protocol tests compare native request bodies alongside parsed SDK events or responses, whereas translated tests compare reconstructable semantics and separately validate lifecycle ordering, generated identifiers, target defaults, and exact upstream request construction. Normal test runs only replay committed cassettes and never record or rewrite them.
 
 Contributor and maintenance references:
 

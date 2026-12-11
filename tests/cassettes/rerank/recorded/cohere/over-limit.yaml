@@ -1,0 +1,36 @@
+filename: 2026-12-10-01a26044-8661-7bc2-aa3c-02ad6390461f
+request:
+  body:
+    documents:
+    - Paris
+    model: rerank-v3.5
+    query: Which city is the capital of France?
+  headers:
+    accept: '*/*'
+    accept-encoding: gzip, deflate
+    authorization: Bearer ***
+    connection: keep-alive
+    content-length: '240086'
+    content-type: application/json
+    user-agent: python-httpx/0.28.1
+  method: POST
+  path: /v2/rerank
+  query_params: {}
+request_id: 01a26044-8661-7bc2-aa3c-02ad6390461f
+response:
+  body:
+    id: 5dfcdcd5-d447-46fa-aace-094e79360800
+    meta:
+      api_version:
+        version: '2'
+      billed_units:
+        search_units: 1
+    results:
+    - index: 0
+      relevance_score: 0.6937432
+  headers:
+    cache-control: no-cache, no-store, no-transform, must-revalidate, private, max-age=0
+    content-type: application/json
+  status_code: 200
+timestamp: '2026-12-10T14:03:53.313444+00:00'
+upstream_url: https://api.cohere.com/v2/rerank

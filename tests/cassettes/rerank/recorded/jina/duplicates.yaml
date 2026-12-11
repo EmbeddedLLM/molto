@@ -1,0 +1,45 @@
+filename: 2026-12-10-01a26038-76a3-7191-a4d7-b55cb2f20d0f
+request:
+  body:
+    documents:
+    - Paris is the capital of France.
+    - Berlin is the capital of Germany.
+    - Paris is the capital of France.
+    - France borders Spain.
+    model: jina-reranker-v2-base-multilingual
+    query: Which city is the capital of France?
+    return_documents: false
+  headers:
+    accept: '*/*'
+    accept-encoding: gzip, deflate
+    authorization: Bearer ***
+    connection: keep-alive
+    content-length: '260'
+    content-type: application/json
+    user-agent: python-httpx/0.28.1
+  method: POST
+  path: /v1/rerank
+  query_params: {}
+request_id: 01a26038-76a3-7191-a4d7-b55cb2f20d0f
+response:
+  body:
+    model: jina-reranker-v2-base-multilingual
+    object: list
+    results:
+    - index: 2
+      relevance_score: 0.80927593
+    - index: 0
+      relevance_score: 0.80927593
+    - index: 3
+      relevance_score: 0.14033625
+    - index: 1
+      relevance_score: 0.12506537
+    usage:
+      total_tokens: 74
+  headers:
+    connection: keep-alive
+    content-type: application/json
+    x-request-id: c8d84a2c1c2bdff4a5f1119a410f8035
+  status_code: 200
+timestamp: '2026-12-10T13:50:42.851098+00:00'
+upstream_url: https://api.jina.ai/v1/rerank

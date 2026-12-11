@@ -32,6 +32,13 @@ from molto.types.openai_embeddings import (
     BaseEmbeddingsCreateRequest,
     OpenAIEmbeddingsResponse,
 )
+from molto.types.rerank import (
+    BaseRerankRequest,
+    RerankBilledUnits,
+    RerankMeta,
+    RerankResponse,
+    RerankResult,
+)
 
 
 class BaseHTTPClient:
@@ -229,8 +236,8 @@ class BaseLLMClient[
         raise NotImplementedError
 
 
-class BaseEmbeddingsClient(BaseHTTPClient):
-    """Embedding transport, error normalization, and output checks."""
+class BasePostClient(BaseHTTPClient):
+    """One JSON request and one JSON response: credentials, transport, and error normalization."""
 
     PATH: str
     # Cohere and VoyageAI send no error code for an input over the context limit.
@@ -240,7 +247,7 @@ class BaseEmbeddingsClient(BaseHTTPClient):
 
     def _sdk_client(self) -> AsyncOpenAI:
         if not self._api_key:
-            error = OpenAIError("Missing credentials. Supply an embedding provider API key.")
+            error = OpenAIError("Missing credentials. Supply a provider API key.")
             raise AuthenticationError(
                 str(error),
                 response=None,
@@ -271,16 +278,70 @@ class BaseEmbeddingsClient(BaseHTTPClient):
                 ) from error
         raise error
 
-    async def _post(self, body: dict[str, Any]) -> dict[str, Any]:
+    async def _post(self, body: dict[str, Any]) -> Any:
+        """Send one JSON request and return the parsed JSON body for the caller to validate.
+
+        The body may be any JSON value, such as Infinity's bare rerank array.
+        """
         try:
             return await self._sdk_client().post(
                 self.PATH,
                 body=body,
-                cast_to=dict[str, Any],
+                cast_to=object,
                 options={"headers": self._extra_headers or {}},
             )
         except Exception as error:
             self._handle_error(error)
+
+
+class BaseRerankClient(BasePostClient):
+    """Rerank output checks."""
+
+    @staticmethod
+    def _check_indices(results: list[RerankResult], document_count: int | None) -> None:
+        """Reject duplicate or out-of-range indices, which would score the wrong document.
+
+        `None` means Molto cannot count the documents, so only the upper bound is skipped.
+        """
+        indices = [item.index for item in results]
+        limit = float("inf") if document_count is None else document_count
+        if len(set(indices)) != len(indices) or not all(0 <= index < limit for index in indices):
+            raise ValueError("Rerank response indices do not match the requested documents.")
+
+    @staticmethod
+    def _check_translatable(request: BaseRerankRequest) -> None:
+        """Reject Cohere-only controls, which another provider would silently ignore."""
+        for name in ("max_tokens_per_doc", "relevant_spans", "priority"):
+            if getattr(request, name) is not None:
+                raise UnsupportedInput(f"{name} has no equivalent on this rerank route.")
+
+    def _translated_response(
+        self,
+        results: list[RerankResult],
+        *,
+        count: int,
+        model: str | None = None,
+        tokens: int | None = None,
+    ) -> RerankResponse:
+        """Build the Cohere v2 result from a translated provider's ranked results and usage.
+
+        The provider's token count is billed input, so it becomes `billed_units.input_tokens`.
+        A provider that reports no usage gets no `meta`.
+        The `model` is returned as an extension, as on the native vLLM route,
+        unless it is `None` because the provider does not identify its model.
+        """
+        self._check_indices(results, count)
+        # Only the fields the provider reported are set, as when parsing a native response.
+        fields: dict[str, Any] = {"results": results}
+        if tokens is not None:
+            fields["meta"] = RerankMeta(billed_units=RerankBilledUnits(input_tokens=tokens))
+        if model is not None:
+            fields["model"] = model
+        return RerankResponse(**fields)
+
+
+class BaseEmbeddingsClient(BasePostClient):
+    """Embedding output checks and the translated OpenAI embedding response."""
 
     @staticmethod
     def _check_indices(vectors: list[EmbeddingVector], count: int) -> None:

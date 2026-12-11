@@ -1,0 +1,33 @@
+filename: 2026-12-10-01a26044-8461-73b3-8d3a-f17715970974
+request:
+  body:
+    documents:
+    - Berlin is the capital of Germany.
+    - The Eiffel Tower is in Paris.
+    - Paris is the capital of France.
+    - France borders Spain.
+    model: molto-invalid-rerank-model
+    query: Which city is the capital of France?
+  headers:
+    accept: '*/*'
+    accept-encoding: gzip, deflate
+    authorization: Bearer ***
+    connection: keep-alive
+    content-length: '225'
+    content-type: application/json
+    user-agent: python-httpx/0.28.1
+  method: POST
+  path: /v2/rerank
+  query_params: {}
+request_id: 01a26044-8461-73b3-8d3a-f17715970974
+response:
+  body:
+    id: 518914e6-cb00-415c-b41d-bf70540f3023
+    message: model 'molto-invalid-rerank-model' not found, make sure the correct model
+      ID was used and that you have access to the model.
+  headers:
+    cache-control: no-cache, no-store, no-transform, must-revalidate, private, max-age=0
+    content-type: application/json
+  status_code: 404
+timestamp: '2026-12-10T14:03:52.801872+00:00'
+upstream_url: https://api.cohere.com/v2/rerank

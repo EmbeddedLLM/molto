@@ -1,6 +1,13 @@
 """Explicit client selection for every accepted provider/protocol combination."""
 
-from molto.providers import EmbeddingEndpoint, EmbeddingProvider, LLMEndpoint, LLMProvider
+from molto.providers import (
+    EmbeddingEndpoint,
+    EmbeddingProvider,
+    LLMEndpoint,
+    LLMProvider,
+    RerankEndpoint,
+    RerankProvider,
+)
 from molto.upstream.anthropic import AnthropicMessagesClient
 from molto.upstream.base import BaseLLMClient
 from molto.upstream.bedrock import (
@@ -8,10 +15,11 @@ from molto.upstream.bedrock import (
     BedrockMessagesClient,
     BedrockResponsesClient,
 )
-from molto.upstream.cohere import CohereEmbeddingsClient
+from molto.upstream.cohere import CohereEmbeddingsClient, CohereRerankClient, RerankClient
 from molto.upstream.fireworks import FireworksChatCompletionsClient, FireworksResponsesClient
 from molto.upstream.gemini import GeminiChatCompletionsClient
-from molto.upstream.infinity import InfinityEmbeddingsClient
+from molto.upstream.infinity import InfinityEmbeddingsClient, InfinityRerankClient
+from molto.upstream.jina import JinaRerankClient
 from molto.upstream.openai import (
     EmbeddingsClient,
     OpenAIChatCompletionsClient,
@@ -24,9 +32,10 @@ from molto.upstream.vllm import (
     VLLMChatCompletionsClient,
     VLLMEmbeddingsClient,
     VLLMMessagesClient,
+    VLLMRerankClient,
     VLLMResponsesClient,
 )
-from molto.upstream.voyageai import VoyageAIEmbeddingsClient
+from molto.upstream.voyageai import VoyageAIEmbeddingsClient, VoyageAIRerankClient
 
 LLM_CLIENTS: dict[tuple[LLMProvider, LLMEndpoint], type[BaseLLMClient]] = {
     ("openai", "responses"): OpenAIResponsesClient,
@@ -55,4 +64,15 @@ EMBEDDING_CLIENTS: dict[
     ("vllm", "embeddings"): VLLMEmbeddingsClient,
     ("cohere", "cohere/embed"): CohereEmbeddingsClient,
     ("voyageai", "voyage/embeddings"): VoyageAIEmbeddingsClient,
+}
+
+RERANK_CLIENTS: dict[
+    tuple[RerankProvider, RerankEndpoint],
+    type[RerankClient | VoyageAIRerankClient | JinaRerankClient | InfinityRerankClient],
+] = {
+    ("cohere", "rerank"): CohereRerankClient,
+    ("vllm", "rerank"): VLLMRerankClient,
+    ("voyageai", "voyage/rerank"): VoyageAIRerankClient,
+    ("jina", "jina/rerank"): JinaRerankClient,
+    ("infinity", "infinity/rerank"): InfinityRerankClient,
 }

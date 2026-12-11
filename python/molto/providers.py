@@ -9,12 +9,21 @@ LLMProvider: TypeAlias = Literal[
 ChatReasoningField: TypeAlias = Literal["reasoning_content", "reasoning"]
 EmbeddingEndpoint: TypeAlias = Literal["embeddings", "cohere/embed", "voyage/embeddings"]
 EmbeddingProvider: TypeAlias = Literal["openai", "cohere", "voyageai", "infinity", "vllm"]
+RerankEndpoint: TypeAlias = Literal["rerank", "voyage/rerank", "jina/rerank", "infinity/rerank"]
+RerankProvider: TypeAlias = Literal["cohere", "voyageai", "jina", "infinity", "vllm"]
 ReasoningRepresentation: TypeAlias = Literal["raw", "summary"]
 
 DEFAULT_EMBEDDING_PROVIDER: dict[EmbeddingEndpoint, EmbeddingProvider] = {
     "embeddings": "openai",
     "cohere/embed": "cohere",
     "voyage/embeddings": "voyageai",
+}
+
+DEFAULT_RERANK_PROVIDER: dict[RerankEndpoint, RerankProvider] = {
+    "rerank": "cohere",
+    "voyage/rerank": "voyageai",
+    "jina/rerank": "jina",
+    "infinity/rerank": "infinity",
 }
 
 
