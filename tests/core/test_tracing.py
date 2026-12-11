@@ -85,7 +85,7 @@ def _molto_span(exporter: InMemorySpanExporter) -> ReadableSpan:
 
 
 def _assert_cancelled(span: ReadableSpan) -> None:
-    """Cancellation ends the span as UNSET with no error (docs/observability.md)."""
+    """Cancellation ends the span as UNSET with no error (docs/conversational/observability.md)."""
     assert span.status.status_code is StatusCode.UNSET
     assert "error.type" not in span.attributes
     assert "molto.error.phase" not in span.attributes
@@ -161,7 +161,7 @@ async def test_non_streaming_failure_marks_span_error(exporter: InMemorySpanExpo
 
     span = _molto_span(exporter)
     assert span.status.status_code is StatusCode.ERROR
-    # The message must not reach the status description (docs/observability.md).
+    # The message must not reach the status description (docs/conversational/observability.md).
     assert not span.status.description
 
 
@@ -1776,7 +1776,7 @@ async def test_instrumented_client_nests_http_spans_under_the_molto_span(
 ):
     """Ensures an injected client instrumented with `instrument_client` nests its spans under Molto's.
 
-    This is the per-client setup `docs/observability.md` shows, which works with any
+    This is the per-client setup `docs/conversational/observability.md` shows, which works with any
     `httpx` transport.
     """
     http_client = _replay(case.response)
@@ -1795,7 +1795,7 @@ async def test_global_httpx_instrumentation_ignores_custom_transports(
     """Asserts that global instrumentation does not trace a client built on a custom transport.
 
     It wraps only `httpx`'s network transport, so a `MockTransport` client produces
-    no HTTP span; `docs/observability.md` points such clients to `instrument_client`.
+    no HTTP span; `docs/conversational/observability.md` points such clients to `instrument_client`.
     """
     case = HTTP_SPAN_CASES[0]
     with _instrumented_httpx(tracer_provider):

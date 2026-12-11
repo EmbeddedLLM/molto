@@ -133,7 +133,7 @@ def _upstream_headers(extra_headers: Mapping[str, str] | None) -> dict[str, str]
 def _failure_outcome(error: BaseException) -> StreamOutcome:
     # Cancellation, and any other exit that is not an `Exception` (such as
     # `KeyboardInterrupt`), is the caller stopping the call, not the call failing: it
-    # leaves the status UNSET and reports `cancelled` (docs/observability.md).
+    # leaves the status UNSET and reports `cancelled` (docs/conversational/observability.md).
     return "error" if isinstance(error, Exception) else "cancelled"
 
 
@@ -225,7 +225,7 @@ class MoltoStream[EventT](AsyncIterator[EventT]):
         self._span = span
 
     def __del__(self) -> None:
-        # A dropped, unclosed stream must still be visible (docs/observability.md,
+        # A dropped, unclosed stream must still be visible (docs/conversational/observability.md,
         # "Streaming lifetime"). `aclose()` cannot be awaited here; the event loop's
         # async-generator finalizer closes the dropped source and releases its response.
         # The span ends at the last event so its duration is not inflated by when
@@ -368,7 +368,7 @@ class Molto:
         `CohereEmbeddingsCreateRequest` or `VoyageEmbeddingsCreateRequest`,
         which add each provider's task and truncation controls.
         Translated results report the provider's input token count as usage. See
-        `docs/embeddings.md` for supported forms and evidence limits.
+        `docs/embeddings/README.md` for supported forms and evidence limits.
         """
         if endpoint not in DEFAULT_EMBEDDING_PROVIDER:
             raise ValueError(f"Unsupported embedding endpoint: {endpoint!r}.")

@@ -1,7 +1,7 @@
 """OpenTelemetry attribute keys and span attributes for coordinator calls.
 
 Only the `Molto` coordinators use this module; adapters and upstream clients stay
-telemetry-free. See `docs/observability.md` for the span contract.
+telemetry-free. See `docs/conversational/observability.md` for the span contract.
 """
 
 import traceback
@@ -79,7 +79,7 @@ MOLTO_STREAM_OUTCOME = "molto.stream.outcome"
 FIRST_TOKEN_EVENT = "molto.first_token"
 
 # Every span attribute the contract defines. Spans carry no other keys, so no
-# attribute can hold request or completion content (docs/observability.md).
+# attribute can hold request or completion content (docs/conversational/observability.md).
 ATTRIBUTE_KEYS = frozenset(
     {
         GEN_AI_OPERATION_NAME,

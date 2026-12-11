@@ -4,7 +4,7 @@
 
 Molto is an LLM protocol translation library and the facade for its public coordinators. Its implemented `Molto.responses()`, `Molto.chat_completions()`, and `Molto.messages()` methods each accept one native protocol and return that same protocol to the caller.
 
-`Molto.embeddings()` accepts an OpenAI embeddings request and returns an OpenAI SDK `CreateEmbeddingResponse`. Its separate non-streaming path supports dense embeddings through OpenAI-compatible, Cohere v2, and VoyageAI protocols. Each supported embedding `(provider, endpoint)` pair selects its own class from `upstream/registry.py`. OpenAI, Infinity, and vLLM subclass the shared `EmbeddingsClient`. Infinity and vLLM require an explicit destination through their client classes and do not inherit OpenAI's credential name; Cohere and VoyageAI keep their protocol-specific clients. The registry also defines the accepted routes, so provider selection never switches protocols. The [embedding matrix](../docs/embeddings.md) distinguishes implemented routes, faithful live recordings, and the engine tests that have no recordings.
+`Molto.embeddings()` accepts an OpenAI embeddings request and returns an OpenAI SDK `CreateEmbeddingResponse`. Its separate non-streaming path supports dense embeddings through OpenAI-compatible, Cohere v2, and VoyageAI protocols. Each supported embedding `(provider, endpoint)` pair selects its own class from `upstream/registry.py`. OpenAI, Infinity, and vLLM subclass the shared `EmbeddingsClient`. Infinity and vLLM require an explicit destination through their client classes and do not inherit OpenAI's credential name; Cohere and VoyageAI keep their protocol-specific clients. The registry also defines the accepted routes, so provider selection never switches protocols. The [embedding matrix](../docs/embeddings/README.md) distinguishes implemented routes, faithful live recordings, and the engine tests that have no recordings.
 
 Three conversational upstream endpoints are implemented:
 
@@ -12,7 +12,7 @@ Three conversational upstream endpoints are implemented:
 - `chat/completions`: native Chat Completions passthrough or cross-protocol translation through Chat Completions;
 - `messages`: native Anthropic Messages passthrough or translated through the normalized representation.
 
-Native and translated routes support streaming and non-streaming requests for text, portable image input, reasoning, tools, conversation history, prompt-cache intent, lifecycle metadata, and usage. See [Reasoning and signatures](../docs/reasoning.md) for the protocol mapping and continuation contract.
+Native and translated routes support streaming and non-streaming requests for text, portable image input, reasoning, tools, conversation history, prompt-cache intent, lifecycle metadata, and usage. See [Reasoning and signatures](../docs/conversational/reasoning.md) for the protocol mapping and continuation contract.
 
 ## Route configuration
 
@@ -76,7 +76,7 @@ The native protocol passthrough is an identity optimization to this model. When 
 
 Cross-protocol translation follows one governing principle: Molto is strict during input validation but lenient during output handling. Every accepted input field must be effected, and any output stemming from an accepted input set must be tolerated. This yields three architectural rules:
 
-- Normalized requests are closed and lossless-or-rejected, with documented [cache-lifetime approximations](../docs/README.md#prompt-caching).
+- Normalized requests are closed and lossless-or-rejected, with documented [cache-lifetime approximations](../docs/conversational/prompt-caching.md#lifetimes-and-approximations).
 - Normalized outputs are open to provider extensions.
 - Retaining unknown output data does not authorize projecting it into another protocol.
 
@@ -129,7 +129,7 @@ Upstream clients normalize recognized SDK failures as `APIException`; downstream
 
 ## Instrumentation
 
-The coordinator owns spans: only `core.py` creates and ends them, while adapters, normalizers, and upstream clients stay telemetry-free. Telemetry never influences routing or translation. `_traced` in `core.py` starts one span per coordinator call, and `MoltoStream` ends it for streams. The coordinators pass upstream output through `observe` and a `SpanRecorder` (`utils/telemetry.py`), which only read it to add end attributes and the `molto.first_token` event. `record_safely` logs and drops a recording failure, so telemetry never fails a call. The [observability contract](../docs/observability.md) defines the span and its rules.
+The coordinator owns spans: only `core.py` creates and ends them, while adapters, normalizers, and upstream clients stay telemetry-free. Telemetry never influences routing or translation. `_traced` in `core.py` starts one span per coordinator call, and `MoltoStream` ends it for streams. The coordinators pass upstream output through `observe` and a `SpanRecorder` (`utils/telemetry.py`), which only read it to add end attributes and the `molto.first_token` event. `record_safely` logs and drops a recording failure, so telemetry never fails a call. The [observability contract](../docs/conversational/observability.md) defines the span and its rules.
 
 ## Embeddings
 
@@ -283,7 +283,7 @@ OpenAIChatCompletionsAdapter.project_events()
 ChatCompletionChunk SDK stream
 ```
 
-Chat accepts `reasoning` and `reasoning_content`. Its selected field name, `extra_content_namespace`, and raw/summary classification are independent settings. The namespace selects where both the thought marker and signatures are read and written. Responses always uses explicit wire labels. See [Reasoning and signatures](../docs/reasoning.md).
+Chat accepts `reasoning` and `reasoning_content`. Its selected field name, `extra_content_namespace`, and raw/summary classification are independent settings. The namespace selects where both the thought marker and signatures are read and written. Responses always uses explicit wire labels. See [Reasoning and signatures](../docs/conversational/reasoning.md).
 
 ## Normalized request model
 
@@ -313,7 +313,7 @@ Responses `phase` is intentionally not normalized or synthesized. Native passthr
 
 Normalized request models are strict. `NormalizedRequest` and every request-only model nested beneath it reject unknown fields. The output models inherit from `ExtraModel` and retain unknown provider fields in `extra_fields` as an escape hatch. The dual-use `Thinking`, `TextOutput`, `ToolCall`, `SearchCall`, and `SearchResult` models remain lenient when handling output but reject extras when validated as conversation input.
 
-The IR must not become a lowest-common-denominator provider API. Concepts with clear cross-provider meaning belong in normalized fields. A downstream adapter must map every populated native input field into that representation, apply it while projecting downstream output, or reject it before it is lost. An upstream client must likewise map every populated normalized field into its target protocol or reject it explicitly, with the documented omission exceptions and [cache-lifetime approximations](../docs/README.md#prompt-caching). Genuinely provider-specific output remains in `extra_fields` until a portable semantic model exists.
+The IR must not become a lowest-common-denominator provider API. Concepts with clear cross-provider meaning belong in normalized fields. A downstream adapter must map every populated native input field into that representation, apply it while projecting downstream output, or reject it before it is lost. An upstream client must likewise map every populated normalized field into its target protocol or reject it explicitly, with the documented omission exceptions and [cache-lifetime approximations](../docs/conversational/prompt-caching.md#lifetimes-and-approximations). Genuinely provider-specific output remains in `extra_fields` until a portable semantic model exists.
 
 Responses output-item IDs are distinct from portable tool-call IDs and do not affect model behavior: Responses preserves them when reconstructing history, including marked assistant text. Chat Completions and Messages omit them because neither protocol has an equivalent input field. Native passthrough preserves IDs unchanged. Portable identifiers such as `ToolCall.tool_call_id` remain required and mapped. The other omission exception is the caller-defined cache key on Messages, described below.
 
@@ -321,7 +321,7 @@ Reasoning effort is the normalized control for Anthropic thinking. The Messages 
 
 `NormalizedRequest.prompt_cache` holds request-wide `PromptCache` intent. A strict `CacheBreakpoint` with optional `ttl` lives on `SystemPrompt`, `TextInput`, `ImageUrlInput`, and `TextOutput` as `cache_breakpoint`. `NormalizedRequest.iter_cache_breakpoints()` traverses those markers in input order, including nested user, assistant, and tool-result content. Adapters normalize supported native markers; clients project them as OpenAI content-part `prompt_cache_breakpoint` or Anthropic block `cache_control`.
 
-OpenAI marker presence resolves omitted mode to `implicit` and omitted lifetime to `30m`. Messages maps that minimum to `1h` on both marked blocks and top-level automatic caching; explicit mode omits the top-level control while retaining block markers. Anthropic block-only caching normalizes to explicit mode, while top-level caching selects implicit mode. OpenAI maps every explicit request or block lifetime to request-wide `30m`, retaining modes and marker positions. This rounds `5m` up but weakens a requested `1h` minimum; mixed block lifetimes collapse to one value. Omitted lifetimes remain unspecified unless another explicit lifetime sets that value. Retention is not synthesized to approximate a minimum lifetime. The [shared cache policy](../docs/README.md#prompt-caching) documents these default and pricing differences. Messages silently drops keys without enabling caching and rejects retention policies.
+OpenAI marker presence resolves omitted mode to `implicit` and omitted lifetime to `30m`. Messages maps that minimum to `1h` on both marked blocks and top-level automatic caching; explicit mode omits the top-level control while retaining block markers. Anthropic block-only caching normalizes to explicit mode, while top-level caching selects implicit mode. OpenAI maps every explicit request or block lifetime to request-wide `30m`, retaining modes and marker positions. This rounds `5m` up but weakens a requested `1h` minimum; mixed block lifetimes collapse to one value. Omitted lifetimes remain unspecified unless another explicit lifetime sets that value. Retention is not synthesized to approximate a minimum lifetime. The [shared cache policy](../docs/conversational/prompt-caching.md) documents these default and pricing differences. Messages silently drops keys without enabling caching and rejects retention policies.
 
 Projection validates prefix constraints at the target boundary. Messages forwards all supported markers and leaves breakpoint-count limits to the upstream. It rejects conflicting final explicit/automatic lifetimes and one-hour markers after five-minute markers. It also rejects any mid-conversation instruction when markers are present; marked system blocks remain separate. Chat rejects marked tool returns affected by image relocation, including deferred images from earlier parallel tool returns. Responses attaches assistant markers to `output_text` parts and preserves optional output-item IDs. Anthropic outer tool-result, tool-use, thinking, and tool-definition markers remain unsupported because OpenAI has no corresponding content-part marker.
 
@@ -379,7 +379,7 @@ A Chat projection with signed reasoning requires an `extra_content_namespace`, i
 
 `TextOutput.citations` holds `WebCitation` ranges local to each text part. `CitationDelta` adds attribution, and the final snapshot is authoritative. Citation buffering belongs to the Messages adapter, exposed by the `Molto.messages()` argument `citation_policy`, which accepts `"buffer"`, `"auto"`, or `"drop"`. With Responses upstream, the default `"drop"` streams text and discards attribution; `"buffer"` waits for every text part's completed snapshot, including uncited text, before splitting it at citation boundaries. `"auto"` buffers when the normalized request declares hosted search or carries search calls, search results, or text with citations in its history; otherwise text streams and unexpected citations are dropped. The coordinator selects `"drop"` for Chat upstream regardless of the requested policy, preserving immediate text streaming and chunk boundaries because Chat normalization discards annotations. The policy never changes request construction or native passthrough. The Responses normalizer and Messages projector buffer unresolved search parts in start order, allowing ordinary parts to stream when they reach the front. No upstream client predicts citation buffering, and opaque extensions cannot influence it. The `"auto"` policy inspects only the normalized request; callers supplying search context only through `extra_body` must explicitly select `"buffer"` for attribution. Projection assigns output indices because parts can expand or disappear.
 
-The [hosted-search contract](../docs/web-search.md) defines supported routes, reductions, failures, usage, and continuation.
+The [hosted-search contract](../docs/conversational/web-search.md) defines supported routes, reductions, failures, usage, and continuation.
 
 The Responses downstream boundary optionally emits typed `extra_content.anthropic` on search sources and URL citations, retaining opaque source content and citation state already held in the IR. The adapter emits the extension whenever the IR holds that state, which in practice only Anthropic produces. Molto does not restrict metadata-bearing history to Anthropic: native Responses forwards it unchanged, translated Messages restores the state for any provider, and the provider decides whether to accept it. Translated Chat rejects all search history before transport. Local history schemas validate the extension eagerly and the adapter restores its existing IR fields. Shared Responses conversion helpers default to standard fields so OpenAI upstream projection does not receive the extension. No conversation store or additional normalized state container is involved.
 
@@ -454,7 +454,7 @@ Projection builds the vendor usage object explicitly. Dumping an `ExtraModel` di
 
 Translated requests use local Pydantic wrappers whose fields track the corresponding SDK `create()` signature. Nested parameter types come from the pinned OpenAI SDK. Native request dictionaries bypass these wrappers; callers may still construct them explicitly for local validation.
 
-Compatible Responses providers can return reasoning items and assistant output messages without IDs and accept those items as subsequent-turn input. The pinned SDK marks both IDs as required, so Molto uses two narrow Pydantic history models with optional IDs and eagerly validated fields. Assistant `output_text` also accepts `prompt_cache_breakpoint`, which the live OpenAI API supports but the pinned SDK schema omits. The translated Responses input schema has no untyped dictionary fallback. `web_search_call` sources also accept OpenAI's `api` sources, which the pinned SDK omits; translation rejects them because no other protocol can represent them. See [Non-URL sources](../docs/web-search.md#non-url-sources).
+Compatible Responses providers can return reasoning items and assistant output messages without IDs and accept those items as subsequent-turn input. The pinned SDK marks both IDs as required, so Molto uses two narrow Pydantic history models with optional IDs and eagerly validated fields. Assistant `output_text` also accepts `prompt_cache_breakpoint`, which the live OpenAI API supports but the pinned SDK schema omits. The translated Responses input schema has no untyped dictionary fallback. `web_search_call` sources also accept OpenAI's `api` sources, which the pinned SDK omits; translation rejects them because no other protocol can represent them. See [Non-URL sources](../docs/conversational/web-search.md#non-url-sources).
 
 Response and stream result types are intentional SDK aliases:
 
@@ -519,7 +519,7 @@ tests/cassettes/matched/{scenario}/{provider}-{endpoint}-{mode}-{turn}.yaml
 
 Each fixture is canonical for its own downstream protocol. Matched pairs preserve source-backed values and aligned delta boundaries so translation can be compared deterministically. Responses-only output metadata remains valid native fixture data even when Chat Completions cannot reproduce it. In particular, Chat has no assistant-message `phase` equivalent, so translated event comparison omits that field instead of inferring it from reasoning or text position.
 
-Shared translation policies live in the [documentation overview](../docs/README.md). Protocol-specific contracts live in the [Responses](../docs/protocols/openai-responses.md), [Chat Completions](../docs/protocols/openai-chat-completions.md), and [Anthropic Messages](../docs/protocols/anthropic-messages.md) guides.
+Shared translation policies live in the [conversational overview](../docs/conversational/README.md). Protocol-specific contracts live in the [Responses](../docs/conversational/protocols/openai-responses.md), [Chat Completions](../docs/conversational/protocols/openai-chat-completions.md), and [Anthropic Messages](../docs/conversational/protocols/anthropic-messages.md) guides.
 
 Parity differs by path:
 
@@ -531,11 +531,11 @@ Matched public-route conversations carry actual returned SDK output cumulatively
 
 ## Current limitations and extension path
 
-The public paths support text, portable image input, reasoning, client-defined functions, streamed arguments, and successful tool results. Native routes preserve hosted web search. Basic search translation supports Responses and Messages upstreams. Chat output omits hosted activity and structured citations, and requires a signature namespace for signed reasoning. Chat upstreams reject normalized search declarations and history. The implementation does not validate the issuer of opaque state. See [Reasoning and signatures](../docs/reasoning.md) and [Hosted web search](../docs/web-search.md).
+The public paths support text, portable image input, reasoning, client-defined functions, streamed arguments, and successful tool results. Native routes preserve hosted web search. Basic search translation supports Responses and Messages upstreams. Chat output omits hosted activity and structured citations, and requires a signature namespace for signed reasoning. Chat upstreams reject normalized search declarations and history. The implementation does not validate the issuer of opaque state. See [Reasoning and signatures](../docs/conversational/reasoning.md) and [Hosted web search](../docs/conversational/web-search.md).
 
 Function and hosted-search definitions and tool selection use provider-neutral normalized types. Protocol-specific function schemas and tool-choice shapes remain at their adapters and clients.
 
-Full boundary fidelity is a future-work target, not a current guarantee. Beyond the implemented assistant-history container, reaching it would require: (1) an instruction item that retains its original role, content-part grouping, and sequence position; (2) generated-output containers that retain native message and content indexes; (3) an explicit policy for native features that a target protocol cannot represent; and (4) a model- or renderer-level capability profile distinct from the endpoint schema. The current translated representation approximates these, so cross-protocol boundaries are documented in the [comparison guide](../docs/protocols/comparison.md).
+Full boundary fidelity is a future-work target, not a current guarantee. Beyond the implemented assistant-history container, reaching it would require: (1) an instruction item that retains its original role, content-part grouping, and sequence position; (2) generated-output containers that retain native message and content indexes; (3) an explicit policy for native features that a target protocol cannot represent; and (4) a model- or renderer-level capability profile distinct from the endpoint schema. The current translated representation approximates these, so cross-protocol boundaries are documented in the [comparison guide](../docs/conversational/protocols/comparison.md).
 
 To add another upstream protocol:
 
@@ -548,7 +548,7 @@ To add another downstream protocol, add an adapter that normalizes its request a
 
 ## Hosted compatibility boundaries
 
-Hosted clients inherit the shared protocol implementation and override observed provider differences. Gemini repairs missing tool indices by call ID or the sole known call. Already-indexed native calls pass through. The shared Chat implementation carries signatures through the configured namespace, including the observed Gemini message signature that follows its text. See [provider compatibility](../docs/provider-compatibility.md).
+Hosted clients inherit the shared protocol implementation and override observed provider differences. Gemini repairs missing tool indices by call ID or the sole known call. Already-indexed native calls pass through. The shared Chat implementation carries signatures through the configured namespace, including the observed Gemini message signature that follows its text. See [hosted providers](../docs/conversational/providers.md).
 
 Provider conversations share `tests/upstream/test_multi_turn.py` and scenario-first `upstream_ir/` cassette names. Tests reuse actual output as history and compare independent SDK semantics. Configuration tests do not establish live provider compatibility.
 

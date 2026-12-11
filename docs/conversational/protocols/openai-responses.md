@@ -2,7 +2,7 @@
 
 Use `Molto.responses()` when your application speaks the OpenAI Responses protocol. Molto returns OpenAI SDK Responses events for a streaming request and an OpenAI SDK `Response` for a non-streaming request, whether the provider exposes Responses, Chat Completions, or Anthropic Messages.
 
-This guide describes the Responses wire contract and both directions of translation. For routing, shared parity rules, and provider capability policy, start with the [documentation overview](../README.md).
+This guide describes the Responses wire contract and both directions of translation. For routing, shared parity rules, and provider capability policy, start with the [conversational overview](../README.md).
 
 ## At a glance
 
@@ -117,7 +117,7 @@ An assistant output message may carry `phase="commentary"` or `phase="final_answ
 - yields the SDK's `ResponseStreamEvent` models directly when streaming; and
 - returns the SDK's `Response` directly when non-streaming.
 
-Neither native result path crosses the normalized representation. The stream retains native event variants, fields, item IDs, phases, lifecycle shape, and service tier; the non-streaming path retains the native response model directly. The SDK and provider own request validation. Request bodies may be dictionaries or `OpenAIResponsesCreateRequest` models; models use their normal `model_dump()` behavior. Errors follow the [shared policy](../errors.md).
+Neither native result path crosses the normalized representation. The stream retains native event variants, fields, item IDs, phases, lifecycle shape, and service tier; the non-streaming path retains the native response model directly. The SDK and provider own request validation. Request bodies may be dictionaries or `OpenAIResponsesCreateRequest` models; models use their normal `model_dump()` behavior. Errors follow the [shared policy](../../errors.md).
 
 Native passthrough forwards `include` and `store` unchanged. Their behavior-neutral treatment described below applies only when Responses is translated to Chat Completions or Messages.
 
@@ -288,13 +288,13 @@ These values are opaque, provider-issued continuation state. Mapping Responses `
 
 One normalized user input maps to exactly one Responses user message. Each ordered text or image value maps to exactly one `input_text` or `input_image` part, preserving order. Tool-result parts follow the same explicit-list policy.
 
-Assistant-history text parts remain in their original message, and adjacent assistant messages remain separate. When another protocol supplies one assistant message containing interleaved text, reasoning, or calls, the Responses client emits each contiguous text run as one message and reasoning or calls as standalone items, preserving order. Responses cannot retain their shared source container. Generated-output translation still does not retain native assistant containers or the original Responses inner `content_index`; instruction translation also loses the distinction between `system` and `developer`. Provider rendering can cause further model-visible changes after Molto has constructed a valid wire request. See [boundaries and ordering](../README.md#boundaries-and-ordering) and [provider and model renderers](../README.md#provider-and-model-renderers).
+Assistant-history text parts remain in their original message, and adjacent assistant messages remain separate. When another protocol supplies one assistant message containing interleaved text, reasoning, or calls, the Responses client emits each contiguous text run as one message and reasoning or calls as standalone items, preserving order. Responses cannot retain their shared source container. Generated-output translation still does not retain native assistant containers or the original Responses inner `content_index`; instruction translation also loses the distinction between `system` and `developer`. Provider rendering can cause further model-visible changes after Molto has constructed a valid wire request. See [boundaries and ordering](comparison.md#boundaries-and-ordering) and [provider and model renderers](comparison.md#provider-and-model-renderers).
 
 ### Tools and identifiers
 
 Responses client-defined functions map to the provider-neutral function name, description, JSON schema, and strictness. Named choices and `auto`, `none`, and `required` are preserved where the target has an equivalent. Messages maps `required` to `any` and represents `parallel_tool_calls` by inverting `disable_parallel_tool_use`.
 
-On translated Responses requests, omitted or `null` function-tool `strict` defaults to `true`; explicit `false` is preserved. For existing callers, `strict: null` previously became upstream `false` and now becomes `true`. Chat Completions input retains its non-strict default. Molto sends the supplied parameter schema unchanged and does not reproduce native Responses' automatic schema normalization or non-strict fallback. For OpenAI strict mode, each object needs `additionalProperties: false` and every property must be required; optional values can use a nullable type. Incompatible schemas or unsupported strict mode may be rejected upstream. Set `strict: false` to request best-effort arguments. Native Responses passthrough leaves omission and explicit values to the provider. See the [provider compatibility policy](../provider-compatibility.md#provider-differences).
+On translated Responses requests, omitted or `null` function-tool `strict` defaults to `true`; explicit `false` is preserved. For existing callers, `strict: null` previously became upstream `false` and now becomes `true`. Chat Completions input retains its non-strict default. Molto sends the supplied parameter schema unchanged and does not reproduce native Responses' automatic schema normalization or non-strict fallback. For OpenAI strict mode, each object needs `additionalProperties: false` and every property must be required; optional values can use a nullable type. Incompatible schemas or unsupported strict mode may be rejected upstream. Set `strict: false` to request best-effort arguments. Native Responses passthrough leaves omission and explicit values to the provider. See the [hosted provider policy](../providers.md#provider-differences).
 
 Function-call history preserves call IDs, function names, JSON arguments, successful results, and ordering. Keep these two identifiers distinct:
 
@@ -307,7 +307,7 @@ Hosted tools other than basic web search, custom-text tools, and failed client-f
 
 Responses and Chat Completions share `prompt_cache_key`, `prompt_cache_options`, and `prompt_cache_retention`. Both also normalize content-part `prompt_cache_breakpoint` into positional `CacheBreakpoint` values. Responses projects markers on system/developer text, user text/images, assistant text, and function-output text/images. Assistant history uses `output_text` parts, preserving markers and optional output-item IDs. Live OpenAI requests accept assistant `output_text` with cache markers and reject assistant `input_text` parts.
 
-With markers present, omitted OpenAI mode resolves to `implicit` and omitted lifetime to `30m`. Messages maps that minimum to `1h` on marked blocks and top-level automatic caching; explicit mode suppresses only the top-level control. Without markers, implicit mode with no lifetime retains the Anthropic five-minute default. A key alone never enables Messages caching: the key is silently dropped, and retention policies are rejected. Explicit Anthropic request and block lifetimes map to Responses' shared `30m` TTL: `5m` rounds up, while `1h` loses its one-hour minimum guarantee. Mixed lifetimes collapse to that value without moving markers or changing mode; omission leaves the TTL unspecified unless another explicit lifetime sets it. See [Prompt caching](../README.md#prompt-caching) for pricing, supported positions, and prefix-preservation limits.
+With markers present, omitted OpenAI mode resolves to `implicit` and omitted lifetime to `30m`. Messages maps that minimum to `1h` on marked blocks and top-level automatic caching; explicit mode suppresses only the top-level control. Without markers, implicit mode with no lifetime retains the Anthropic five-minute default. A key alone never enables Messages caching: the key is silently dropped, and retention policies are rejected. Explicit Anthropic request and block lifetimes map to Responses' shared `30m` TTL: `5m` rounds up, while `1h` loses its one-hour minimum guarantee. Mixed lifetimes collapse to that value without moving markers or changing mode; omission leaves the TTL unspecified unless another explicit lifetime sets it. See [Prompt caching](../prompt-caching.md) for pricing, supported positions, and prefix-preservation limits.
 
 ### Usage, service tier, and termination
 
@@ -356,16 +356,16 @@ Translated Messages history sends `"N/A"` for missing search-source and citation
 
 ## Errors
 
-Recognized errors use the OpenAI SDK namespace and the [shared cause chain and status policy](../errors.md).
+Recognized errors use the OpenAI SDK namespace and the [shared cause chain and status policy](../../errors.md).
 
-A Responses stream can fail after HTTP `200`: the SDK raises `APIError` on the context-length SSE `error` event before yielding `response.failed`. Molto retains `ContextLengthExceededError` as its cause and the real response on that cause. See [failures during streaming](../errors.md#responses-failures-during-streaming); catching only `response.failed` is insufficient.
+A Responses stream can fail after HTTP `200`: the SDK raises `APIError` on the context-length SSE `error` event before yielding `response.failed`. Molto retains `ContextLengthExceededError` as its cause and the real response on that cause. See [failures during streaming](../../errors.md#responses-failures-during-streaming); catching only `response.failed` is insufficient.
 
 ## Fidelity
 
 ### Preserved on translated routes
 
 - supported model and generation controls;
-- prompt-cache intent under the [shared mapping policy](../README.md#prompt-caching), including silent key omission and `30m` to `1h` mapping on Messages;
+- prompt-cache intent under the [shared mapping policy](../prompt-caching.md), including silent key omission and `30m` to `1h` mapping on Messages;
 - user-message boundaries and ordered text and image parts;
 - source-backed response ID, model, text, reasoning, and function argument deltas;
 - raw reasoning versus reasoning summary after client classification;
@@ -413,17 +413,17 @@ Fields accepted by `OpenAIResponsesCreateRequest` but not listed as supported mu
 
 Responses is the canonical input for Molto's matched cross-protocol fixtures. Same-protocol tests compare parsed SDK events. Translated tests compare every reconstructible field and delta boundary, then separately validate target lifecycle invariants such as sequence order, generated-ID consistency, balanced parts, usage, and terminal state. Generated IDs, phase, unavailable timestamps, and provider-owned ciphertext are never copied from an independent expected recording to manufacture equality.
 
-Cassette tests are replay-only. Read the repository's [cassette policy](../../tests/cassettes/README.md) before reviewing or changing fixtures.
+Cassette tests are replay-only. Read the repository's [cassette policy](../../../tests/cassettes/README.md) before reviewing or changing fixtures.
 
 Implementation and maintenance references:
 
-- [Architecture](../../python/ARCHITECTURE.md)
-- [Conventions](../../python/CONVENTIONS.md)
-- [Responses request types](../../python/molto/types/openai_responses.py)
-- [Responses adapter](../../python/molto/adapters/openai.py)
-- [Responses upstream client](../../python/molto/upstream/openai.py)
-- [Interface parity tests](../../tests/core/test_interface.py)
-- [OpenAI cassette matcher](../../scripts/match_openai_cassette_events.py) and its reconstructable Responses canonicalization helper, `reconstructable_responses_event` in [`molto/utils/test.py`](../../python/molto/utils/test.py)
+- [Architecture](../../../python/ARCHITECTURE.md)
+- [Conventions](../../../python/CONVENTIONS.md)
+- [Responses request types](../../../python/molto/types/openai_responses.py)
+- [Responses adapter](../../../python/molto/adapters/openai.py)
+- [Responses upstream client](../../../python/molto/upstream/openai.py)
+- [Interface parity tests](../../../tests/core/test_interface.py)
+- [OpenAI cassette matcher](../../../scripts/match_openai_cassette_events.py) and its reconstructable Responses canonicalization helper, `reconstructable_responses_event` in [`molto/utils/test.py`](../../../python/molto/utils/test.py)
 - [Chat Completions protocol guide](openai-chat-completions.md)
 - [Anthropic Messages protocol guide](anthropic-messages.md)
 - [Cross-protocol comparison](comparison.md)

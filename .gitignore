@@ -42,6 +42,10 @@ venv/
 # ruff
 .ruff_cache/
 
+# mkdocs
+/site/
+/_site/
+
 # jest-cov
 **/coverage/*
 

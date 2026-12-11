@@ -53,6 +53,9 @@ jobs:
             --config pyproject.toml \
             .
 
+      - name: Check relative Markdown links
+        run: python scripts/check_markdown_links.py
+
   prettier_lint:
     name: Prettier Checks
     runs-on: ubuntu-latest
