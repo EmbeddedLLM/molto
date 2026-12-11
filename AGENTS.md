@@ -217,10 +217,10 @@ When deriving or changing a provider SDK window, record in the pull request the 
 
 ### Writing and Communication
 
-- Apply ASD-STE100 Simplified Technical English principles to all written output, including replies to the user, documentation, code comments, commit messages, PR titles and descriptions, and review comments.
-- Write for understanding on the first read. Use familiar words, concrete and consistent terms, and simple sentence structures. Use code identifiers when they are more precise than a general description.
-- Express one main idea per sentence. Prefer active voice and make conditions, actions, and consequences explicit. Present ideas in the order the reader needs to understand them.
-- Include the information needed to understand the reasoning. Remove detail that distracts from it. Keep the text succinct without omitting necessary context or sacrificing technical accuracy.
+- Write clear, natural technical prose across all written output, including replies to the user, documentation, code comments, commit messages, PR titles and descriptions, and review comments.
+- Borrow the clarity goals of Simplified Technical English—familiar words, consistent terminology, active voice, and explicit conditions and consequences—without forcing every clause into a separate short sentence.
+- Connect closely related causes, contrasts, and parallel options with natural transitions (`because`, `while`, `whereas`, `so`) and vary sentence length so paragraphs read smoothly rather than staccato. Keep sentences focused, not fragmented.
+- Use code identifiers when they are more precise than a general description. Include the information needed to understand the reasoning, and cut filler without sacrificing technical accuracy.
 
 ### Code Comments
 
