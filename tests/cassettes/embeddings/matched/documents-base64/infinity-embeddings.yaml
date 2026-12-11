@@ -1,0 +1,41 @@
+filename: 2026-12-11-01a26509-407e-72a2-a29c-bd6eac58c543
+request:
+  body:
+    dimensions: 256
+    encoding_format: base64
+    input:
+    - Penguins live in the Southern Hemisphere.
+    - Polar bears live in the Arctic.
+    model: Snowflake/snowflake-arctic-embed-m-v1.5
+  headers:
+    accept: application/json
+    accept-encoding: gzip, deflate
+    authorization: Bearer ***
+    connection: keep-alive
+    content-length: '183'
+    content-type: application/json
+    user-agent: OpenAI/Python 2.53.0
+  method: POST
+  path: /v1/embeddings
+  query_params: {}
+request_id: 01a26509-407e-72a2-a29c-bd6eac58c543
+response:
+  body:
+    data:
+    - embedding: eZEMPLX6MDy7iOg9/QSHvQ7rBj7HDwc9zegOPZWrRj4oDdC9oeivvRIwCb1e6eS8g72wPD0UKj2om1A9thQ7Pdc0xTzJuec7vazjO6JZGL2p4xm990urPE/HjroEO9q8lkKWPJnn172WG9U8JVAOu/xfIbyrLw+9j7+qvWsh5zrlcZ09bSUmPaLxebx1gCG7v6vmvWFEjT29xnM8Pr4EvpAdkjq8LIS9QqTCO8TTsjx5fRi9yMrcvDBUKr49DTw+Qk5wvZ2ZRjoHScW9W0h3PYWx0Tzpxb88jn2HvXscxTw5S2S8ClSevLSnuj3rbTy9t6HSPVgz2LuqDIK9CkmwPcH6n7snuQg8bIyAPeShML3i+0W8sestuxWDGL3Cs3e9fSFdvFeGIjuPwra8DzjNvW0Lkb1hBZU95+xzPcwWoT2IMIA99DG+OmhKVLy6jHc9GHsWPaRQYzp4ZgI9LyMCvN+rPD03EEC9gP73PGj9EL7TfwE8I84oPTmuBj56p3S9JC2dO/vsVLxUzkM86plvPQ832b0hQpu7AROpPTWHFTyEyva6cjWZvSz/jT3hSEq91NzwvOJ9gb0wN5u9bv4MvrnJDLwoHaG9nrvAO7fIAD42hok9GDOgve2XZ7p0hSg9k6eBPTeLRj063nk92yiWPTaDFrwhWYa9NhKdO/F91zszM529oHkevp7ZBT0d8sE9Irs1PSBT4Dwfjfs8udhNvYlrWL1eQjQ9HEkIPSQfCr0hG6C9wYuyPUXB/DykqN89/SqWPT6EgLx35b69B53vPKeqBL2eA0k9W/wpPX8/3jzwtY+7Hz4wvXm6EL31+JK8Q2MzPcIWCD3AVZ68IL7pvQzYgzsjznq8WilrPWE0WzxjXRA9rUgEPR9LvrwRCTg9XTthuwFKX73V9Kk8e/JSvQnnET7fbpA9Ji+GvT4BULufL449/5hJPcIOkrxWLUy8LE/Gu11AabyDNR29nL6ePcmPaz2HVeu6O6PEPKBMZzxUJNY9fpvCvJWIe7wFXxm+1vt/vCwjLzyX0Y07jYxSvWGBcjx7lUM9IppPPcF8gT3+t8a9u2/gPMun/jyig7I95YdQvkyBpj0bLnA8L/mmvPY6XT2FRx+9z92vvQIipr2Zm8s8kXxTvZr6kb3QP5e9yt+WvJsw4Lyexs48hHmovaaQVD1nSJA8Na8XPn3+2jzorrI7qdSEPXRhBT48Jga+KbqdPQ21iL1xWyi9zWaGPFvOND3E8Bu8njq+PSgbhbylTJw93d8FvNVrAz7FnT08S48zvAUsFL1eCga99ESzPP8dmTxW9ES9vJVwPchrGL1YqIi9LD/LPSp4g72fkpM55o8NPVIpJD0lco09RhKEPQ==
+      index: 0
+      object: embedding
+    - embedding: eaiePdg1Lz3HrBw+l22OvcqTwj2cNpg8QEGBPeDHCT5L1MC9Le9DvI3wEL64P9I86L4bOW1qQz2JM0k9X0lrvAfIFb1+Mlc9gXK7PFNOLb3iJjo9mxwCvdAOqLxhn8I6HLv9O7c0Fb1f50Y93Di3PPWJtbxjjeu7jo/Evbd4Db3c05A7PF+QPPbKlDwfDwE9UlBKvrR0pLqWfkO9SB0TvqS1QrtHxB+98vWivImTjj1fOo293lxtvanzSb44ejQ+XluwPEevv7sYmQa+RqQ+Pc4aGz2JFpO81Z2BvL8wqj1g74s8kVNEPTDKijwTRle9u9L1Pf5yBD0NLhw7poAyPTH7WLzNn3U9Qm8nPR/QBr3JG748nWK0uw5sGrtKVzC8NMiMvfXGOz1Yj428p9cDO6NFo7z7vYS8sl50PeoOHz4cr+Y9oh82vYNL/jvPVZw9iYXiPPavdDwU2Jc9DPkaO3uEw7wH1Oc8thUvPJVH4b2ntGU8Q/JuPVXu6z21tpm9QK0VPWZuH7zH7aM7cEKuPVWumr12Qn28dPVmPVuA6jzDMIc8ommHvZ8NJz3KJMC8dvvPu8IQEr3eQZO98ZS/vX+IjT2xT5q8vzQJPdt/3T1QvZw94fTjvdhOFD0S7Mg8TIGTPVINiD3YIkA9UR3ju84HEz2vRDW9+BZJvIbdkTxkpPO9YXEEvhwoLr3L0GA9Lz1MPLrgPz1U75s8VI1WvY+Jvb1FosM8ORYWu4FiX706UjO+Pkt0PVRRNz1kxeI94Hi+PaDEHL0UP/y9LxfZOw+UjruqUCs9wmfNPIurRT1qSLo8ArjNvJv0XL1ZNPM6Mvd8vAkkbDzmVr+7n5wVvQ3wtLzNZRY9497hPH35gr3k20U9QUyLPD0WFL1leAc9nK1KvF4hOr00ovE8rkFivfLmmT2un7k9OQ2uvVqQIzwlTwM8+jOuPUUgzbxHJji8Vcx2PDYZ8byqKGK8WiRuPfLvLT3lQlc8SHpgvHnmCz0KR6k9KKHDvPN/QD3AJO29LZz5uWPSuDwTdhI9od5jvZd+vzssTl098Xe4Pf1Spj2nDZC91DuIvKj1Dj0TfjU9RlosvkSu8D3mWwA9mqwavTKBvT18vh88Lg/NvBm7vL0FQrQ9QcQDvSWe7L0FZa698J6Iuhibmjw55TM97VTDPFHy+z2gH4A8jNatPUKEyrxnG868P396PXncBT7RexO9OupHPTQ3yr1l4XK8T0qLPXEx4DsXj5A8T8uwPXTMc733qhA92EqNO5A4zz2jqk09nBslvEKBrLxljIU8IbdIPb52Bz1ghlq9yFR5PVPu/bsdU9K9S8xkPN6AzL3L3wy923U9OybKQz0pvHg9Ibl9PQ==
+      index: 1
+      object: embedding
+    model: Snowflake/snowflake-arctic-embed-m-v1.5
+    object: list
+    usage:
+      prompt_tokens: 18
+      total_tokens: 18
+  headers:
+    content-length: '2955'
+    content-type: application/json
+  status_code: 200
+timestamp: '2026-12-11T12:17:14.878877+00:00'
+upstream_url: http://127.0.0.1:7997/v1/embeddings
