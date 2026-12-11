@@ -2,17 +2,21 @@
 
 [![Lint](https://github.com/EmbeddedLLM/molto/actions/workflows/lint.yml/badge.svg?branch=main&event=push)](https://github.com/EmbeddedLLM/molto/actions/workflows/lint.yml?query=branch%3Amain+event%3Apush) [![CI](https://github.com/EmbeddedLLM/molto/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/EmbeddedLLM/molto/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush) [![OpenAI schema](https://github.com/EmbeddedLLM/molto/actions/workflows/weekly-provider-tests.yml/badge.svg?branch=main&event=schedule)](https://github.com/EmbeddedLLM/molto/actions/workflows/weekly-provider-tests.yml?query=branch%3Amain+event%3Aschedule)
 
-A Python library for translating between LLM API protocols without giving up native SDK compatibility.
+A Python library for translating between LLM, embedding, and reranking API protocols without giving up native SDK compatibility.
 
 ## Design goals
 
-- **Any protocol to any protocol.** Accept any supported downstream LLM protocol and translate it to any supported upstream LLM protocol through a provider-neutral representation.
-- **Native when no translation is needed.** When the downstream and upstream protocols match, Molto preserves request dictionaries, including unknown properties and explicit nulls, and leaves request validation to the SDK and provider. Returned events remain native SDK classes and objects.
-- **Strict translation inputs, lenient outputs.** Cross-protocol requests are closed and lossless-or-rejected, with documented [cache-lifetime approximations](docs/README.md#prompt-caching). Normalized outputs tolerate provider extensions; retaining unknown output data does not authorize projecting it into another protocol.
+- **Any conversational protocol to any conversational protocol.** Accept OpenAI Responses, OpenAI Chat Completions, or Anthropic Messages and translate to any of those upstream protocols through a provider-neutral representation.
+- **Native when no translation is needed.** When the downstream and upstream protocols match, Molto preserves request dictionaries, including unknown properties and explicit nulls, and leaves request validation to the SDK and provider. Returned events and responses remain native SDK classes and objects.
+- **Strict translation inputs, lenient outputs.** Cross-protocol requests are closed and lossless-or-rejected, with documented [cache-lifetime approximations](docs/conversational/prompt-caching.md#lifetimes-and-approximations). Normalized outputs tolerate provider extensions; retaining unknown output data does not authorize projecting it into another protocol.
+- **OpenAI-shaped dense embeddings.** Accept OpenAI embeddings requests through `Molto.embeddings()` for OpenAI, Infinity, vLLM, Cohere, and VoyageAI, returning parsed OpenAI SDK responses.
+- **Cohere v2-shaped document reranking.** Accept Cohere v2 Rerank requests through `Molto.rerank()` for Cohere, VoyageAI, Jina AI, Infinity, and vLLM, returning Molto's `RerankResponse`.
 
-Start with the [Molto documentation](docs/README.md) for protocol guides, translation guarantees, and current support. See [Molto Architecture](python/ARCHITECTURE.md) for the internal translation and native-passthrough design.
+Start with the [Molto documentation](docs/README.md) for conversational, embedding, and reranking guides, translation guarantees, and provider support. See [Molto Architecture](python/ARCHITECTURE.md) for the internal translation and native-passthrough design.
 
 ## Quickstart
+
+### Conversational APIs
 
 Use the method for the protocol your application speaks and select the upstream protocol with `endpoint`. With `ANTHROPIC_API_KEY` set, this accepts an OpenAI Responses request and sends it to an Anthropic Messages endpoint:
 
@@ -61,15 +65,9 @@ async def main() -> None:
 asyncio.run(main())
 ```
 
-- `endpoint` selects the upstream wire protocol.
-- `provider` (optional) selects the serving implementation and its capabilities.
-- `base_url` (optional) selects only the HTTP destination.
-- `extra_body` (optional) merges provider extensions into the projected upstream body.
-- `extra_headers` (optional) adds upstream headers after Molto removes client credentials and transport-specific fields.
+Use the same protocol for both the method and `endpoint` to get native SDK passthrough, and read `MoltoStream.response_headers` when you need successful upstream HTTP headers (for example, in a proxy server). See the [conversational APIs guide](docs/conversational/README.md) for protocol guides, cross-protocol guarantees, and provider support.
 
-These settings are independent. Use the same protocol for the method and `endpoint` to get native SDK passthrough. The returned `MoltoStream.response_headers` retains successful upstream HTTP headers for callers such as proxy servers.
-
-## Embeddings
+### Embeddings
 
 `Molto.embeddings()` accepts an OpenAI embeddings body and returns the parsed OpenAI SDK response. With `OPENAI_API_KEY` configured:
 
@@ -82,9 +80,9 @@ async with Molto() as molto:
         print(item.index, len(item.embedding))
 ```
 
-The [embedding guide and support matrix](docs/embeddings.md) covers OpenAI, Cohere, VoyageAI, Infinity, and vLLM, including native task options and evidence limitations. OpenAI, Cohere, and VoyageAI have successful live recordings; Infinity and vLLM require further live verification. Embeddings use one ordinary asynchronous request, without streaming or automatic batching.
+The [embedding guide and support matrix](docs/embeddings/README.md) covers OpenAI, Cohere, VoyageAI, Infinity, and vLLM, including native task options and evidence limitations. OpenAI, Cohere, and VoyageAI have successful live recordings; Infinity and vLLM require further live verification. Embeddings use one ordinary asynchronous request, without streaming or automatic batching.
 
-## Reranking
+### Reranking
 
 `Molto.rerank()` accepts a Cohere v2 Rerank body and returns Molto's `RerankResponse` in the Cohere v2 shape. With `COHERE_API_KEY` configured:
 
@@ -101,7 +99,17 @@ async with Molto() as molto:
         print(item.index, item.relevance_score)
 ```
 
-The [rerank guide and support matrix](docs/rerank.md) covers Cohere, VoyageAI, Jina AI, Infinity, and vLLM. Cohere, VoyageAI, and Jina AI have live recordings, and Infinity and vLLM have recordings of local servers. Results keep each provider's order and raw scores.
+The [rerank guide and support matrix](docs/rerank/README.md) covers Cohere, VoyageAI, Jina AI, Infinity, and vLLM, with live recordings for the hosted providers and local-server recordings for Infinity and vLLM. Results keep each provider's order and raw scores.
+
+### Shared route options
+
+Conversational methods, `Molto.embeddings()`, and `Molto.rerank()` accept the same independent route options:
+
+- `endpoint` selects the upstream wire protocol.
+- `provider` (optional) selects the serving implementation and its capabilities.
+- `base_url` (optional) selects only the HTTP destination.
+- `extra_body` (optional) merges provider extensions into the projected upstream body.
+- `extra_headers` (optional) adds upstream headers after Molto removes client credentials and transport-specific fields.
 
 ## Error handling
 

@@ -1,7 +1,7 @@
 """Translate OpenAI Responses and Chat Completions protocol boundaries.
 
-See `docs/protocols/openai-responses.md` and
-`docs/protocols/openai-chat-completions.md` for supported semantics and
+See `docs/conversational/protocols/openai-responses.md` and
+`docs/conversational/protocols/openai-chat-completions.md` for supported semantics and
 compatibility mappings.
 """
 

@@ -1,6 +1,6 @@
 # Reasoning and signatures
 
-On translated routes, Molto stores raw reasoning in `Thinking.content`, a summary in `Thinking.summary`, and opaque continuation state in `Thinking.signature`. All three fields are independent. Text deltas append to their corresponding field. A signature delta replaces the previous value for its attachment. Return opaque state to the provider that issued it.
+On translated routes, Molto stores raw reasoning in `Thinking.content`, a summary in `Thinking.summary`, and opaque continuation state in `Thinking.signature` as three independent fields. Text deltas append to their corresponding field, whereas a signature delta replaces the previous value for its attachment. Because opaque continuation state is provider-issued, always return it to the provider that produced it.
 
 ## Protocol mapping
 
@@ -42,4 +42,10 @@ Within a contiguous reasoning run, Molto holds the latest message signature and 
 
 Chat history can carry independent reasoning parts in separate assistant messages. Chat output has one message per choice. Streaming delivers the final signature for each run separately. OpenAI SDK 2.53.0 concatenates strings at the same extension path when it collects a choice, even across intervening text. Two runs that emit message signatures `B` and `D` therefore appear as `BD` in an SDK-collected message, including translated non-streaming Chat. Raw chunk iteration retains each value. Separate tool indices retain separate attachment paths.
 
-See [provider compatibility](provider-compatibility.md#replay-evidence) for the models, settings, and continuation evidence.
+See [hosted providers](providers.md#replay-evidence) for the models, settings, and continuation evidence.
+
+## Opaque continuation state
+
+Responses `encrypted_content` and a Messages thinking `signature` are opaque, provider-issued continuation state that applications should neither inspect nor synthesize. Although Molto currently carries these values through the normalized representation without tracking or validating their issuer, they are not generally portable across providers, so callers should not reuse translated continuation state with a different provider. Matched fixtures map them only under the explicit assumption that OpenAI owns both endpoints.
+
+Opaque state is modeled as replacement snapshots rather than append-only text, so a Messages `signature_delta` replaces the block-start signature. Where Responses exposes three encrypted snapshots and Messages exposes two corresponding slots, translated streams preserve the Responses `added` and `done` snapshots and reuse `done` at terminal projection instead of buffering for a third value.
