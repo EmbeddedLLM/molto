@@ -45,7 +45,7 @@ Cross-protocol semantic input rejections raise `molto.types.exceptions.Unsupport
 
 Native same-protocol routes preserve request dictionaries—including unknown properties, nested extensions, and explicit nulls—without validating them against Molto's protocol models, leaving validation to the SDK and upstream provider. Explicit `extra_body` overrides take precedence over fields supplied in `body`, including Molto's own [Anthropic search metadata extension](web-search.md#preserving-anthropic-search-history).
 
-Native coordinators select streaming only when `body["stream"]` is the boolean `True`; other values such as `1` or `"false"` are forwarded unchanged for SDK and provider validation without entering Molto's streaming path.
+Native coordinators select streaming when `body["stream"]` is truthy, the same rule the OpenAI and Anthropic SDKs use (`stream=stream or False`), so Molto always expects the response type the SDK returns. The value is forwarded unchanged for provider validation; `1` or `"false"` therefore streams, and a provider that rejects the value raises its own error.
 
 Each coordinator accepts either a dictionary or its corresponding Molto request model, so caller-defined Pydantic models should be serialized to dictionaries first. On native routes, Molto request models use their normal `model_dump()` behavior, which omits unset and `None`-valued fields and can discard unknown fields (including extras accepted via `extra="allow"`); pass a dictionary when you need to preserve unknown fields or explicit nulls. SDK models nested inside native request dictionaries retain their own SDK serialization behavior.
 
@@ -164,6 +164,7 @@ Protocol guides distinguish these current implementation gaps from information t
 - [Reasoning and signatures](reasoning.md): field selection, classification, signature attachments, opaque continuation state, and SDK stream collection.
 - [Prompt caching](prompt-caching.md): request-wide options, content breakpoints, lifetime approximations, and prefix constraints.
 - [Hosted web search](web-search.md): tool selection, URL attribution, citation policies, failures, pauses, and Anthropic continuation metadata.
+- [Observability](observability.md): one OpenTelemetry span per call, using only `opentelemetry-api`; its attributes, events, error recording, and content policy.
 - [Cross-protocol comparison](protocols/comparison.md): boundary fidelity, format comparison, role placement, and provider/model renderers.
 
 ## Shared field policies
