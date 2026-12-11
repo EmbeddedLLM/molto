@@ -9,6 +9,8 @@ MATCHED = Path(__file__).parent / "cassettes" / "embeddings" / "matched"
 OPENAI = "openai-embeddings.yaml"
 COHERE = "cohere-cohere_embed.yaml"
 VOYAGE = "voyageai-voyage_embeddings.yaml"
+INFINITY = "infinity-embeddings.yaml"
+VLLM = "vllm-embeddings.yaml"
 PAIRS = [
     (path, path.parent / OPENAI)
     for path in sorted(MATCHED.glob("*/*.yaml"))
@@ -18,7 +20,7 @@ PAIRS = [
 
 @pytest.mark.parametrize("path,openai_path", PAIRS, ids=lambda p: f"{p.parent.name}/{p.stem}")
 def test_committed_matched_embedding_cassettes_are_aligned(path, openai_path):
-    """Ensures every committed Cohere and Voyage fixture already matches its OpenAI reference."""
+    """Ensures every committed provider and engine fixture already matches its OpenAI reference."""
     cassette = read_yaml(str(path))
     assert match_embedding_cassette(cassette, read_yaml(str(openai_path))) == cassette
 
@@ -47,6 +49,9 @@ def test_match_embedding_cassette_cli_restores_aligned_values(tmp_path):
         (VOYAGE, "input", ["A different input."]),
         (VOYAGE, "output_dimension", 512),
         (VOYAGE, "encoding_format", None),
+        (INFINITY, "input", ["A different input."]),
+        (VLLM, "dimensions", 512),
+        (VLLM, "encoding_format", "float"),
     ],
 )
 def test_match_embedding_cassette_rejects_non_equivalent_requests(filename, field, value):

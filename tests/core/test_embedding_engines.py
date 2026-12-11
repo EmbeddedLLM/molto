@@ -1,4 +1,4 @@
-"""Infinity and vLLM SDK parity; no live engine recordings exist yet."""
+"""Infinity and vLLM SDK parity for forms that the matched engine recordings do not cover."""
 
 import base64
 import json

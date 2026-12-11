@@ -97,3 +97,32 @@ async def test_matched_embeddings_translation(scenario, filename):
         )
     assert actual.model_dump() == await _reference(openai)
     assert len(seen) == 1
+
+
+ENGINES = {"infinity-embeddings.yaml": "infinity", "vllm-embeddings.yaml": "vllm"}
+
+
+@pytest.mark.parametrize("filename", ENGINES)
+@pytest.mark.parametrize("scenario", SCENARIOS)
+async def test_matched_engine_embeddings(scenario, filename):
+    """Ensures an OpenAI request reaches Infinity or vLLM unchanged and returns the SDK result.
+
+    The engine result is compared with the SDK's parse of the engine cassette,
+    because vLLM adds its own `id`, `created`, and `completion_tokens` fields.
+    Its vectors and model must still equal the OpenAI reference.
+    """
+    openai = read_yaml(str(MATCHED / scenario / "openai-embeddings.yaml"))
+    cassette = read_yaml(str(MATCHED / scenario / filename))
+    seen = []
+    async with Molto(http_client=_client(cassette, seen)) as molto:
+        actual = await molto.embeddings(
+            openai["request"]["body"],
+            provider=ENGINES[filename],
+            base_url="http://engine.example/v1",
+            api_key="key",
+        )
+    result = actual.model_dump()
+    assert result == await _reference(cassette)
+    reference = await _reference(openai)
+    assert (result["data"], result["model"]) == (reference["data"], reference["model"])
+    assert len(seen) == 1
