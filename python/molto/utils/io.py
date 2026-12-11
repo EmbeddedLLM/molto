@@ -1,10 +1,10 @@
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from typing import Any
 
-import orjson
 from anthropic import BaseModel as AnthropicModel
 from openai import BaseModel as OpenAIModel
 from pydantic import BaseModel
+from pydantic_core import from_json, to_json
 
 from molto.types.base import ExcludeNoneModel
 from molto.utils.types import JSONInput, JSONOutput
@@ -34,12 +34,12 @@ def request_to_dict(body: ExcludeNoneModel | dict[str, Any]) -> dict[str, Any]:
     return convert(body)
 
 
-def json_loads(data: str) -> JSONOutput:
-    return orjson.loads(data)
+def json_loads(data: str | bytes | bytearray) -> JSONOutput:
+    return from_json(data, allow_inf_nan=False)
 
 
-def json_dumps(data: JSONInput, **kwargs) -> str:
-    return orjson.dumps(data, **kwargs).decode("utf-8")
+def json_dumps(data: JSONInput, *, default: Callable[[Any], Any] | None = None) -> str:
+    return to_json(data, inf_nan_mode="null", fallback=default).decode("utf-8")
 
 
 def read_json(path: str) -> JSONOutput:
@@ -52,7 +52,7 @@ def read_json(path: str) -> JSONOutput:
         data (JSONOutput): The data.
     """
     with open(path, "r", encoding="utf-8") as f:
-        return orjson.loads(f.read())
+        return json_loads(f.read())
 
 
 def read_yaml(path: str) -> JSONOutput:
