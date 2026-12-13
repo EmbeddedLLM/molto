@@ -237,6 +237,8 @@ Messages `thinking` text uses the selected client's classification during normal
 
 A thinking block that starts with text or a signature begins immediately so the observed snapshot cannot be lost. A completely empty thinking start is deferred until a non-empty thinking or signature delta establishes content. If the block stays empty, Molto omits it and assigns dense normalized indexes to the remaining blocks. Native `ping` events are ignored on this semantic path.
 
+A stream that closes before `message_stop` raises `ValueError` after the events already received, so a dropped connection cannot pass for a complete response. The Responses and Chat Completions clients apply the same rule to their terminal events.
+
 Only the six handled raw events are inspected here; any other `RawMessageStreamEvent` variant is silently ignored rather than rejected. This matches the fact that `ping` is transport-only, but it diverges from `python/CONVENTIONS.md`'s "reject unsupported event types explicitly" rule and from the Responses client, which raises for unknown stream events. The silent-ignore is a documented current behavior, not a deliberate contract to rely on.
 
 Only directly invoked `tool_use` output is normalized. A server-owned caller is rejected because normalized function-call history has no equivalent caller metadata.

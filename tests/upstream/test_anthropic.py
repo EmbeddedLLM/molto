@@ -428,8 +428,12 @@ async def test_client_starts_non_empty_thinking_block_immediately(
 async def test_client_defers_completely_empty_thinking_block_start(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # Only a completely empty thinking block is deferred; with no further events
-    # it produces nothing at all.
+    """Ensures a completely empty thinking block emits no part before a truncated stream raises.
+
+    Only a completely empty thinking block is deferred, so a stream that ends after its start
+    produces nothing before it is rejected for missing `message_stop`.
+    """
+
     async def stub_native_events(
         native_request: AnthropicMessagesCreateRequest,
     ) -> AsyncIterator[AnthropicMessagesStreamEvent]:
@@ -452,7 +456,7 @@ async def test_client_defers_completely_empty_thinking_block_start(
                 stream=True,
             )
         )
-        with pytest.raises(StopAsyncIteration):
+        with pytest.raises(ValueError, match="without a message stop event"):
             await anext(stream)
 
 
@@ -602,11 +606,12 @@ async def test_client_preserves_unsigned_summary_completion(
             "delta": {"type": "thinking_delta", "thinking": "Summary"},
         },
         {"type": "content_block_stop", "index": 0},
+        *_MESSAGE_END_EVENTS,
     ]
 
     events = await _collect_client_events(monkeypatch, native_events, AnthropicMessagesClient)
 
-    assert events[1:] == [
+    assert events[1:-1] == [
         PartStartEvent(index=0, part=Thinking(content="", summary="")),
         PartDeltaEvent(index=0, delta=ThinkingDelta(summary_delta="Summary")),
         PartEndEvent(index=0, part=Thinking(content="", summary="Summary")),
@@ -1272,8 +1277,8 @@ async def test_client_forwards_same_provider_opaque_reasoning_state(
         native_request: AnthropicMessagesCreateRequest,
     ) -> AsyncIterator[AnthropicMessagesStreamEvent]:
         captured_requests.append(native_request)
-        if False:
-            yield
+        for event in [_MESSAGE_START, *_MESSAGE_END_EVENTS]:
+            yield AnthropicMessagesStreamEventAdapter.validate_python(event)
 
     async with httpx.AsyncClient() as http_client:
         client = VLLMMessagesClient(http_client)
@@ -1297,7 +1302,7 @@ async def test_client_forwards_same_provider_opaque_reasoning_state(
             )
         ]
 
-    assert events == []
+    assert [type(event) for event in events] == [ResponseStartEvent, ResponseEndEvent]
     content = captured_requests[0].model_dump()["messages"][0]["content"]
     assert "signature" not in content[0]
 

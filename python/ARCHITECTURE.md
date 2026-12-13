@@ -343,6 +343,8 @@ ResponseEndEvent
 
 `FinalResultEvent` is also part of the union for future result handling.
 
+A translated stream always ends with `ResponseEndEvent` or an exception. When the native stream closes before its terminal event (Messages `message_stop`, a Responses completed or incomplete event, or a Chat finish reason), the upstream client raises `ValueError` instead of ending the normalized stream early. This applies to non-streaming translated calls as well, because they consume the same upstream stream.
+
 For the text, reasoning, and function-tool paths:
 
 - `ResponseStartEvent` carries the upstream response ID, creation time, model, and service tier;

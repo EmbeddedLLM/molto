@@ -672,6 +672,7 @@ class ResponsesClient(
         started_text_items: set[int] = set()
         ended_text_items: set[int] = set()
         next_index = 0
+        terminated = False
 
         def start_part(
             source_index: int, part: Thinking | TextOutput | ToolCall | SearchCall | SearchResult
@@ -855,6 +856,7 @@ class ResponsesClient(
                         )
                         search_usage = tool_usage.get("web_search") or {}
                         usage.web_search_requests = search_usage.get("num_requests")
+                    terminated = True
                     yield ResponseEndEvent(
                         id=metadata.id,
                         created_at=int(metadata.created_at),
@@ -867,6 +869,8 @@ class ResponsesClient(
                     continue
                 else:
                     raise ValueError(f"Unsupported Responses stream event: {event_type}")
+            if not terminated:
+                raise ValueError("Responses stream ended without a terminal response event.")
 
     def _handle_error(self, error: Exception, *, response: Response | None = None) -> NoReturn:
         if (
