@@ -29,8 +29,14 @@ from molto.upstream.vllm import VLLMEmbeddingsClient
 from molto.upstream.voyageai import VoyageAIEmbeddingsClient
 from molto.utils.io import read_yaml
 
-CASSETTE_DIR = Path(__file__).parents[1] / "cassettes/embeddings/recorded/openai"
-RECORDINGS = {path.stem: read_yaml(path) for path in sorted(CASSETTE_DIR.glob("*.yaml"))}
+CASSETTE_DIR = Path(__file__).parents[1] / "cassettes/embeddings"
+# The faithful OpenAI captures, keyed by scenario, from both `recorded/` and `errors/`.
+CASSETTE_PATHS = {
+    path.parent.name: path
+    for kind in ("recorded", "errors")
+    for path in sorted(CASSETTE_DIR.glob(f"{kind}/*/openai-embeddings.yaml"))
+}
+RECORDINGS = {name: read_yaml(path) for name, path in CASSETTE_PATHS.items()}
 SUCCESS_CASES = [
     name for name, cassette in RECORDINGS.items() if cassette["response"]["status_code"] < 400
 ]
@@ -38,7 +44,7 @@ ERROR_CASES = [name for name in RECORDINGS if name not in SUCCESS_CASES]
 
 
 def _recording(name: str) -> dict[str, Any]:
-    return read_yaml(CASSETTE_DIR / f"{name}.yaml")
+    return read_yaml(CASSETTE_PATHS[name])
 
 
 def _sdk_arguments(name: str) -> dict[str, Any]:
@@ -46,7 +52,7 @@ def _sdk_arguments(name: str) -> dict[str, Any]:
     body = deepcopy(RECORDINGS[name]["request"]["body"])
     # The SDK sends `encoding_format: base64` when the caller omits it,
     # so the wire body does not show that this recording was made without it.
-    if name == "default-dimensions":
+    if name == "default_dimensions":
         del body["encoding_format"]
     return body
 
@@ -187,7 +193,7 @@ async def test_native_embeddings_forward_unknown_fields_and_nulls() -> None:
     Unknown top-level fields travel through the SDK's `extra_body`, explicit nulls stay,
     and invalid values reach the provider, which owns their validation.
     """
-    cassette = _recording("batch-float")
+    cassette = _recording("batch_float")
     body = {
         "model": "example",
         "input": [True, "text"],
@@ -279,9 +285,9 @@ async def test_embeddings_rejects_incompatible_routes_before_http(
 @pytest.mark.parametrize(
     ("name", "encoding", "override"),
     [
-        ("batch-float", "base64", "float"),
-        ("batch-base64", "float", "base64"),
-        ("batch-base64", None, "base64"),
+        ("batch_float", "base64", "float"),
+        ("batch_base64", "float", "base64"),
+        ("batch_base64", None, "base64"),
     ],
 )
 async def test_embeddings_extra_body_retains_sdk_encoding_precedence(
@@ -315,7 +321,7 @@ async def test_embeddings_extra_body_retains_sdk_encoding_precedence(
 
 async def test_embeddings_extra_body_token_tuple_is_one_input() -> None:
     """Ensures accepted token sequences remain one input when serialized by the SDK."""
-    cassette = _recording("token-array-float")
+    cassette = _recording("token_array_float")
     body = {**cassette["request"]["body"], "input": "overridden text"}
     extra_body = {"input": tuple(cassette["request"]["body"]["input"])}
     reference_client, _ = _client(cassette)
@@ -332,7 +338,7 @@ async def test_embeddings_extra_body_token_tuple_is_one_input() -> None:
 
 async def test_embeddings_native_preserves_reordered_results_and_extensions() -> None:
     """Ensures a synthetic reordered native response retains input indices and opaque metadata."""
-    cassette = _recording("batch-float")
+    cassette = _recording("batch_float")
     payload = deepcopy(cassette["response"]["body"])
     payload["data"].reverse()
     payload["data"][0]["provider_metadata"] = {"source": "second input"}
@@ -360,7 +366,7 @@ async def test_embeddings_credentials_headers_base_url_and_shared_lifecycle(monk
     monkeypatch.setenv("OPENAI_BASE_URL", "https://wrong.invalid/")
     monkeypatch.setenv("OPENAI_ORG_ID", "unrelated-organization")
     monkeypatch.setenv("OPENAI_PROJECT_ID", "unrelated-project")
-    cassette = _recording("batch-float")
+    cassette = _recording("batch_float")
     requests = []
 
     def replay(request: Request) -> Response:

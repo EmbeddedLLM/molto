@@ -15,7 +15,8 @@ Two sets are recorded, and `--sets` selects them:
 
 - `matched` sends the same scenarios through each provider's SDK into `matched/<scenario>/`.
   `scripts/match_embedding_cassettes.py` then aligns them with the OpenAI cassettes.
-- `recorded` writes independent captures into `recorded/<provider>/`, including errors.
+- `recorded` writes independent captures into `recorded/<scenario>/`, or `errors/<scenario>/`
+  for a request that is meant to fail.
   It needs no Cohere or Voyage SDK.
 
 Each provider gets its own proxy process. The proxy and the clients do not retry,
@@ -45,57 +46,57 @@ DOCUMENTS = ["Penguins live in the Southern Hemisphere.", "Polar bears live in t
 DIMENSIONS = 256
 # The unbilled Voyage tier allows 3 requests per minute.
 VOYAGE_PACING_SECONDS = 21
-# The `invalid-key` scenarios send this placeholder instead of a real key.
+# The `invalid_api_key` scenarios send this placeholder instead of a real key.
 PLACEHOLDER_KEY = "molto-invalid-api-key"
 
 # Every matched request asks for no truncation: OpenAI rejects over-long input,
 # so Cohere and Voyage are asked to do the same.
 SCENARIOS = {
-    "query-float": (QUERY, "float", "search_query", "query"),
-    "query-base64": (QUERY, "base64", "search_query", "query"),
-    "documents-float": (DOCUMENTS, "float", "search_document", "document"),
-    "documents-base64": (DOCUMENTS, "base64", "search_document", "document"),
+    "query_float": (QUERY, "float", "search_query", "query"),
+    "query_base64": (QUERY, "base64", "search_query", "query"),
+    "documents_float": (DOCUMENTS, "float", "search_document", "document"),
+    "documents_base64": (DOCUMENTS, "base64", "search_document", "document"),
 }
 
 # The arguments of each OpenAI SDK call. The native route must match the SDK,
 # so these captures are made with it.
 OPENAI_RECORDED = {
-    "batch-float": {
+    "batch_float": {
         "model": "text-embedding-3-small",
         "input": ["A query about documents.", "Documents answer the query."],
         "dimensions": 8,
         "encoding_format": "float",
         "user": "molto-public-embedding-fixture",
     },
-    "batch-base64": {
+    "batch_base64": {
         "model": "text-embedding-3-small",
         "input": ["A query about documents.", "Documents answer the query."],
         "dimensions": 8,
         "encoding_format": "base64",
     },
-    "token-array-float": {
+    "token_array_float": {
         "model": "text-embedding-3-small",
         "input": [9906, 1917],
         "dimensions": 8,
         "encoding_format": "float",
     },
-    "token-batch-base64": {
+    "token_batch_base64": {
         "model": "text-embedding-3-small",
         "input": [[9906, 1917], [791, 407]],
         "dimensions": 8,
         "encoding_format": "base64",
     },
-    "default-dimensions": {
+    "default_dimensions": {
         "model": "text-embedding-3-small",
         "input": "A small public recording.",
     },
-    "invalid-dimensions": {
+    "invalid_dimensions": {
         "model": "text-embedding-3-small",
         "input": "A small public recording.",
         "dimensions": 0,
         "encoding_format": "float",
     },
-    "missing-model": {
+    "model_not_found": {
         "model": "molto-missing-embedding-model",
         "input": "A small public recording.",
         "encoding_format": "float",
@@ -104,10 +105,10 @@ OPENAI_RECORDED = {
 
 # The exact wire bodies that Molto's translated routes send. They are posted with httpx,
 # because the Voyage SDK always requests base64 and so cannot send a float request.
-# Each `context-length` request uses a model with a short context window,
+# Each `context_length_exceeded` request uses a model with a short context window,
 # so that the over-length input keeps the cassette small.
 COHERE_RECORDED = {
-    "single-query": {
+    "single_query": {
         "model": "embed-v4.0",
         "texts": QUERY,
         "input_type": "search_query",
@@ -115,7 +116,7 @@ COHERE_RECORDED = {
         "output_dimension": DIMENSIONS,
         "truncate": "NONE",
     },
-    "batch-document": {
+    "batch_document": {
         "model": "embed-v4.0",
         "texts": DOCUMENTS,
         "input_type": "search_document",
@@ -123,7 +124,7 @@ COHERE_RECORDED = {
         "output_dimension": DIMENSIONS,
         "truncate": "NONE",
     },
-    "batch-base64": {
+    "batch_base64": {
         "model": "embed-v4.0",
         "texts": DOCUMENTS,
         "input_type": "search_document",
@@ -147,19 +148,19 @@ COHERE_RECORDED = {
         "output_dimension": DIMENSIONS,
         "truncate": "START",
     },
-    "invalid-model": {
+    "model_not_found": {
         "model": "molto-invalid-embedding-model",
         "texts": ["Hello"],
         "input_type": "search_query",
         "embedding_types": ["float"],
     },
-    "invalid-key": {
+    "invalid_api_key": {
         "model": "embed-v4.0",
         "texts": ["Hello"],
         "input_type": "search_query",
         "embedding_types": ["float"],
     },
-    "context-length": {
+    "context_length_exceeded": {
         "model": "embed-english-v3.0",  # 512 tokens
         "texts": [" ".join(["Hello"] * 600)],
         "input_type": "search_query",
@@ -168,14 +169,14 @@ COHERE_RECORDED = {
     },
 }
 VOYAGE_RECORDED = {
-    "single-default": {
+    "single_default": {
         "model": "voyage-4-lite",
         "input": QUERY[0],
         "output_dimension": DIMENSIONS,
         "output_dtype": "float",
         "truncation": False,
     },
-    "single-query": {
+    "single_query": {
         "model": "voyage-4-lite",
         "input": QUERY[0],
         "input_type": "query",
@@ -183,7 +184,7 @@ VOYAGE_RECORDED = {
         "output_dtype": "float",
         "truncation": False,
     },
-    "batch-document": {
+    "batch_document": {
         "model": "voyage-4-lite",
         "input": DOCUMENTS,
         "input_type": "document",
@@ -191,7 +192,7 @@ VOYAGE_RECORDED = {
         "output_dtype": "float",
         "truncation": False,
     },
-    "batch-base64": {
+    "batch_base64": {
         "model": "voyage-4-lite",
         "input": DOCUMENTS,
         "input_type": "document",
@@ -200,13 +201,13 @@ VOYAGE_RECORDED = {
         "encoding_format": "base64",
         "truncation": False,
     },
-    "invalid-model": {
+    "model_not_found": {
         "model": "molto-invalid-embedding-model",
         "input": "Hello",
         "output_dtype": "float",
     },
-    "invalid-key": {"model": "voyage-4-lite", "input": "Hello", "output_dtype": "float"},
-    "context-length": {
+    "invalid_api_key": {"model": "voyage-4-lite", "input": "Hello", "output_dtype": "float"},
+    "context_length_exceeded": {
         "model": "voyage-2",  # 4,000 tokens
         "input": " ".join(["Hello"] * 4500),
         "output_dtype": "float",
@@ -287,7 +288,7 @@ def record_provider(
 
 
 def post(path: str, key: str, body: dict) -> Callable[[str], object]:
-    """Send `body` unchanged. A key is not sent for the `invalid-key` scenarios."""
+    """Send `body` unchanged. A key is not sent for the `invalid_api_key` scenarios."""
     return lambda base: httpx.post(
         f"{base}{path}", json=body, headers={"authorization": f"Bearer {key}"}, timeout=60
     )
@@ -299,6 +300,20 @@ def paced(call: Callable[[str], object]) -> Callable[[str], object]:
         return call(base)
 
     return wait_then_call
+
+
+# Each request in these scenarios is meant to fail, so its cassettes go under `errors/`.
+ERROR_SCENARIOS = {
+    "invalid_api_key",
+    "model_not_found",
+    "context_length_exceeded",
+    "invalid_dimensions",
+}
+
+
+def recorded_path(name: str, filename: str) -> Path:
+    """The cassette path of a `recorded` set scenario: under `errors/` or `recorded/`."""
+    return Path("errors" if name in ERROR_SCENARIOS else "recorded", name, filename)
 
 
 def openai_calls(sets: list[str], key: str) -> dict[Path, Callable[[str], object]]:
@@ -322,7 +337,7 @@ def openai_calls(sets: list[str], key: str) -> dict[Path, Callable[[str], object
             )
     if "recorded" in sets:
         for name, arguments in OPENAI_RECORDED.items():
-            calls[Path("recorded", "openai", f"{name}.yaml")] = create(arguments)
+            calls[recorded_path(name, "openai-embeddings.yaml")] = create(arguments)
     return calls
 
 
@@ -348,8 +363,8 @@ def cohere_calls(sets: list[str], key: str) -> dict[Path, Callable[[str], object
             )
     if "recorded" in sets:
         for name, body in COHERE_RECORDED.items():
-            calls[Path("recorded", "cohere", f"{name}.yaml")] = post(
-                "/v2/embed", PLACEHOLDER_KEY if name == "invalid-key" else key, body
+            calls[recorded_path(name, "cohere-cohere_embed.yaml")] = post(
+                "/v2/embed", PLACEHOLDER_KEY if name == "invalid_api_key" else key, body
             )
     return calls
 
@@ -380,8 +395,8 @@ def voyage_calls(sets: list[str], key: str) -> dict[Path, Callable[[str], object
                 )
     if "recorded" in sets:
         for name, body in VOYAGE_RECORDED.items():
-            calls[Path("recorded", "voyageai", f"{name}.yaml")] = paced(
-                post("/v1/embeddings", PLACEHOLDER_KEY if name == "invalid-key" else key, body)
+            calls[recorded_path(name, "voyageai-voyage_embeddings.yaml")] = paced(
+                post("/v1/embeddings", PLACEHOLDER_KEY if name == "invalid_api_key" else key, body)
             )
     return calls
 
