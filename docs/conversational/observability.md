@@ -62,7 +62,7 @@ Applications do not need an OpenAI or Anthropic SDK instrumentor for Molto calls
 
 ## Span contract
 
-The span follows the [GenAI semantic conventions](https://github.com/open-telemetry/semantic-conventions-genai/blob/main/docs/gen-ai/client-inference.md) for inference spans. Those conventions have Development status, so attribute keys may still change upstream.
+The span follows the [GenAI semantic conventions](https://github.com/open-telemetry/semantic-conventions-genai/blob/main/docs/gen-ai/client-inference.md) for inference spans. Those conventions have Development status, so attribute keys may still change upstream. Attributes for things the conventions do not cover, such as the route and protocols, use Molto's own `molto.*` keys.
 
 | Property | Value                                                                                                                               |
 | -------- | ----------------------------------------------------------------------------------------------------------------------------------- |
