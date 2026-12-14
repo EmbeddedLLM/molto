@@ -114,6 +114,27 @@ def chat_thought_state(
     return marked, signature
 
 
+def chat_redacted_thinking(extra: Any, namespace: str | None) -> tuple[list[str], Any]:
+    """Split the redacted thinking payloads from an assistant message's `extra_content`.
+
+    Returns the payloads in block order, and the remaining `extra_content` for `chat_thought_state`.
+    Only the assistant message carries this key, so every other attachment still rejects it.
+    """
+    extension = extra.get(namespace) if namespace and isinstance(extra, dict) else None
+    if not isinstance(extension, dict) or "redacted_thinking" not in extension:
+        return [], extra
+    payloads = extension["redacted_thinking"]
+    if not isinstance(payloads, list) or not all(
+        isinstance(payload, str) and payload for payload in payloads
+    ):
+        raise UnsupportedInput(
+            f"Chat Completions extra_content.{namespace}.redacted_thinking "
+            "must be a list of nonempty strings."
+        )
+    remaining = {key: value for key, value in extension.items() if key != "redacted_thinking"}
+    return payloads, {**extra, namespace: remaining}
+
+
 # Provider-namespaced continuation state, such as Gemini's `google` key,
 # retained at its original attachment. Translation reads only the namespace that
 # `extra_content_namespace` selects and rejects any other key.

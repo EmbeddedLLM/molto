@@ -243,8 +243,9 @@ class ResponseInputMessageParam(SDKResponseInputMessageParam):
 # `input_file` parts. Native passthrough does not require this validation.
 # Only five items are replaced: the two message wrappers re-point their content
 # lists at the detail-optional image, and compatible providers also omit IDs
-# from reasoning and output-history items. Output history also accepts cache
-# markers supported by the live API and Anthropic citation state; search history
+# from reasoning and output-history items. Reasoning items also accept the
+# `extra_content.anthropic` marker for redacted thinking. Output history also accepts
+# cache markers supported by the live API and Anthropic citation state; search history
 # retains Anthropic source state. Translatability is enforced by the adapter.
 _REPLACED_SDK_INPUT_ITEMS = {
     EasyInputMessageParam,

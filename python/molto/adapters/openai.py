@@ -68,6 +68,7 @@ from molto.types.openai_chat_completions import (
     OpenAIChatCompletionsResponse,
     OpenAIChatCompletionsStreamChunk,
     chat_reasoning_text,
+    chat_redacted_thinking,
     chat_thought_state,
 )
 from molto.types.openai_responses import (
@@ -1286,9 +1287,10 @@ class OpenAIChatCompletionsAdapter(
         if role == "assistant":
             items: list[Thinking | TextOutput | ToolCall] = []
             namespace = self._capabilities.extra_content_namespace
-            marked, signature = chat_thought_state(
-                message.get("extra_content"), namespace, history=True
+            redacted, extra_content = chat_redacted_thinking(
+                message.get("extra_content"), namespace
             )
+            marked, signature = chat_thought_state(extra_content, namespace, history=True)
             reasoning = chat_reasoning_text(
                 self._capabilities.chat_reasoning_field,
                 message.get("reasoning"),
@@ -1308,6 +1310,12 @@ class OpenAIChatCompletionsAdapter(
             )
             if reasoning or (signature and not trailing_signature):
                 items.append(self._classify_thinking(reasoning or "", signature=signature))
+            # A Chat message has no block order, so the redacted blocks take one fixed position:
+            # after the message's reasoning text, and before its text and tool calls.
+            items.extend(
+                Thinking(content="", summary="", signature=payload, redacted=True)
+                for payload in redacted
+            )
             for index, part in enumerate(text_parts):
                 extra = content[index].get("extra_content") if isinstance(content, list) else None
                 part_marked, part_signature = chat_thought_state(extra, namespace, history=True)
@@ -1513,11 +1521,24 @@ class OpenAIChatCompletionsAdapter(
                 # in the stream instead of waiting for deltas that may not exist.
                 if isinstance(normalized_event.part, Thinking):
                     part = normalized_event.part
-                    # Chat has one message-level signature and no field for the block type.
-                    # Projecting redacted blocks as signatures keeps only the last payload,
-                    # so replay cannot return the blocks that the provider issued.
                     if part.redacted:
-                        raise ValueError("Chat Completions cannot preserve redacted thinking.")
+                        if not namespace:
+                            raise ValueError(
+                                "Chat Completions cannot preserve redacted thinking "
+                                "without extra_content_namespace."
+                            )
+                        # The signature field holds one string and no block type,
+                        # so it would keep only the last redacted block.
+                        # A list under its own key keeps every block: each chunk carries one payload,
+                        # and SDK collection appends list entries where it would join strings.
+                        delta = {
+                            "extra_content": {namespace: {"redacted_thinking": [part.signature]}}
+                        }
+                        if not initial_chunk_sent:
+                            initial_chunk_sent = True
+                            delta = {"role": "assistant", "content": None, **delta}
+                        yield delta_chunk(response_start, delta)
+                        continue
                     selection = thinking_parts[normalized_event.index] = ReasoningTextStream()
                     start_text = selection.text(part.content, part.summary)
                     remember_signature(normalized_event.index, selection, part.signature)
@@ -1638,7 +1659,12 @@ class OpenAIChatCompletionsAdapter(
                     continue
                 if not isinstance(normalized_event.part, (Thinking, TextOutput, ToolCall)):
                     raise ValueError(f"Unsupported output part: {type(normalized_event.part)}")
-                if isinstance(normalized_event.part, Thinking):
+                # A redacted block was emitted complete at its start.
+                # Its payload is not a signature, so it must not reach the signature state.
+                if (
+                    isinstance(normalized_event.part, Thinking)
+                    and not normalized_event.part.redacted
+                ):
                     part = normalized_event.part
                     selection = thinking_parts.pop(normalized_event.index, ReasoningTextStream())
                     tail = selection.text(part.content, part.summary, snapshot=True)

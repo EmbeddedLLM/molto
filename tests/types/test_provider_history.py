@@ -10,6 +10,7 @@ from pydantic import ValidationError
 from molto.types.exceptions import UnsupportedInput
 from molto.types.openai_chat_completions import (
     OpenAIChatCompletionsCreateRequest,
+    chat_redacted_thinking,
     chat_thought_state,
 )
 from molto.types.openai_responses import OpenAIResponsesCreateRequest
@@ -163,6 +164,29 @@ def test_history_rejects_extra_content_outside_the_configured_namespace(extra, n
     """
     with pytest.raises(UnsupportedInput, match="extra_content cannot be translated"):
         chat_thought_state(extra, namespace, history=True)
+
+
+def test_redacted_thinking_payloads_follow_the_configured_namespace():
+    """Ensures the payload list is split only from the configured namespace.
+
+    Under any other namespace the key stays in place, so history validation rejects it.
+    """
+    extra = {"acme": {"thought_signature": "sig", "redacted_thinking": ["first", "second"]}}
+    assert chat_redacted_thinking(extra, "acme") == (
+        ["first", "second"],
+        {"acme": {"thought_signature": "sig"}},
+    )
+    for namespace in ("other", None):
+        assert chat_redacted_thinking(extra, namespace) == ([], extra)
+        with pytest.raises(UnsupportedInput, match="extra_content cannot be translated"):
+            chat_thought_state(extra, namespace, history=True)
+
+
+@pytest.mark.parametrize("payloads", ["data", [""], [1], [["data"]], None])
+def test_redacted_thinking_payloads_must_be_nonempty_strings(payloads):
+    """Ensures a malformed payload list fails instead of reaching Anthropic as blocks."""
+    with pytest.raises(UnsupportedInput, match="redacted_thinking must be a list"):
+        chat_redacted_thinking({"acme": {"redacted_thinking": payloads}}, "acme")
 
 
 def test_openrouter_reasoning_format_round_trips_sdk_history():

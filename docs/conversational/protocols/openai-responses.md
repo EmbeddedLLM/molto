@@ -313,7 +313,7 @@ Responses has no standard field that separates redacted reasoning from other enc
 - Keep the upstream destination and provider fixed. Molto does not restrict the route: translated Messages restores the block for any provider, native Responses forwards the item unchanged, and the provider decides whether to accept it. A translated Chat Completions route raises `UnsupportedInput` before transport, with or without an `extra_content_namespace`.
 - On translated routes, unknown marker keys and values fail request validation. A marked item that also has summary or raw reasoning text, or that has no `encrypted_content`, is rejected.
 
-If a client drops the marker but keeps `encrypted_content`, Molto cannot identify the item as redacted. It then sends a `thinking` block with empty text and that value as the `signature`. Anthropic does not document that it accepts this form, so clients must keep the marker.
+If a client drops the marker but keeps `encrypted_content`, Molto cannot identify the item as redacted. It then sends a `thinking` block with empty text and that value as the `signature`. Molto cannot reject the unmarked item before transport, because signature-only reasoning from other issuers has the same shape on a translated Messages route, such as OpenAI encrypted reasoning and Gemini thought signatures. Anthropic does not document that it accepts this form, and a provider error for this request does not mention the marker, so clients must keep the marker.
 
 An [independent continuation recording](../../../tests/cassettes/README.md#anthropic-redacted-thinking-recordings) confirms HTTP `200` with `end_turn` after replaying three redacted blocks through this extension.
 

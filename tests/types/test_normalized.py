@@ -471,6 +471,7 @@ def test_redacted_thinking_rejects_text_and_missing_state(values: dict) -> None:
 
 
 def test_thinking_keeps_protocol_specific_valid_states() -> None:
+    """Ensures thinking accepts each valid state: summary-only, signature-only, and redacted."""
     assert Thinking(content="", summary="summary").signature is None
     assert Thinking(content="", summary="", signature="opaque-state").signature == "opaque-state"
     assert not Thinking(content="", summary="", signature="opaque-state").redacted

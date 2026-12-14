@@ -6,6 +6,7 @@ import pytest
 from anthropic import BadRequestError as AnthropicBadRequestError
 from httpx import AsyncClient, MockTransport, Request, Response
 from openai import BadRequestError as OpenAIBadRequestError
+from openai.types.chat import ChatCompletion
 from openai.types.responses import Response as OpenAIResponse
 
 from molto import Molto
@@ -40,6 +41,17 @@ def _responses_body(stream: bool):
         ],
         "max_output_tokens": native["max_tokens"],
         "reasoning": {"effort": native["output_config"]["effort"]},
+        "stream": stream,
+    }
+
+
+def _chat_body(stream: bool):
+    native = _read_cassette(REDACTED)["request"]["body"]
+    return {
+        "model": native["model"],
+        "messages": [{"role": "user", "content": native["messages"][0]["content"][0]["text"]}],
+        "max_completion_tokens": native["max_tokens"],
+        "reasoning_effort": native["output_config"]["effort"],
         "stream": stream,
     }
 
@@ -185,33 +197,138 @@ async def test_redacted_reasoning_metadata_reaches_other_upstream_routes(
 
 
 @pytest.mark.parametrize("stream", [True, False])
-@pytest.mark.parametrize("namespace", [None, "anthropic"])
-async def test_recorded_redacted_thinking_is_rejected_by_chat_completions(
-    namespace: str | None, stream: bool
-):
-    """Ensures Chat Completions output rejects redacted thinking with or without a namespace.
+async def test_recorded_redacted_thinking_requires_a_chat_namespace(stream: bool):
+    """Ensures Chat Completions output rejects redacted thinking without a namespace.
 
-    A namespace gives Chat one message-level signature. Without the rejection,
-    the recorded blocks lose their type and all payloads except the last.
+    Chat has no standard field for opaque reasoning state.
+    The `extra_content_namespace` selects where it goes, as it does for signatures.
     """
-    native = _read_cassette(REDACTED)["request"]["body"]
-    body = {
-        "model": native["model"],
-        "messages": [{"role": "user", "content": native["messages"][0]["content"][0]["text"]}],
-        "max_completion_tokens": native["max_tokens"],
-        "reasoning_effort": native["output_config"]["effort"],
-        "stream": stream,
-    }
     async with _get_http_client([REDACTED], "messages") as http_client:
-        with pytest.raises(ValueError, match="cannot preserve redacted thinking"):
+        with pytest.raises(ValueError, match="redacted thinking without extra_content_namespace"):
             result = await Molto(http_client=http_client).chat_completions(
-                body=body,
-                endpoint="messages",
-                api_key="test-api-key",
-                extra_content_namespace=namespace,
+                body=_chat_body(stream), endpoint="messages", api_key="test-api-key"
             )
             if stream:
                 _ = [chunk async for chunk in result]
+
+
+@pytest.mark.parametrize("stream", [True, False])
+async def test_recorded_redacted_thinking_translates_to_chat_extension(stream: bool):
+    """Ensures every `redacted_thinking` block reaches the Chat message, in order.
+
+    Guards against projecting the blocks as signatures.
+    The signature field holds one string, so it kept only the last recorded payload.
+    """
+    reference = collect_sdk_response("messages", await _sdk_events(REDACTED))
+    data = await _redacted_data()
+    async with _get_http_client([REDACTED], "messages") as http_client:
+        result = await Molto(http_client=http_client).chat_completions(
+            body=_chat_body(stream),
+            endpoint="messages",
+            api_key="test-api-key",
+            extra_content_namespace="anthropic",
+        )
+        if stream:
+            chunks = [chunk async for chunk in result]
+            assert_stream_lifecycle("chat/completions", chunks)
+            # Each block arrives complete, so each chunk carries one whole payload.
+            assert [
+                chunk.choices[0].delta.model_dump(exclude_none=True)
+                for chunk in chunks[: len(data)]
+            ] == [
+                {
+                    **({} if index else {"role": "assistant"}),
+                    "extra_content": {"anthropic": {"redacted_thinking": [payload]}},
+                }
+                for index, payload in enumerate(data)
+            ]
+            result = collect_sdk_response("chat/completions", chunks)
+
+    assert result.choices[0].message.model_dump(exclude_none=True) == {
+        "role": "assistant",
+        "content": reference.content[-1].text,
+        "extra_content": {"anthropic": {"redacted_thinking": data}},
+    }
+    assert result.id == reference.id
+    assert result.model == reference.model
+    assert result.choices[0].finish_reason == "stop" and reference.stop_reason == "end_turn"
+    assert result.usage.completion_tokens == reference.usage.output_tokens
+
+
+@pytest.mark.parametrize("stream", [True, False])
+async def test_recorded_chat_redacted_history_restores_native_blocks(stream: bool):
+    """Ensures replayed Chat history sends the original `redacted_thinking` blocks to Anthropic."""
+    followup_reference = collect_sdk_response("messages", await _sdk_events(CONTINUATION))
+    native_followup = _read_cassette(CONTINUATION)["request"]["body"]
+    requests = []
+    body = _chat_body(stream)
+    async with _get_http_client(
+        [REDACTED, CONTINUATION], "messages", requests=requests
+    ) as http_client:
+        molto = Molto(http_client=http_client)
+
+        async def complete() -> ChatCompletion:
+            result = await molto.chat_completions(
+                body=body,
+                endpoint="messages",
+                api_key="test-api-key",
+                extra_content_namespace="anthropic",
+            )
+            if stream:
+                result = collect_sdk_response(
+                    "chat/completions", [chunk async for chunk in result]
+                )
+            return result
+
+        # A caller can persist the SDK response as JSON and append its message
+        # later; both SDK loading and Molto request validation must retain state.
+        restored = ChatCompletion.model_validate_json(
+            (await complete()).model_dump_json(exclude_none=True)
+        )
+        body["messages"] = [
+            *body["messages"],
+            restored.choices[0].message.model_dump(exclude_none=True),
+            {"role": "user", "content": native_followup["messages"][-1]["content"][0]["text"]},
+        ]
+        result = await complete()
+
+    assert len(requests) == 2
+    assert json_loads(requests[1].content) == native_followup
+    assert result.choices[0].message.content == followup_reference.content[-1].text
+
+
+@pytest.mark.parametrize("stream", [True, False])
+async def test_chat_redacted_history_is_rejected_for_responses_upstream(stream: bool):
+    """Ensures Chat history with redacted thinking fails before transport to a Responses upstream.
+
+    Without the rejection, the Anthropic payload reaches that upstream
+    as the `encrypted_content` of an ordinary reasoning item.
+    """
+    body = _chat_body(stream)
+    body["messages"] = [
+        *body["messages"],
+        {
+            "role": "assistant",
+            "content": "Answer",
+            "extra_content": {"anthropic": {"redacted_thinking": await _redacted_data()}},
+        },
+        {"role": "user", "content": "Continue"},
+    ]
+    requests = []
+
+    def handle(request: Request) -> Response:
+        requests.append(request)
+        return _fail_on_http(request)
+
+    async with AsyncClient(transport=MockTransport(handle)) as http_client:
+        with pytest.raises(UnsupportedInput, match="Responses cannot represent redacted"):
+            await Molto(http_client=http_client).chat_completions(
+                body=body,
+                endpoint="responses",
+                api_key="test-api-key",
+                extra_content_namespace="anthropic",
+            )
+    assert requests == []
 
 
 @pytest.mark.parametrize("stream", [True, False])

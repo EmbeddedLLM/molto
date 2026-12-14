@@ -228,6 +228,33 @@ The provider or model renderer can still merge, move, or reinterpret accepted wi
 
 Chat has one reasoning text field per message. Apps can configure the field name and signature extension independently of classification. The [reasoning guide](../reasoning.md) describes streaming selection, continuation, and SDK accumulation across signature runs.
 
+### Redacted thinking
+
+`Molto.chat_completions(endpoint="messages")` puts the `redacted_thinking` blocks that the Messages upstream returns in a list on the assistant message. The call must set an `extra_content_namespace`, which names the key:
+
+```json
+{
+  "role": "assistant",
+  "content": "<answer text>",
+  "extra_content": {
+    "anthropic": {
+      "redacted_thinking": ["<data of block 1>", "<data of block 2>"]
+    }
+  }
+}
+```
+
+The list is a Molto extension, because Chat has no standard field for these blocks. They do not appear in the reasoning text field. They also do not use `thought_signature`: that field holds one string and no block type, so it would keep only the last block.
+
+- A stream sends each block in its own chunk, as a list with one payload. The OpenAI SDK appends list entries when it collects a stream. A client that reads raw chunks must append them in the same way.
+- Without an `extra_content_namespace`, output with redacted thinking raises `ValueError`, as signed reasoning does.
+- Replay the assistant message with its `extra_content` unchanged. On the next request, Molto sends one `{"type": "redacted_thinking", "data": ...}` block for each payload, in list order.
+- A Chat message has no block order. Molto puts the blocks after the reasoning text of the message, and before its text and tool calls. A response with another order, such as a `redacted_thinking` block before a `thinking` block, does not return to Anthropic in its original order. No recording contains such a response.
+- Only the assistant message accepts the key, and its value must be a list of nonempty strings. Text parts and tool calls reject it.
+- The payload is Anthropic state. A Responses upstream rejects this history with `UnsupportedInput` before transport. Native Chat passthrough forwards the message unchanged, and the provider decides whether to accept it.
+
+For the recorded conversation, the Chat route builds the same continuation request that Anthropic accepted in the [independent continuation recording](../../../tests/cassettes/README.md#anthropic-redacted-thinking-recordings). No live request was made through the Chat route.
+
 ### Tools and tool results
 
 Function definitions preserve their portable schema fields. Named selection maps to a named target function or tool, `required` maps to Messages `any`, and parallel-call control maps to each target's native setting. Tool-call IDs are portable call identities; they must not be confused with Responses output-item IDs, which are a separate structure. When Responses history is projected to Chat, those output-item IDs are accepted and omitted under the documented identity-metadata exception. The separate cache-key omission applies only to Messages upstreams.
@@ -307,7 +334,7 @@ For representable output, translated Chat retains answer text and inline links w
 These are implementation gaps rather than inherent claims about the Chat protocol:
 
 - Translated Chat requests reject `n`, so Molto never requests multiple choices. An upstream Chat stream that still returns them, for example through `extra_body`, is read only from `choices[0]`; additional choices are not rejected and are lost.
-- Signed reasoning uses the configured `extra_content_namespace`. Each choice has one message-level signature field when the SDK collects a response. Anthropic redacted thinking is rejected in output and in history, with or without a namespace, because that field cannot keep several blocks or their type.
+- Signed reasoning uses the configured `extra_content_namespace`. Each choice has one message-level signature field when the SDK collects a response. Anthropic [redacted thinking](#redacted-thinking) uses a separate list under the same namespace. The list keeps every block, but not its position among `thinking` blocks.
 - Refusals, hosted tools other than basic web search, structured output, moderation, non-web annotations, image output, audio, prediction output, and log probabilities are not carried through the normalized path. Hosted-search structured annotations are deliberately omitted from translated Chat output.
 - Chat text chunks therefore use `logprobs=None`, even when another protocol could theoretically represent compatible token log probabilities.
 - Chat has no normalized per-part status. Target lifecycle and status fields are synthesized where required, and pauses map to `finish_reason="length"`; other terminal reasons without an exact Chat mapping become `finish_reason="stop"`.

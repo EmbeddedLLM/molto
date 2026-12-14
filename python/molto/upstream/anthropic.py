@@ -411,6 +411,11 @@ class MessagesClient(
             if isinstance(item, Thinking) and item.redacted:
                 blocks.append({"type": "redacted_thinking", "data": item.signature})
             elif isinstance(item, Thinking):
+                # A redacted Responses item whose `extra_content.anthropic` marker was dropped
+                # arrives here as a signature with no text. It cannot be rejected,
+                # because OpenAI encrypted reasoning and Gemini thought signatures
+                # reach this branch in the same shape.
+                # Anthropic may therefore return an error that does not name the missing marker.
                 block = {"type": "thinking", "thinking": item.content or item.summary}
                 if item.signature:
                     block["signature"] = item.signature

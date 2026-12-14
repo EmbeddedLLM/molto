@@ -1808,6 +1808,91 @@ async def test_chat_reasoning_run_signatures_and_collection(raw_first):
     assert message.tool_calls[0].extra_content == extra("tool-final")
 
 
+async def test_chat_carries_redacted_thinking_beside_signed_reasoning():
+    """Ensures redacted blocks keep every payload and stay out of the signature state.
+
+    Guards against a payload becoming the `thought_signature` of the next tool call.
+    The history position is fixed: after the reasoning text, before text and tool calls.
+    Synthetic: no recording has `thinking` and `redacted_thinking` blocks together.
+    """
+    capabilities = ClientCapabilities(
+        thinking="summary",
+        chat_reasoning_field="reasoning_content",
+        extra_content_namespace="issuer",
+    )
+    adapter, request = _chat_adapter(capabilities)
+    parts = [
+        Thinking(content="", summary="thought", signature="sig"),
+        Thinking(content="", summary="", signature="first", redacted=True),
+        Thinking(content="", summary="", signature="second", redacted=True),
+        ToolCall(tool_call_id="call1", tool_name="lookup", args="{}"),
+    ]
+    events = [_CHAT_START]
+    for index, part in enumerate(parts):
+        events += [PartStartEvent(index=index, part=part), PartEndEvent(index=index, part=part)]
+    chunks = [
+        chunk async for chunk in adapter.project_events(_stream(*events, _RESPONSE_END), request)
+    ]
+    assert [chunk.choices[0].delta.model_dump(exclude_none=True) for chunk in chunks] == [
+        {"role": "assistant", "reasoning_content": "thought"},
+        {"extra_content": {"issuer": {"redacted_thinking": ["first"]}}},
+        {"extra_content": {"issuer": {"redacted_thinking": ["second"]}}},
+        {"extra_content": {"issuer": {"thought_signature": "sig"}}},
+        {
+            "tool_calls": [
+                {
+                    "index": 0,
+                    "id": "call1",
+                    "type": "function",
+                    "function": {"name": "lookup", "arguments": "{}"},
+                }
+            ]
+        },
+        {},
+    ]
+    result = await adapter.project_response(_stream(*chunks), request)
+    message = result.choices[0].message.model_dump(exclude_none=True)
+    assert message["extra_content"] == {
+        "issuer": {"redacted_thinking": ["first", "second"], "thought_signature": "sig"}
+    }
+    # The collected call keeps the stream-only `index`, which the request schema rejects.
+    del message["tool_calls"][0]["index"]
+    history = OpenAIChatCompletionsAdapter(capabilities).normalize_request(
+        OpenAIChatCompletionsCreateRequest(model="m", messages=[message])
+    )
+    assert history.input == [AssistantInput(content=parts)]
+
+
+def test_chat_rejects_redacted_thinking_on_a_tool_call():
+    """Ensures only the assistant message carries redacted payloads.
+
+    A tool call has no position for a block, so its payload would be dropped.
+    """
+    capabilities = ClientCapabilities(
+        thinking="summary",
+        chat_reasoning_field="reasoning_content",
+        extra_content_namespace="issuer",
+    )
+    request = OpenAIChatCompletionsCreateRequest(
+        model="m",
+        messages=[
+            {
+                "role": "assistant",
+                "tool_calls": [
+                    {
+                        "id": "call1",
+                        "type": "function",
+                        "function": {"name": "lookup", "arguments": "{}"},
+                        "extra_content": {"issuer": {"redacted_thinking": ["data"]}},
+                    }
+                ],
+            }
+        ],
+    )
+    with pytest.raises(UnsupportedInput, match="extra_content cannot be translated"):
+        OpenAIChatCompletionsAdapter(capabilities).normalize_request(request)
+
+
 @pytest.mark.parametrize(
     "part_fields",
     [
