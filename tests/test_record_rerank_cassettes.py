@@ -38,6 +38,6 @@ def test_invalid_key_scenarios_never_send_a_real_key(monkeypatch):
     planned = record_rerank_cassettes.calls(
         "cohere", "/v2/rerank", record_rerank_cassettes.COHERE_RECORDED, "real-key"
     )
-    keys = {path.stem: key for path, key in planned.items()}
-    assert keys.pop("invalid-key") == record_rerank_cassettes.PLACEHOLDER_KEY
+    keys = {path.parent.name: key for path, key in planned.items()}
+    assert keys.pop("invalid_api_key") == record_rerank_cassettes.PLACEHOLDER_KEY
     assert set(keys.values()) == {"real-key"}

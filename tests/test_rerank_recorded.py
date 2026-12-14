@@ -31,9 +31,9 @@ async def _rerank(provider, body, cassette, seen):
     [
         (provider, scenario)
         for provider in BASE_URLS
-        for scenario in ["default", "top-n", "duplicates", "max-tokens-per-doc"]
+        for scenario in ["default", "top_n", "duplicates", "max_tokens_per_doc"]
     ]
-    + [("cohere", "over-limit"), ("vllm", "top-n-zero")],
+    + [("cohere", "context_length_exceeded"), ("vllm", "top_n_zero")],
 )
 async def test_recorded_native_parity(provider, scenario, typed):
     """Ensures Molto returns exactly the Cohere v2 Rerank result that the provider sent.
@@ -57,12 +57,12 @@ async def test_recorded_native_parity(provider, scenario, typed):
 @pytest.mark.parametrize(
     ("provider", "scenario", "error_type", "cause_type"),
     [
-        ("cohere", "invalid-model", NotFoundError, ResourceNotFoundError),
-        ("cohere", "invalid-key", AuthenticationError, NormalizedAuthenticationError),
-        ("cohere", "top-n-zero", BadRequestError, None),
-        ("vllm", "invalid-model", NotFoundError, ResourceNotFoundError),
-        ("vllm", "invalid-key", AuthenticationError, NormalizedAuthenticationError),
-        ("vllm", "over-limit", BadRequestError, ContextLengthExceededError),
+        ("cohere", "model_not_found", NotFoundError, ResourceNotFoundError),
+        ("cohere", "invalid_api_key", AuthenticationError, NormalizedAuthenticationError),
+        ("cohere", "top_n_zero", BadRequestError, None),
+        ("vllm", "model_not_found", NotFoundError, ResourceNotFoundError),
+        ("vllm", "invalid_api_key", AuthenticationError, NormalizedAuthenticationError),
+        ("vllm", "context_length_exceeded", BadRequestError, ContextLengthExceededError),
     ],
 )
 async def test_recorded_native_errors(provider, scenario, error_type, cause_type):

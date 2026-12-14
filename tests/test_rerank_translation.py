@@ -67,9 +67,9 @@ def _public_body(wire):
     [
         (provider, scenario)
         for provider in ENDPOINTS
-        for scenario in ["default", "top-n", "duplicates"]
+        for scenario in ["default", "top_n", "duplicates"]
     ]
-    + [("jina", "over-limit")],
+    + [("jina", "context_length_exceeded")],
 )
 async def test_recorded_public_translation(provider, scenario):
     """Ensures translated results keep their order, indices, raw scores, ties, and usage.
@@ -98,11 +98,11 @@ async def test_recorded_public_translation(provider, scenario):
 @pytest.mark.parametrize(
     ("provider", "scenario", "error_type", "cause_type"),
     [
-        ("voyageai", "invalid-model", BadRequestError, None),
-        ("voyageai", "invalid-key", AuthenticationError, NormalizedAuthenticationError),
-        ("voyageai", "over-limit", BadRequestError, ContextLengthExceededError),
-        ("jina", "invalid-model", UnprocessableEntityError, None),
-        ("jina", "invalid-key", AuthenticationError, NormalizedAuthenticationError),
+        ("voyageai", "model_not_found", BadRequestError, None),
+        ("voyageai", "invalid_api_key", AuthenticationError, NormalizedAuthenticationError),
+        ("voyageai", "context_length_exceeded", BadRequestError, ContextLengthExceededError),
+        ("jina", "model_not_found", UnprocessableEntityError, None),
+        ("jina", "invalid_api_key", AuthenticationError, NormalizedAuthenticationError),
     ],
 )
 async def test_recorded_errors(provider, scenario, error_type, cause_type):
@@ -270,7 +270,7 @@ def _infinity_body(wire):
     return {"model": wire["model"], "query": wire["query"], "documents": wire["texts"]}
 
 
-@pytest.mark.parametrize("scenario", ["default", "duplicates", "invalid-model"])
+@pytest.mark.parametrize("scenario", ["default", "duplicates", "model_not_found"])
 async def test_infinity_recorded_public_translation(scenario):
     """Ensures Infinity's bare result array keeps its order, indices, raw scores, and ties.
 
@@ -311,8 +311,8 @@ async def test_infinity_top_n_keeps_the_best_results(top_n):
 @pytest.mark.parametrize(
     ("scenario", "error_type", "cause_type"),
     [
-        ("invalid-key", AuthenticationError, NormalizedAuthenticationError),
-        ("over-limit", APIStatusError, None),
+        ("invalid_api_key", AuthenticationError, NormalizedAuthenticationError),
+        ("context_length_exceeded", APIStatusError, None),
     ],
 )
 async def test_infinity_recorded_errors(scenario, error_type, cause_type):

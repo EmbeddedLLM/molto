@@ -39,7 +39,7 @@ Each supported `(provider, endpoint)` pair maps to an explicit client class in `
 
 ## Evidence and support matrix
 
-The captures under `tests/cassettes/rerank/recorded/` were recorded on 2026-12-10 using the same query and four documents across all five providers, with the most relevant document placed third so reordering is visible. Each capture establishes only the listed model and options, not every value the provider accepts.
+The captures under `tests/cassettes/rerank/`, in `recorded/` for successful scenarios and `errors/` for requests meant to fail, were recorded on 2026-12-10 using the same query and four documents across all five providers, with the most relevant document placed third so reordering is visible. Each capture establishes only the listed model and options, not every value the provider accepts.
 
 | Provider | Endpoint and route | Authentication | Model and version evidence | Covered boundary |
 | --- | --- | --- | --- | --- |

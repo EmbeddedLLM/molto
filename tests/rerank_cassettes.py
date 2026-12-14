@@ -6,11 +6,13 @@ from pathlib import Path
 import httpx
 import yaml
 
-RECORDED = Path(__file__).parent / "cassettes" / "rerank" / "recorded"
+CASSETTES = Path(__file__).parent / "cassettes" / "rerank"
 
 
 def load_recording(provider, scenario):
-    return yaml.safe_load((RECORDED / provider / f"{scenario}.yaml").read_text())
+    """Load a scenario's recording from `recorded/` or `errors/`, whichever holds it."""
+    (path,) = CASSETTES.glob(f"*/{scenario}/{provider}-*.yaml")
+    return yaml.safe_load(path.read_text())
 
 
 def replay_recording(recording, seen):

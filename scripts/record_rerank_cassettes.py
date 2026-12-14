@@ -11,7 +11,7 @@ uv run --extra test python -m scripts.record_rerank_cassettes \
 ```
 
 Hosted API keys come from Molto's `ENV_CONFIG`, which reads the environment and `.env`.
-Start both engines with `--api-key molto-engine-key`, so that the `invalid-key`
+Start both engines with `--api-key molto-engine-key`, so that the `invalid_api_key`
 scenarios can record a real authentication failure. That key is not a secret.
 
 Every request is the exact wire body that Molto sends, posted with httpx,
@@ -34,7 +34,7 @@ from scripts.record_embedding_cassettes import (
     record_provider,
 )
 
-OUTPUT_DIR = Path("tests/cassettes/rerank/recorded")
+OUTPUT_DIR = Path("tests/cassettes/rerank")
 # The engines are started with this key. It is not a secret.
 ENGINE_KEY = "molto-engine-key"
 ENGINE_MODEL = "BAAI/bge-reranker-base"  # 512 tokens
@@ -59,12 +59,12 @@ def _scenarios(model: str, top_n_field: str | None, extra: dict) -> dict[str, di
     scenarios = {
         "default": base,
         "duplicates": {**base, "documents": DUPLICATES},
-        "invalid-model": {**base, "model": "molto-invalid-rerank-model"},
-        "invalid-key": base,
-        "over-limit": {**base, "documents": [LONG_TEXT]},
+        "model_not_found": {**base, "model": "molto-invalid-rerank-model"},
+        "invalid_api_key": base,
+        "context_length_exceeded": {**base, "documents": [LONG_TEXT]},
     }
     if top_n_field is not None:
-        scenarios["top-n"] = {**base, top_n_field: 2}
+        scenarios["top_n"] = {**base, top_n_field: 2}
     return scenarios
 
 
@@ -73,8 +73,8 @@ def _cohere_v2(model: str) -> dict[str, dict]:
     base = {"model": model, "query": QUERY, "documents": DOCUMENTS}
     return {
         **_scenarios(model, "top_n", {}),
-        "max-tokens-per-doc": {**base, "max_tokens_per_doc": 4},
-        "top-n-zero": {**base, "top_n": 0},
+        "max_tokens_per_doc": {**base, "max_tokens_per_doc": 4},
+        "top_n_zero": {**base, "top_n": 0},
     }
 
 
@@ -82,7 +82,7 @@ COHERE_RECORDED = _cohere_v2("rerank-v3.5")
 VLLM_RECORDED = _cohere_v2(ENGINE_MODEL)
 # Voyage truncates over-long input by default; Molto's request asks it not to.
 VOYAGE_RECORDED = _scenarios("rerank-2.5-lite", "top_k", {})
-VOYAGE_RECORDED["over-limit"] |= {"truncation": False}
+VOYAGE_RECORDED["context_length_exceeded"] |= {"truncation": False}
 # Jina returns documents by default; Molto's translated request turns that off.
 JINA_RECORDED = _scenarios(
     "jina-reranker-v2-base-multilingual", "top_n", {"return_documents": False}
@@ -92,20 +92,38 @@ INFINITY_RECORDED = {
     name: {"model": body["model"], "query": body["query"], "texts": body["documents"]}
     for name, body in _scenarios(ENGINE_MODEL, None, {}).items()
 }
-# Infinity truncates by default, so the over-limit request turns that off.
+# Infinity truncates by default, so the context-length request turns that off.
 # Infinity rejects a request over 128000 characters before it counts tokens.
 # This shorter text still exceeds the engine model's 512-token context, so it reaches that check.
-INFINITY_RECORDED["over-limit"] |= {"texts": [" ".join(["Paris"] * 2000)], "truncate": False}
+INFINITY_RECORDED["context_length_exceeded"] |= {
+    "texts": [" ".join(["Paris"] * 2000)],
+    "truncate": False,
+}
+
+
+# Each request in these scenarios is meant to fail, so its cassettes go under `errors/`.
+# A provider that accepts the request still records into the same folder.
+ERROR_SCENARIOS = {"invalid_api_key", "model_not_found", "context_length_exceeded", "top_n_zero"}
+# The Molto endpoint each provider is recorded against, with `/` replaced by `_`.
+CASSETTE_ENDPOINTS = {
+    "cohere": "rerank",
+    "voyageai": "voyage_rerank",
+    "jina": "jina_rerank",
+    "infinity": "infinity_rerank",
+    "vllm": "rerank",
+}
 
 
 def calls(
     provider: str, path: str, recorded: dict[str, dict], key: str, *, pace: bool = False
 ) -> dict[Path, Callable[[str], object]]:
-    """Post each scenario, sending a placeholder key for `invalid-key`."""
+    """Post each scenario, sending a placeholder key for `invalid_api_key`."""
     result = {}
     for name, body in recorded.items():
-        call = post(path, PLACEHOLDER_KEY if name == "invalid-key" else key, body)
-        result[Path(provider, f"{name}.yaml")] = paced(call) if pace else call
+        call = post(path, PLACEHOLDER_KEY if name == "invalid_api_key" else key, body)
+        kind = "errors" if name in ERROR_SCENARIOS else "recorded"
+        cassette = Path(kind, name, f"{provider}-{CASSETTE_ENDPOINTS[provider]}.yaml")
+        result[cassette] = paced(call) if pace else call
     return result
 
 
