@@ -11,14 +11,14 @@ from molto import Molto
 from molto.configs import ENV_CONFIG, EnvConfig
 from molto.core import DUMMY_KEY
 from molto.providers import (
-    DEFAULT_PROVIDER_BY_ENDPOINT,
+    DEFAULT_LLM_PROVIDER,
     ClientCapabilities,
     model_reasoning_representation,
 )
 from molto.types.normalized import ModelResponseStreamEvent, NormalizedRequest
 from molto.upstream.anthropic import MessagesClient
 from molto.upstream.openai import OpenAIResponsesClient
-from molto.upstream.registry import CLIENTS
+from molto.upstream.registry import LLM_CLIENTS
 
 
 def test_registered_clients_declare_reasoning_classification() -> None:
@@ -28,7 +28,7 @@ def test_registered_clients_declare_reasoning_classification() -> None:
     OpenRouter and Bedrock's OpenAI-compatible protocols serve both kinds, so they
     classify by model name (`None`). Bedrock's Messages API serves only Claude.
     """
-    assert {pair: client.THINKING for pair, client in CLIENTS.items()} == {
+    assert {pair: client.THINKING for pair, client in LLM_CLIENTS.items()} == {
         ("openai", "responses"): "summary",
         ("openai", "chat/completions"): "summary",
         ("anthropic", "messages"): "summary",
@@ -117,7 +117,7 @@ def test_client_capabilities_are_immutable() -> None:
 
 
 def test_default_provider_is_separate_from_endpoint_selection() -> None:
-    assert DEFAULT_PROVIDER_BY_ENDPOINT == {
+    assert DEFAULT_LLM_PROVIDER == {
         "responses": "openai",
         "chat/completions": "openai",
         "messages": "anthropic",
@@ -176,7 +176,7 @@ def test_registered_clients_declare_their_credential() -> None:
     A self-hosted client that inherited a hosted parent's name would instead
     send that provider's real key to the caller's server.
     """
-    assert {pair: client.REQUIRED_API_KEY for pair, client in CLIENTS.items()} == {
+    assert {pair: client.REQUIRED_API_KEY for pair, client in LLM_CLIENTS.items()} == {
         ("openai", "responses"): "OPENAI_API_KEY",
         ("openai", "chat/completions"): "OPENAI_API_KEY",
         ("anthropic", "messages"): "ANTHROPIC_API_KEY",
@@ -198,7 +198,7 @@ def test_registered_clients_declare_their_credential() -> None:
 @pytest.mark.parametrize(
     "client_type",
     sorted(
-        {client for client in CLIENTS.values() if client.REQUIRED_API_KEY},
+        {client for client in LLM_CLIENTS.values() if client.REQUIRED_API_KEY},
         key=lambda client: client.__name__,
     ),
 )

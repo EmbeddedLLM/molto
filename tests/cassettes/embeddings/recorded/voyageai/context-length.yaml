@@ -1,0 +1,31 @@
+filename: 2026-12-09-01a25b2f-7473-7511-ad58-824a0c9d9555
+request:
+  body:
+    input: x
+    model: voyage-2
+    output_dtype: float
+    truncation: false
+  headers:
+    accept: '*/*'
+    accept-encoding: gzip, deflate
+    authorization: Bearer ***
+    connection: keep-alive
+    content-length: '27072'
+    content-type: application/json
+    user-agent: python-httpx/0.29.0
+  method: POST
+  path: /v1/embeddings
+  query_params: {}
+request_id: 01a25b2f-7473-7511-ad58-824a0c9d9555
+response:
+  body:
+    detail: Request to model 'voyage-2' failed. The example at index 0 in your batch
+      has too many tokens and does not fit into the model's context window of 4000
+      tokens. Please lower the number of tokens in the listed example(s) or use truncation.
+  headers:
+    content-length: '248'
+    content-type: application/json
+    x-request-id: 609674c1be4a22425bb6afea756069f0
+  status_code: 400
+timestamp: '2026-12-09T14:22:46.387410+00:00'
+upstream_url: https://api.voyageai.com/v1/embeddings

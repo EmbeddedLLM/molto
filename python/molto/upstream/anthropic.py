@@ -71,7 +71,7 @@ from molto.types.normalized import (
     WebSearchTool,
     WebSearchToolChoice,
 )
-from molto.upstream.base import BaseClient
+from molto.upstream.base import BaseLLMClient
 from molto.utils.io import json_dumps, json_loads
 from molto.utils.web_search import (
     citation_from_messages,
@@ -319,7 +319,7 @@ def _image_block(part: ImageUrlInput) -> dict[str, Any]:
 
 
 class MessagesClient(
-    BaseClient[
+    BaseLLMClient[
         AnthropicMessagesCreateRequest,
         AnthropicMessagesStreamEvent,
         AnthropicMessagesResponse,

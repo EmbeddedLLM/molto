@@ -13,9 +13,9 @@ from pydantic import SecretStr
 
 from molto import Molto
 from molto.configs import ENV_CONFIG, EnvConfig
-from molto.providers import Provider
+from molto.providers import LLMProvider
 from molto.types.exceptions import AuthenticationError
-from molto.upstream.registry import CLIENTS
+from molto.upstream.registry import LLM_CLIENTS
 from molto.utils.io import dumps_sse, json_loads, read_yaml
 from molto.utils.test import (
     assert_stream_lifecycle,
@@ -155,7 +155,7 @@ async def test_hosted_native_destination_auth_and_sdk_parity(
     """Ensures configured keys/default URLs and explicit overrides retain native SDK fidelity."""
     monkeypatch.setattr(
         ENV_CONFIG,
-        CLIENTS[provider, endpoint].REQUIRED_API_KEY.lower(),
+        LLM_CLIENTS[provider, endpoint].REQUIRED_API_KEY.lower(),
         SecretStr("configured-key"),
     )
     monkeypatch.setenv("OPENAI_API_KEY", "unrelated")
@@ -333,7 +333,7 @@ async def test_missing_provider_credentials_never_use_other_accounts(
 ):
     """Ensures unrelated environment keys cannot authorize any hosted route or result mode."""
     monkeypatch.setattr(
-        ENV_CONFIG, CLIENTS[provider, endpoint].REQUIRED_API_KEY.lower(), SecretStr("")
+        ENV_CONFIG, LLM_CLIENTS[provider, endpoint].REQUIRED_API_KEY.lower(), SecretStr("")
     )
     for name in (
         "OPENAI_API_KEY",
@@ -357,7 +357,9 @@ async def test_missing_provider_credentials_never_use_other_accounts(
     async with Molto(
         http_client=httpx.AsyncClient(transport=httpx.MockTransport(unexpected))
     ) as molto:
-        with pytest.raises(Exception, match=CLIENTS[provider, endpoint].REQUIRED_API_KEY) as error:
+        with pytest.raises(
+            Exception, match=LLM_CLIENTS[provider, endpoint].REQUIRED_API_KEY
+        ) as error:
             await getattr(molto, downstream)(
                 body, endpoint=endpoint, provider=provider, base_url=base
             )
@@ -375,14 +377,14 @@ async def test_direct_hosted_client_defaults_and_missing_credentials(
         kwargs = {}
         if provider == "bedrock":
             with pytest.raises(ValueError, match="explicit"):
-                CLIENTS[provider, endpoint](transport, **kwargs)
+                LLM_CLIENTS[provider, endpoint](transport, **kwargs)
             kwargs["base_url"] = base
-        client = CLIENTS[provider, endpoint](transport, **kwargs)
+        client = LLM_CLIENTS[provider, endpoint](transport, **kwargs)
         factory = "_make_anthropic_client" if endpoint == "messages" else "_make_sdk_client"
         error_type = AuthenticationError if endpoint == "messages" else OpenAIError
-        with pytest.raises(error_type, match=CLIENTS[provider, endpoint].REQUIRED_API_KEY):
+        with pytest.raises(error_type, match=LLM_CLIENTS[provider, endpoint].REQUIRED_API_KEY):
             getattr(client, factory)()
-        selected = CLIENTS[provider, endpoint](transport, api_key="selected-key", **kwargs)
+        selected = LLM_CLIENTS[provider, endpoint](transport, api_key="selected-key", **kwargs)
         sdk = getattr(selected, factory)()
         assert str(sdk.base_url).rstrip("/") == base
         if endpoint == "messages":
@@ -396,9 +398,9 @@ async def test_direct_hosted_client_defaults_and_missing_credentials(
     ("provider", "endpoint"),
     [
         (provider, endpoint)
-        for provider in get_args(Provider)
+        for provider in get_args(LLMProvider)
         for endpoint in ("responses", "chat/completions", "messages")
-        if (provider, endpoint) not in CLIENTS
+        if (provider, endpoint) not in LLM_CLIENTS
     ],
 )
 @pytest.mark.parametrize("downstream", ["responses", "chat_completions", "messages"])

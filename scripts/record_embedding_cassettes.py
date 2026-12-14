@@ -1,0 +1,421 @@
+#!/usr/bin/env python3
+"""
+Record embedding cassettes through `scripts/recorder_proxy.py`.
+
+Run outside pytest from the repository root. API keys come from Molto's `ENV_CONFIG`,
+which reads the environment and `.env`. The Cohere and Voyage SDKs are not project
+dependencies, so add them for this run only. The `test` extra provides the proxy's FastAPI:
+
+```bash
+uv run --extra test --with cohere==7.3.2 --with voyageai==0.6.0 \
+    python scripts/record_embedding_cassettes.py
+```
+
+Two sets are recorded, and `--sets` selects them:
+
+- `matched` sends the same scenarios through each provider's SDK into `matched/<scenario>/`.
+  `scripts/match_embedding_cassettes.py` then aligns them with the OpenAI cassettes.
+- `recorded` writes independent captures into `recorded/<provider>/`, including errors.
+  It needs no Cohere or Voyage SDK.
+
+Each provider gets its own proxy process. The proxy and the clients do not retry,
+so each cassette is one real upstream exchange. A failed request is reported and left on disk.
+"""
+
+from __future__ import annotations
+
+import argparse
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+from collections.abc import Callable
+from pathlib import Path
+
+import httpx
+import yaml
+
+from molto.configs import ENV_CONFIG
+
+OUTPUT_DIR = Path("tests/cassettes/embeddings")
+QUERY = ["Where do penguins live?"]
+DOCUMENTS = ["Penguins live in the Southern Hemisphere.", "Polar bears live in the Arctic."]
+DIMENSIONS = 256
+# The unbilled Voyage tier allows 3 requests per minute.
+VOYAGE_PACING_SECONDS = 21
+# The `invalid-key` scenarios send this placeholder instead of a real key.
+PLACEHOLDER_KEY = "molto-invalid-api-key"
+
+# Every matched request asks for no truncation: OpenAI rejects over-long input,
+# so Cohere and Voyage are asked to do the same.
+SCENARIOS = {
+    "query-float": (QUERY, "float", "search_query", "query"),
+    "query-base64": (QUERY, "base64", "search_query", "query"),
+    "documents-float": (DOCUMENTS, "float", "search_document", "document"),
+    "documents-base64": (DOCUMENTS, "base64", "search_document", "document"),
+}
+
+# The arguments of each OpenAI SDK call. The native route must match the SDK,
+# so these captures are made with it.
+OPENAI_RECORDED = {
+    "batch-float": {
+        "model": "text-embedding-3-small",
+        "input": ["A query about documents.", "Documents answer the query."],
+        "dimensions": 8,
+        "encoding_format": "float",
+        "user": "molto-public-embedding-fixture",
+    },
+    "batch-base64": {
+        "model": "text-embedding-3-small",
+        "input": ["A query about documents.", "Documents answer the query."],
+        "dimensions": 8,
+        "encoding_format": "base64",
+    },
+    "token-array-float": {
+        "model": "text-embedding-3-small",
+        "input": [9906, 1917],
+        "dimensions": 8,
+        "encoding_format": "float",
+    },
+    "token-batch-base64": {
+        "model": "text-embedding-3-small",
+        "input": [[9906, 1917], [791, 407]],
+        "dimensions": 8,
+        "encoding_format": "base64",
+    },
+    "default-dimensions": {
+        "model": "text-embedding-3-small",
+        "input": "A small public recording.",
+    },
+    "invalid-dimensions": {
+        "model": "text-embedding-3-small",
+        "input": "A small public recording.",
+        "dimensions": 0,
+        "encoding_format": "float",
+    },
+    "missing-model": {
+        "model": "molto-missing-embedding-model",
+        "input": "A small public recording.",
+        "encoding_format": "float",
+    },
+}
+
+# The exact wire bodies that Molto's translated routes send. They are posted with httpx,
+# because the Voyage SDK always requests base64 and so cannot send a float request.
+# Each `context-length` request uses a model with a short context window,
+# so that the over-length input keeps the cassette small.
+COHERE_RECORDED = {
+    "single-query": {
+        "model": "embed-v4.0",
+        "texts": QUERY,
+        "input_type": "search_query",
+        "embedding_types": ["float"],
+        "output_dimension": DIMENSIONS,
+        "truncate": "NONE",
+    },
+    "batch-document": {
+        "model": "embed-v4.0",
+        "texts": DOCUMENTS,
+        "input_type": "search_document",
+        "embedding_types": ["float"],
+        "output_dimension": DIMENSIONS,
+        "truncate": "NONE",
+    },
+    "batch-base64": {
+        "model": "embed-v4.0",
+        "texts": DOCUMENTS,
+        "input_type": "search_document",
+        "embedding_types": ["base64"],
+        "output_dimension": DIMENSIONS,
+        "truncate": "NONE",
+    },
+    "classification": {
+        "model": "embed-v4.0",
+        "texts": DOCUMENTS[:1],
+        "input_type": "classification",
+        "embedding_types": ["float"],
+        "output_dimension": DIMENSIONS,
+        "truncate": "END",
+    },
+    "clustering": {
+        "model": "embed-v4.0",
+        "texts": DOCUMENTS[:1],
+        "input_type": "clustering",
+        "embedding_types": ["float"],
+        "output_dimension": DIMENSIONS,
+        "truncate": "START",
+    },
+    "invalid-model": {
+        "model": "molto-invalid-embedding-model",
+        "texts": ["Hello"],
+        "input_type": "search_query",
+        "embedding_types": ["float"],
+    },
+    "invalid-key": {
+        "model": "embed-v4.0",
+        "texts": ["Hello"],
+        "input_type": "search_query",
+        "embedding_types": ["float"],
+    },
+    "context-length": {
+        "model": "embed-english-v3.0",  # 512 tokens
+        "texts": [" ".join(["Hello"] * 600)],
+        "input_type": "search_query",
+        "embedding_types": ["float"],
+        "truncate": "NONE",
+    },
+}
+VOYAGE_RECORDED = {
+    "single-default": {
+        "model": "voyage-4-lite",
+        "input": QUERY[0],
+        "output_dimension": DIMENSIONS,
+        "output_dtype": "float",
+        "truncation": False,
+    },
+    "single-query": {
+        "model": "voyage-4-lite",
+        "input": QUERY[0],
+        "input_type": "query",
+        "output_dimension": DIMENSIONS,
+        "output_dtype": "float",
+        "truncation": False,
+    },
+    "batch-document": {
+        "model": "voyage-4-lite",
+        "input": DOCUMENTS,
+        "input_type": "document",
+        "output_dimension": DIMENSIONS,
+        "output_dtype": "float",
+        "truncation": False,
+    },
+    "batch-base64": {
+        "model": "voyage-4-lite",
+        "input": DOCUMENTS,
+        "input_type": "document",
+        "output_dimension": DIMENSIONS,
+        "output_dtype": "float",
+        "encoding_format": "base64",
+        "truncation": False,
+    },
+    "invalid-model": {
+        "model": "molto-invalid-embedding-model",
+        "input": "Hello",
+        "output_dtype": "float",
+    },
+    "invalid-key": {"model": "voyage-4-lite", "input": "Hello", "output_dtype": "float"},
+    "context-length": {
+        "model": "voyage-2",  # 4,000 tokens
+        "input": " ".join(["Hello"] * 4500),
+        "output_dtype": "float",
+        "truncation": False,
+    },
+}
+
+
+def api_key(name: str) -> str:
+    key = getattr(ENV_CONFIG, name.lower()).get_secret_value()
+    if not key:
+        sys.exit(f"{name} is not set in the environment or .env.")
+    return key
+
+
+def port_in_use(port: int) -> bool:
+    with socket.socket() as sock:
+        return sock.connect_ex(("127.0.0.1", port)) == 0
+
+
+def wait_for_proxy(proxy: subprocess.Popen, port: int, timeout: float = 30) -> None:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        # A proxy that failed to start must stop the run. Otherwise a request with
+        # a real key could reach another process that listens on the same port.
+        if proxy.poll() is not None:
+            raise RuntimeError(f"Recorder proxy exited before it listened on port {port}.")
+        if port_in_use(port):
+            return
+        time.sleep(0.2)
+    raise TimeoutError(f"Recorder proxy did not start on port {port}.")
+
+
+def record_provider(
+    *,
+    target: str,
+    port: int,
+    output_dir: Path,
+    calls: dict[Path, Callable[[str], object]],
+    secret: str,
+) -> None:
+    """Run one proxy for `target` and move each new recording to its path under `output_dir`."""
+    if port_in_use(port):
+        raise RuntimeError(f"Port {port} is already in use. Choose another with --port.")
+    incoming = Path(tempfile.mkdtemp(prefix=".incoming-", dir=output_dir))
+    proxy = subprocess.Popen(
+        [
+            sys.executable,
+            "scripts/recorder_proxy.py",
+            *("--target", target),
+            *("--output-dir", str(incoming)),
+            *("--host", "127.0.0.1"),
+            *("--port", str(port)),
+        ]
+    )
+    try:
+        wait_for_proxy(proxy, port)
+        for path, call in calls.items():
+            try:
+                call(f"http://127.0.0.1:{port}")
+            except Exception as error:  # The proxy has already saved the failed exchange.
+                print(f"{path}: {type(error).__name__}")
+            (recording,) = incoming.glob("*.yaml")
+            raw = recording.read_bytes()
+            # An explicit check, because `python -O` removes assertions.
+            if secret.encode() in raw:
+                raise RuntimeError(f"{path}: the recording contains the API key.")
+            status = yaml.safe_load(raw)["response"]["status_code"]
+            destination = output_dir / path
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            # A move keeps the recorded bytes unchanged.
+            shutil.move(recording, destination)
+            print(f"{path}: {status}")
+    finally:
+        proxy.terminate()
+        proxy.wait(timeout=30)
+        shutil.rmtree(incoming)
+
+
+def post(path: str, key: str, body: dict) -> Callable[[str], object]:
+    """Send `body` unchanged. A key is not sent for the `invalid-key` scenarios."""
+    return lambda base: httpx.post(
+        f"{base}{path}", json=body, headers={"authorization": f"Bearer {key}"}, timeout=60
+    )
+
+
+def paced(call: Callable[[str], object]) -> Callable[[str], object]:
+    def wait_then_call(base: str) -> object:
+        time.sleep(VOYAGE_PACING_SECONDS)
+        return call(base)
+
+    return wait_then_call
+
+
+def openai_calls(sets: list[str], key: str) -> dict[Path, Callable[[str], object]]:
+    from openai import OpenAI
+
+    def create(arguments):
+        return lambda base: OpenAI(
+            api_key=key, base_url=f"{base}/v1", max_retries=0
+        ).embeddings.create(**arguments)
+
+    calls = {}
+    if "matched" in sets:
+        for name, (texts, encoding, _, _) in SCENARIOS.items():
+            calls[Path("matched", name, "openai-embeddings.yaml")] = create(
+                {
+                    "model": "text-embedding-3-small",
+                    "input": texts,
+                    "dimensions": DIMENSIONS,
+                    "encoding_format": encoding,
+                }
+            )
+    if "recorded" in sets:
+        for name, arguments in OPENAI_RECORDED.items():
+            calls[Path("recorded", "openai", f"{name}.yaml")] = create(arguments)
+    return calls
+
+
+def cohere_calls(sets: list[str], key: str) -> dict[Path, Callable[[str], object]]:
+    calls = {}
+    if "matched" in sets:
+        import cohere
+
+        def embed(texts, encoding, input_type):
+            return lambda base: cohere.ClientV2(api_key=key, base_url=base).embed(
+                texts=texts,
+                model="embed-v4.0",
+                input_type=input_type,
+                embedding_types=[encoding],
+                output_dimension=DIMENSIONS,
+                truncate="NONE",
+                request_options={"max_retries": 0},
+            )
+
+        for name, (texts, encoding, input_type, _) in SCENARIOS.items():
+            calls[Path("matched", name, "cohere-cohere_embed.yaml")] = embed(
+                texts, encoding, input_type
+            )
+    if "recorded" in sets:
+        for name, body in COHERE_RECORDED.items():
+            calls[Path("recorded", "cohere", f"{name}.yaml")] = post(
+                "/v2/embed", PLACEHOLDER_KEY if name == "invalid-key" else key, body
+            )
+    return calls
+
+
+def voyage_calls(sets: list[str], key: str) -> dict[Path, Callable[[str], object]]:
+    calls = {}
+    if "matched" in sets:
+        import voyageai
+
+        def embed(texts, input_type):
+            return lambda base: voyageai.Client(
+                api_key=key, base_url=f"{base}/v1", max_retries=0
+            ).embed(
+                texts,
+                model="voyage-4-lite",
+                input_type=input_type,
+                truncation=False,
+                output_dtype="float",
+                output_dimension=DIMENSIONS,
+            )
+
+        # The Voyage SDK always requests base64 on the wire and decodes it locally,
+        # so it can only produce the base64 scenarios.
+        for name, (texts, encoding, _, input_type) in SCENARIOS.items():
+            if encoding == "base64":
+                calls[Path("matched", name, "voyageai-voyage_embeddings.yaml")] = paced(
+                    embed(texts, input_type)
+                )
+    if "recorded" in sets:
+        for name, body in VOYAGE_RECORDED.items():
+            calls[Path("recorded", "voyageai", f"{name}.yaml")] = paced(
+                post("/v1/embeddings", PLACEHOLDER_KEY if name == "invalid-key" else key, body)
+            )
+    return calls
+
+
+PROVIDERS = {
+    "openai": ("https://api.openai.com", "OPENAI_API_KEY", openai_calls),
+    "cohere": ("https://api.cohere.com", "COHERE_API_KEY", cohere_calls),
+    "voyageai": ("https://api.voyageai.com", "VOYAGE_API_KEY", voyage_calls),
+}
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--output-dir", type=Path, default=OUTPUT_DIR)
+    parser.add_argument("--port", type=int, default=8090)
+    parser.add_argument("--providers", nargs="+", choices=list(PROVIDERS), default=list(PROVIDERS))
+    parser.add_argument(
+        "--sets", nargs="+", choices=["matched", "recorded"], default=["matched", "recorded"]
+    )
+    args = parser.parse_args()
+    args.output_dir.mkdir(parents=True, exist_ok=True)
+
+    for offset, (provider, (target, key_name, calls)) in enumerate(PROVIDERS.items()):
+        if provider not in args.providers:
+            continue
+        key = api_key(key_name)
+        record_provider(
+            target=target,
+            port=args.port + offset,
+            output_dir=args.output_dir,
+            calls=calls(args.sets, key),
+            secret=key,
+        )
+
+
+if __name__ == "__main__":
+    main()

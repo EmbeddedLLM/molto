@@ -1,0 +1,32 @@
+filename: 2026-12-09-01a25b2d-2521-7481-b472-d4c3ef52206e
+request:
+  body:
+    embedding_types:
+    - float
+    input_type: search_query
+    model: molto-invalid-embedding-model
+    texts:
+    - Hello
+  headers:
+    accept: '*/*'
+    accept-encoding: gzip, deflate
+    authorization: Bearer ***
+    connection: keep-alive
+    content-length: '115'
+    content-type: application/json
+    user-agent: python-httpx/0.29.0
+  method: POST
+  path: /v2/embed
+  query_params: {}
+request_id: 01a25b2d-2521-7481-b472-d4c3ef52206e
+response:
+  body:
+    id: 98d2f437-2998-4bf1-9461-924fba1456cd
+    message: model 'molto-invalid-embedding-model' not found, make sure the correct
+      model ID was used and that you have access to the model.
+  headers:
+    cache-control: no-cache, no-store, no-transform, must-revalidate, private, max-age=0
+    content-type: application/json
+  status_code: 404
+timestamp: '2026-12-09T14:20:15.009851+00:00'
+upstream_url: https://api.cohere.com/v2/embed

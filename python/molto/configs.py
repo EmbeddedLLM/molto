@@ -29,12 +29,14 @@ class EnvConfig(BaseSettings):
         SecretStr,
         Field(validation_alias=AliasChoices("aws_bearer_token_bedrock", "BEDROCK_API_KEY")),
     ] = ""
+    cohere_api_key: SecretStr = ""
     deepseek_api_key: SecretStr = ""
     fireworks_api_key: SecretStr = ""
     gemini_api_key: SecretStr = ""
     openai_api_key: SecretStr = ""
     openrouter_api_key: SecretStr = ""
     together_ai_api_key: SecretStr = ""
+    voyage_api_key: SecretStr = ""
 
 
 ENV_CONFIG = EnvConfig()

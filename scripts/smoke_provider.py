@@ -14,10 +14,10 @@ from typing import get_args
 import httpx
 
 from molto import Molto
-from molto.providers import Endpoint, Provider
+from molto.providers import LLMEndpoint, LLMProvider
 from molto.utils.test import collect_sdk_response
 
-PROTOCOLS = get_args(Endpoint)
+PROTOCOLS = get_args(LLMEndpoint)
 FUNCTION = {
     "name": "add",
     "description": "Add two integers.",
@@ -219,7 +219,7 @@ async def run(args):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--provider", required=True, choices=get_args(Provider))
+    parser.add_argument("--provider", required=True, choices=get_args(LLMProvider))
     parser.add_argument("--model", required=True)
     parser.add_argument("--upstream", required=True, choices=PROTOCOLS)
     parser.add_argument("--downstream", action="append", choices=PROTOCOLS)

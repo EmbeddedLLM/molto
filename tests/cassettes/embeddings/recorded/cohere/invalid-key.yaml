@@ -1,0 +1,32 @@
+filename: 2026-12-09-01a25b2d-2654-74b0-a67c-fb17daf4e3d7
+request:
+  body:
+    embedding_types:
+    - float
+    input_type: search_query
+    model: embed-v4.0
+    texts:
+    - Hello
+  headers:
+    accept: '*/*'
+    accept-encoding: gzip, deflate
+    authorization: Bearer ***
+    connection: keep-alive
+    content-length: '96'
+    content-type: application/json
+    user-agent: python-httpx/0.29.0
+  method: POST
+  path: /v2/embed
+  query_params: {}
+request_id: 01a25b2d-2654-74b0-a67c-fb17daf4e3d7
+response:
+  body:
+    id: 9e70a8ac-edac-4767-ba8b-1d9a9f5a54ef
+    message: 'Incorrect API key provided: *****************-key. You can find your
+      API key at https://dashboard.cohere.com/api-keys.'
+  headers:
+    cache-control: no-cache, no-store, no-transform, must-revalidate, private, max-age=0
+    content-type: application/json
+  status_code: 401
+timestamp: '2026-12-09T14:20:15.316967+00:00'
+upstream_url: https://api.cohere.com/v2/embed

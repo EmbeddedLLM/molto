@@ -1,7 +1,7 @@
 """Translate OpenAI Responses and Chat Completions protocol boundaries.
 
-See `docs/protocols/openai-responses.md` and
-`docs/protocols/openai-chat-completions.md` for supported semantics and
+See `docs/conversational/protocols/openai-responses.md` and
+`docs/conversational/protocols/openai-chat-completions.md` for supported semantics and
 compatibility mappings.
 """
 
@@ -97,7 +97,8 @@ _CHAT_FINISH_REASONS: dict[TerminationReason, str] = {
 }
 
 
-def _raise_openai_error(error: Exception) -> NoReturn:
+def raise_openai_error(error: Exception) -> NoReturn:
+    """Raise a normalized `APIException` as its OpenAI SDK error; re-raise other errors."""
     cause = error.__cause__
     if (not isinstance(error, APIException)) or cause is None:
         raise error
@@ -1155,7 +1156,7 @@ class OpenAIResponsesAdapter(
                 response=cause.response,
                 body=cause.body,
             ) from error
-        _raise_openai_error(error)
+        raise_openai_error(error)
 
 
 class OpenAIChatCompletionsAdapter(
@@ -1691,4 +1692,4 @@ class OpenAIChatCompletionsAdapter(
                 response=cause.response,
                 body=cause.body,
             ) from error
-        _raise_openai_error(error)
+        raise_openai_error(error)

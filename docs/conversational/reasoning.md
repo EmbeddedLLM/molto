@@ -1,6 +1,6 @@
 # Reasoning and signatures
 
-On translated routes, Molto stores raw reasoning in `Thinking.content`, a summary in `Thinking.summary`, and opaque continuation state in `Thinking.signature`. All three fields are independent. Text deltas append to their corresponding field. A signature delta replaces the previous value for its attachment. Return opaque state to the provider that issued it.
+On translated routes, Molto stores raw reasoning in `Thinking.content`, a summary in `Thinking.summary`, and opaque continuation state in `Thinking.signature` as three independent fields. Text deltas append to their corresponding field, whereas a signature delta replaces the previous value for its attachment. Because opaque continuation state is provider-issued, always return it to the provider that produced it.
 
 ## Protocol mapping
 
@@ -44,4 +44,12 @@ Chat history can carry independent reasoning parts in separate assistant message
 
 Chat rejects Anthropic [redacted thinking](protocols/anthropic-messages.md#redacted-thinking) in output and in history, with or without a namespace. The held signature would keep only the payload of the last block, and not the block type.
 
-See [provider compatibility](provider-compatibility.md#replay-evidence) for the models, settings, and continuation evidence.
+See [hosted providers](providers.md#replay-evidence) for the models, settings, and continuation evidence.
+
+## Opaque continuation state
+
+Responses `encrypted_content` and a Messages thinking `signature` are opaque, provider-issued continuation state that applications should neither inspect nor synthesize. Although Molto currently carries these values through the normalized representation without tracking or validating their issuer, they are not generally portable across providers, so callers should not reuse translated continuation state with a different provider. Matched fixtures map them only under the explicit assumption that OpenAI owns both endpoints.
+
+The `data` value of an Anthropic `redacted_thinking` block is continuation state of the same kind. On a Messages-to-Responses route it travels in `encrypted_content`, with an `extra_content.anthropic` marker that lets Molto restore the original block on replay. See [Redacted reasoning](protocols/openai-responses.md#redacted-reasoning). Translated Chat Completions routes reject it, and Messages requests cannot send it to an OpenAI-protocol upstream.
+
+Opaque state is modeled as replacement snapshots rather than append-only text, so a Messages `signature_delta` replaces the block-start signature. Where Responses exposes three encrypted snapshots and Messages exposes two corresponding slots, translated streams preserve the Responses `added` and `done` snapshots and reuse `done` at terminal projection instead of buffering for a third value.

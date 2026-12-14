@@ -15,7 +15,7 @@ from openai import BadRequestError as OpenAIBadRequestError
 from pydantic import BaseModel, ValidationError
 
 from molto import Molto
-from molto.providers import DEFAULT_PROVIDER_BY_ENDPOINT, Provider
+from molto.providers import DEFAULT_LLM_PROVIDER, LLMProvider
 from molto.types.anthropic_messages import (
     AnthropicMessagesResponse,
 )
@@ -84,12 +84,12 @@ def _protocol_name(protocol: Protocol) -> str:
     }[protocol]
 
 
-def _provider_from_cassette_path(path: Path) -> Provider:
+def _provider_from_cassette_path(path: Path) -> LLMProvider:
     return parse_cassette(path).provider
 
 
 def _matched_cassette_path(
-    scenario: str, protocol: Protocol, variant: str, *, provider: Provider | None = None
+    scenario: str, protocol: Protocol, variant: str, *, provider: LLMProvider | None = None
 ) -> Path:
     mode, turn = variant.removesuffix(".yaml").rsplit("-", 1)
     conversation = select_conversation(
@@ -1678,7 +1678,7 @@ async def _assert_stream_events(
     provider = (
         _provider_from_cassette_path(first_upstream_path)
         if first_upstream_path.is_relative_to(MATCHED_CASSETTE_DIR)
-        else DEFAULT_PROVIDER_BY_ENDPOINT[upstream]
+        else DEFAULT_LLM_PROVIDER[upstream]
     )
     async with _get_http_client(
         [upstream_path for _, upstream_path in cassette_path_pairs],
@@ -2001,7 +2001,7 @@ async def test_reasoning_only_history(
         upstream,
         additions[downstream],
         additions[upstream],
-        provider=DEFAULT_PROVIDER_BY_ENDPOINT[upstream] if signed else "vllm",
+        provider=DEFAULT_LLM_PROVIDER[upstream] if signed else "vllm",
     )
 
 
@@ -2849,7 +2849,7 @@ async def _assert_request_parity(
     additions: dict[str, Any],
     expected_additions: dict[str, Any],
     *,
-    provider: Provider | None = None,
+    provider: LLMProvider | None = None,
     stream: bool = True,
 ) -> None:
     """Assert the outgoing request and parity with independently parsed SDK output."""

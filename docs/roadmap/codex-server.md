@@ -9,15 +9,15 @@ The goal is to let Codex CLI use Molto as an HTTP Responses provider, with reque
 The library already provides:
 
 - `Molto.responses()` with streaming and non-streaming results, upstream protocol, provider, base URL, and API-key selection.
-- Streaming text, function calls and results, supported images, and reasoning history under the [Responses translation contract](../protocols/openai-responses.md).
-- Prompt-cache options and supported content breakpoints under the [shared prompt-cache policy](../README.md#prompt-caching).
+- Streaming text, function calls and results, supported images, and reasoning history under the [Responses translation contract](../conversational/protocols/openai-responses.md).
+- Prompt-cache options and supported content breakpoints under the [shared prompt-cache policy](../conversational/prompt-caching.md).
 - Acceptance of `store=false` and `include=["reasoning.encrypted_content"]` as documented no-ops on translated routes, with supported reasoning signatures preserved independently of the include hint.
 - Request-scoped `extra_body` and `extra_headers` arguments on every coordinator, with credential and transport-header filtering before upstream forwarding.
 - First-event prefetching, so setup failures surface when awaiting the coordinator, and a `MoltoStream` that exposes successful upstream `response_headers` before consumption and can be closed explicitly.
 
 The remaining work is the server boundary: Codex compatibility validation, model routing, request policy, downstream header filtering, HTTP streaming, and lifecycle handling. The transport APIs above are available library foundations; the server interfaces below remain proposed.
 
-Current behavior remains documented in the [protocol guides](../README.md#choose-a-protocol), [Python architecture](../../python/ARCHITECTURE.md), and [Python conventions](../../python/CONVENTIONS.md).
+Current behavior remains documented in the [protocol guides](../conversational/README.md#choose-a-protocol), [Python architecture](../../python/ARCHITECTURE.md), and [Python conventions](../../python/CONVENTIONS.md).
 
 ## First-release scope
 
@@ -104,7 +104,7 @@ Reuse Molto's existing mapping; the server's remaining responsibility is choosin
 
 Use route defaults only when the caller has not supplied cache intent. Reject conflicts with a mandatory route policy instead of silently changing the caller's requested boundaries or lifetime. Document the cache-write pricing implications when enabling an Anthropic default.
 
-Supported content-part `prompt_cache_breakpoint` values already map to Anthropic block-level `cache_control`. With OpenAI markers, omitted mode and TTL resolve to implicit mode and `30m`, which maps to one-hour Messages caching. Preserve the markers and let Molto enforce TTL ordering and prefix constraints. The upstream enforces breakpoint-count limits. Messages still rejects `prompt_cache_retention` on translated routes. The [shared policy](../README.md#prompt-caching) is the authoritative list of mappings and limitations.
+Supported content-part `prompt_cache_breakpoint` values already map to Anthropic block-level `cache_control`. With OpenAI markers, omitted mode and TTL resolve to implicit mode and `30m`, which maps to one-hour Messages caching. Preserve the markers and let Molto enforce TTL ordering and prefix constraints. The upstream enforces breakpoint-count limits. Messages still rejects `prompt_cache_retention` on translated routes. The [shared policy](../conversational/prompt-caching.md) is the authoritative list of mappings and limitations.
 
 ### Headers and credentials
 

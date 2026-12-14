@@ -64,7 +64,7 @@ from molto.upstream.openai import (
     OpenAIResponsesClient,
     _search_parts,
 )
-from molto.upstream.registry import CLIENTS
+from molto.upstream.registry import LLM_CLIENTS
 from molto.upstream.vllm import VLLMResponsesClient
 from molto.utils.test import collect_sdk_response
 
@@ -243,7 +243,7 @@ def test_chat_completions_adapter_classifies_ambiguous_reasoning_history(
     )
 
     normalized = OpenAIChatCompletionsAdapter(
-        CLIENTS[provider, "chat/completions"]._build_capabilities()
+        LLM_CLIENTS[provider, "chat/completions"]._build_capabilities()
     ).normalize_request(request)
 
     assert normalized.input == [AssistantInput(content=[expected, TextOutput(content="Answer")])]

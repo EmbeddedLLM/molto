@@ -150,7 +150,7 @@ An individual search failure is separate from an API request failure and from ov
 | Responses -> Messages   | A linked result error uses `error_code: "unavailable"` when no cause is available              |
 | Either upstream -> Chat | Search-error blocks are omitted; actual model content and overall finish state are retained    |
 
-`unavailable` is a fallback, not a provider diagnosis. When reasoning is representable, Chat returns the actual answer, or empty content if none is representable, with the mapped finish reason. Search-result errors remain content; HTTP failures follow the [request error contract](errors.md).
+`unavailable` is a fallback, not a provider diagnosis. When reasoning is representable, Chat returns the actual answer, or empty content if none is representable, with the mapped finish reason. Search-result errors remain content; HTTP failures follow the [request error contract](../errors.md).
 
 A Messages pause has these terminal values:
 
@@ -200,7 +200,7 @@ On the next request, Molto restores the original Messages source and citation fi
 
 The extension is supported in the typed Responses request body. `extra_body` remains a caller-owned upstream transport override and bypasses this normalization, as it does for other fields. Normal projection to an OpenAI upstream continues to use standard Responses fields only.
 
-An [independent continuation recording](../tests/cassettes/README.md#anthropic-hosted-search-recordings) confirms HTTP `200` with `end_turn` after replaying the original search through this extension and restoring its encrypted source content and citation references.
+An [independent continuation recording](../../tests/cassettes/README.md#anthropic-hosted-search-recordings) confirms HTTP `200` with `end_turn` after replaying the original search through this extension and restoring its encrypted source content and citation references.
 
 ## Follow-ups and recovery
 
