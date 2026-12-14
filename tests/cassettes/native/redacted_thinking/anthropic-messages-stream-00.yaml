@@ -1,4 +1,4 @@
-filename: 2026-12-08-01a25523-37b0-75c3-a23e-994f36c97ec6
+filename: 2026-12-14-01a273d3-d49f-7e71-94a1-1fafc1ba1ea3
 request:
   body:
     max_tokens: 4096
@@ -24,18 +24,20 @@ request:
   method: POST
   path: /v1/messages
   query_params: {}
-request_id: 01a25523-37b0-75c3-a23e-994f36c97ec6
+request_id: 01a273d3-d49f-7e71-94a1-1fafc1ba1ea3
 response:
+  error_event: false
   headers:
     accept-encoding: gzip, identity
     cache-control: no-cache
     connection: keep-alive
     content-type: text/event-stream; charset=utf-8
+    request-id: req_011Ci1MvdrP4znCaQD7wk151
   sse:
   - 'event: message_start
 
     '
-  - 'data: {"type":"message_start","message":{"model":"claude-sonnet-5-5","id":"msg_011Chp5Xp7EBM68ST9kNh8um","type":"message","role":"assistant","content":[],"container":null,"stop_reason":null,"stop_sequence":null,"stop_details":null,"usage":{"input_tokens":88,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"cache_creation":{"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":0},"output_tokens":26,"service_tier":"standard","inference_geo":"global","speed":"standard"},"diagnostics":null}              }
+  - 'data: {"type":"message_start","message":{"model":"claude-sonnet-5-5","id":"msg_011Ci1MveBE9BCUxPBBKSWfe","type":"message","role":"assistant","content":[],"container":null,"stop_reason":null,"stop_sequence":null,"stop_details":null,"usage":{"input_tokens":88,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"cache_creation":{"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":0},"output_tokens":22,"service_tier":"standard","inference_geo":"global","speed":"standard"},"diagnostics":null}            }
 
     '
   - '
@@ -44,7 +46,7 @@ response:
   - 'event: content_block_start
 
     '
-  - 'data: {"type":"content_block_start","index":0,"content_block":{"type":"redacted_thinking","data":"CAQSoAUKEAgUGAI4AUIIdGhpbmtpbmcSDEdJzr8+Is7z6ce27xoMHE5kQ5x/A675EPwKIjD6bvcHlmD0rkObT2zHXmoSI+a0MuWX+gkClsuc2tX43LbdKvKIYCAGZucVO1TtgDMqvQRW6dYF4BffU4CePfouEUYoMnoUViQjjVshoJitwl/VoU8iu/cvSdP+aAJYobOtWw+uip5TliPIzVLxDTpfYLIMQUe6we8L2MxwdmAOwkA1lYORndOrDx6ivWufbicnT9uUD+ffFQK6uuhZJm0b7bCcpoEgX6M6XCr2dTpr0x0w8+CsaQnIIQQGxvOSdZLiI9g2dKTwq8TOKZtFVbwq0qjaluU8Pv0h+C2Pdjgo2bM3BKVfr/HrSqlbKd9tCsjJNIRJAMpMJgyqu5+rkZdkgohenJUyuoh+PK6lrliFZOt2V/8++t5GsyrTfoAb0dK+gEaxJR3Me9689HxYnPORxKC+Dpp0gUkPjDMg9gWKxJjU2dha/C5qiybDx9CAfFR5vJae5LqsH6qHgK2m0prp5v667T4fR70vahk0txOavFJx458wUICAu5Prq/CLtIOUIdMBl7ZupAJz/1SYIxbuRFhk40Rk/awhowRKE2fepTC9Ndcj+Byd61L0wdMLAeLb8ryN1vTjejPUxOVjP2EoSoa9S3HbPdjkavrzo0d6r7Q9ayIy1pacQHDW1AK50e61SHATsO5UEMsam/LSjwsWgm/t0txvkUHqX4k8xol2JS241vsUY5EPs/aziXnbr00Hmalbjcsa+uQmrzk+lT/CfIQ8IMfgEoRXNym2jddKstRRFMGYb+5rhwqit1HPG4kW9MkLUPDTiyU+MCaPpt0lZLKzWG40iXqfKUP1CGCoZLVGLNDrYVuq4StqwvT0n3YYAQ=="}   }
+  - 'data: {"type":"content_block_start","index":0,"content_block":{"type":"redacted_thinking","data":"CAQSmQUKEwgUGAI4AUIIdGhpbmtpbmfgAQESDJPGJV0Vcy0mu+4gUhoMg8jN+SNDjWt37J6DIjDCZr7xe9SLxuWVG1weWs9eyJHlCAFXng6LszIYrVxjTZZgFmFV7KK8EYYhRe0a0TYqswR/Ew9XNYTjrJdYqQg6+igf4vZfYr2KdzE51cmyj6NG/ZSlbN6BYiIKgOPH8Nhqo0uvDy0eJRUrOwRqcD0mtTtLIkiGuTA/t66k96mRhmoNiDWAyD0yRUOZe4nxY/1lMGTe50U32pBXEyj6akmRPXoknamGoIQi5IhC6GOenAXyzNDBnnzLN6tbUEDtKHERx+TgKJaOhM2hraeYtnhLP3+IvUNQ5mlA1o/BXvJuvnh2xV4XDfKPWqgF1NG4MKHevwMYScC42pEU5oNtoZ6t8Gm3cAhdaTR0TlYaaPUdCnKGMAxzi/IXinY8e9GfNxqdMQLDvXAaGOc5Vkw2elXG1/k1scn8ou8ivzARHO96CgmHZHdBQYzm2/2YkalqZGO1g/AvqZeUdQf6WfaSPVwFRO2WM//GBYE8LcwS7D7ep5xEupMYVfjeniSQjVi5dtNe2XNsE+/xZWxqcivELYFpH7rfLBqqUiOvuIMnP3hBTmZ9/TdipqwFGnH53L9NCTUsQ/0izN9rrt7nGtKeL5XRFwbgKWcgo2dOZSrlJx12iZ4/ARSusQWu0S7wVQuf3Ljg+eU/y/yNx0WGC8gQJHSnfQ3eYNkHmK7JlOLc2Jvf1SzpK8I+3B1A9qoGI8iaxiIpMsSgHNtiv5p098HCN1G44SchwAVanq66K2IrfO9aXAa0FtwhWDHZ7Fy+DsNA+G7/iuUq22rnSVgaxfskjXD487zHD72hE3bArvhDTrgUPWOe7rF2QhgB"}        }
 
     '
   - '
@@ -62,7 +64,7 @@ response:
   - 'event: content_block_stop
 
     '
-  - 'data: {"type":"content_block_stop","index":0              }
+  - 'data: {"type":"content_block_stop","index":0 }
 
     '
   - '
@@ -71,7 +73,7 @@ response:
   - 'event: content_block_start
 
     '
-  - 'data: {"type":"content_block_start","index":1,"content_block":{"type":"redacted_thinking","data":"CAQS2AUKEAgUGAI4AUIIdGhpbmtpbmcSDHIVvInR6HO2D9e+OxoMQvgeQbS3DDjqipkyIjC6s9gXnuOL03vht8XGn5KUd/uqhQMelQDV37XNBkBzK2/OM2RWc6Sp5PO39XnKZscq9QRNz5YRNbO2KPN57DMj2L08/FiMhYHt5+gbR46fueurDrFoi2amlKStvmoj0MrdhDe87DcBbOd+Nk9NEv5JycxKhA1gdlKTxZRGTiQ7ti64TWOklefIXVDMXoxR8cJYrO6koDmD8SLOZq055ag2fP6V28CyTT1BrjRVN61pAPmeV2JZfdMO4ww818Gij/+bbCqh/wVc+QRcodfa66QLk8eG5UIVp0hxa/PkBuZI5rMq52P+E5rajBqONLZSOAXHRJU5T9OGcFArenbiwCllzYVD8vqF88cckVZDu0fz5awv4btf9p9Y9hTSz2VtoDFFK6JmHFqBikh0htcnQzDFlqpxDdmINI0hCXT+1+cWFGO6zzGOZj4Ok+lwpDVqGoNHywiHrwPLQxEyenvtp1v7SZZrXxOBzDETETb5e5FUzRxsY8Dvnft3Po/3my1rrLm5g5/rMHyFMvPy3v8j8fdgyp9yWJhfxuUX9QwIoSIa9QbDxksKHCkNXL9ySCCdx54kX3vEk+UYJ3jnWroR0Kf63JLu4EbTxXmRwoyx6/IbmLsTicJzIaWyNTezCCpG7YnL7P3JMUdMz2dIB+SfgLQ6Itn8yiRBkKN5Utw0tLAj0eaRnwkxNvp7Ki8hk0RC9pnA99LPhREu244fpPZZoLQ0O3eyE3GK8duQXWZnlPyRrXd15LttZVcQrj7LlEQ5lrYidlS+6ZofvOhyYEbgnjOMN+Ws6CbbNVXULTkdmERbsuTCqhEvozJFKWA90IquSweF8e6+oYZb0/Vhb2Foa7oyTO7csYOfrcWTiPmPWse9J+C+SsmtAvarNuQuInZ6Zrceukw2cZhGhBgB"}              }
+  - 'data: {"type":"content_block_start","index":1,"content_block":{"type":"redacted_thinking","data":"CAQS5gUKEwgUGAI4AUIIdGhpbmtpbmfgAQESDIwyPcYmsO6HTChk3xoMSEcUDXxG+RsPdIQnIjCAD7mhRR6pANj13q6/STS63dUXZej4ZBIvpYNP3s6YjV6gu2b+3kIz7TcfASjXqn0qgAX5oTqP4tFVkGMooDQXOqQOYnJWRtnh60lLlfTxn5jE9eXAwz34BX0EkNUq/ij1hFs7mmK3AY/Ac9DNHXpW7c8w5krdaE6mNCljBE43n9XSf9rSaFJNqu7S91iV3aiWmtYkXexPMR96IcuR+LUsHGu5dhKDE3e2rZFrZkfEE35EbWg2QujwXiQlfz89Ht19ufpMM3JA1M9E4q0TQ2qvDepPw8bnFZfiikLlCYxqRzY9Br0NJ3x8fZaKZbPwrs0GEHr/wWKzrHL/HzFrZtC2a6p4sxU/Qg8/GepDo5bUtmtL6Z87ri4mHNdUIGQvQKqMdfW8nZLi9jlebOpk0UE7yCblNIgyAjKRiff56vY9LzKW8FK3Ueuis13pgcS5POspnc9rYzIlL6kWEG/WxlKixMRvn4/m8rMAgP/BXesSHjrVkJMrkBiT40sx76B/1vFd0xfXIZIUPO3X7baVZl7ZdXdlnTXg8PljjHWzc9OfSV/Mjyw6+WMcjjwXV5d+0EZO4uQ7jrtbM2wySAo61s/i++9ygPrLMpiJjRqXUurmXhFVtxgDlv+hQHW7M+Dj/4i1EZvGrVYxCmb0Z//cIkr97mtHbUlqLhBPCN/KZTSgsSlkNgLsFdpRxnsrUBbkeFNnt+/B9n9fHjBD1CqvCvbEqhNwKQF1CRtslcgSDhKFmn2SO0bY9GWo4jy8mGKNUwEwHO7QPF0KLbkLAYJwVm38ymQ+sHHWAwXlLKS4RK9Q2sRbgfHNnPu7RFLOpgNuenvTSMJUmSPPLjtAMTZhLlYVWJzF6FFR3aVz29IDsMojeaA1NZgKjWBbSEbVgcJnbGOYPLD1lOUBKcOIVlf1vZSIneYJGAE="}   }
 
     '
   - '
@@ -80,7 +82,7 @@ response:
   - 'event: content_block_stop
 
     '
-  - 'data: {"type":"content_block_stop","index":1   }
+  - 'data: {"type":"content_block_stop","index":1        }
 
     '
   - '
@@ -89,8 +91,7 @@ response:
   - 'event: content_block_start
 
     '
-  - 'data: {"type":"content_block_start","index":2,"content_block":{"type":"redacted_thinking","data":"CAQS2wUKEAgUGAI4AUIIdGhpbmtpbmcSDDYsRk/Ng68TKfRP7hoMk7gO+3Qx4ABSqIVvIjBPQwV5lMpW1v8rAIXoWcu1B44ziK9Gq8go158pmtUkaEE6/7Y7CA387iAOcLqqAPkq+ATsWrCt7wIVcxM8S9AxdnrEE3Pcuc2szp9BgmNWlU7EPZki++7jhKloGMVmX5jVtw/wlLd01gxEHRkCt9mfGLkyBOMab4zJjFqeGa/smNQIi3yeh7UjOG03fzZAcwQXzTgWq2OZc7ojD50ln2rv0f+bxTT+/ugS9EEGjUeNTHhWmGlRsX2g5JatwfLTVu+quynwwIUEzRX9lSj2tlmCfA/itNraItAwm/8AFW3xsvTQVh6Vg9Gm+BBaBA9lyudBX1vh2kiHCDgpYlWfKAOcIbjv3nFD544TqTgE7jTDqhjrPtmOwp54C7no0ifZkcuCdunToCMcyxdVuodSU+xNET3nqUSFAwzX0UR9P3eVCM7Xtz6xMZSOag0qBQIHPKVFrEWRAl4ekvC9XaOEs70Bo7FUApjQNwc8wrsr56BgWKzuoDDehqAGFm1TdJkP7sltwY6xHAPcTkF+ChtfAu1LJj+JDiVjj7sl5/x/86JevO3XoI8Y3awtNyUF1lXVUdYhdX5ishuvhfx8A/FkAUCP1sLK2nccXnLCTsBFfNNz09vDpo5D88M/VL+FDbhOTAQi3G75BfxwGwsAe4B6g+w6w1unhvuMMoSmismdwW9NLI0GaNnhNc4Kqs6Dc4W474h2ZWZ1ynsupNv79tceJNr9yvyoT7SAOG2JnTDBTTkuMFCVwbSX/yUcUyKnxQCQLRdNUpy+bG53N/Xd8OxKA4gM384oNdtkUQXgfOM9XReWx/uhwJecAa0pR/d8IGf15lplYul9J10Sn+GHt0JJfhPk1xbsryl9RsfLsJE5Dq+uIutFZF1llaS9h7rJEPiHJUcy1bz5nK7fRl80chgB"}
-    }
+  - 'data: {"type":"content_block_start","index":2,"content_block":{"type":"redacted_thinking","data":"CAQSwAUKEAgUGAI4AUIIdGhpbmtpbmcSDFvVovLVOdTy1GPCLBoMVPv9FOiPTL61AQtBIjCXuJYsF2fBws1z4ORNizzA2fB64ayqYUgVK5ODH+XFbI847j33eqn7MUcFP1MyboYq3QQwThCGtXd6vLsBUfEWNZrAflJ/i/2ZRWYKUiZ2d+axhT1i1fMtk+P+bz+l0h/k58MyfNKrvC8/OLOYb4ltJGYmhOfzfjnnAbh12VmnsA5igmhEr+BOe59Al1RW9378FHtB8YZu4rZ9CEyUcdw2warvWscVIqVSy/JmVWo5wWE9TD+WAl8oVjWQK6uundWYtS+5HDn/MteeUunJCbECmg1WUU0lwld572P276FfNRX5bvGdi6Muq+HLewgJr+mhwYCtz+z1/URkW1IE7qbvYbkoCtS+pQS9RNDlBOiBZ5+IFmWlr6oB2qSntrX4tQHDAk049ITi1ttuol2rECATWOdorkYniYhV4zT7fYq0bbl/urQdvUBTdLRV7sILqAY/VpRcRWCQ5dRvfzsU/dkStFODw3sRGLVddkU2oaP4rHI+Dalr21Q6HsxMk3Fj55mcr1/OMHkOogsydTGAj639Yb9iC4PgjZeZ11MZpBuszOn/f9srYY7zS2jfxwmAm0/Mtw7nYi3jxITNELe52EGpgeTdpiJaO4gHPxD/Ph5jLKdTp82Qd/s3HUuMTSq6sXCpfVOHmbMMROFqOWSfMIKX8Cy+hLrw6MstdLeLnmK5QgO7uLaIIyAx5t87ZyVHf2eBPWLzA6s3kljMmZJDB3G0PAg6o5nSZbyj2Sooc/YRLLFvNL0TlDvgnjxSrsXp6TLnO2z/Fy2wN6l/wPMc9zDxz4hlln9mpwnEclCYpHXOBVbiSQ0CwvI+Kqx2xn0mVgsRcLUdye146oPigXUmiJGnjuDefeqXL4U2iaCiZBJoMhgB"}         }
 
     '
   - '
@@ -99,7 +100,7 @@ response:
   - 'event: content_block_stop
 
     '
-  - 'data: {"type":"content_block_stop","index":2            }
+  - 'data: {"type":"content_block_stop","index":2     }
 
     '
   - '
@@ -108,7 +109,7 @@ response:
   - 'event: content_block_start
 
     '
-  - 'data: {"type":"content_block_start","index":3,"content_block":{"type":"text","text":""}           }
+  - 'data: {"type":"content_block_start","index":3,"content_block":{"type":"text","text":""}      }
 
     '
   - '
@@ -117,17 +118,7 @@ response:
   - 'event: content_block_delta
 
     '
-  - 'data: {"type":"content_block_delta","index":3,"delta":{"type":"text_delta","text":"That"}         }
-
-    '
-  - '
-
-    '
-  - 'event: content_block_delta
-
-    '
-  - 'data: {"type":"content_block_delta","index":3,"delta":{"type":"text_delta","text":"
-    message"}   }
+  - 'data: {"type":"content_block_delta","index":3,"delta":{"type":"text_delta","text":"That"}     }
 
     '
   - '
@@ -137,7 +128,7 @@ response:
 
     '
   - 'data: {"type":"content_block_delta","index":3,"delta":{"type":"text_delta","text":"
-    contains only"}  }
+    message"}  }
 
     '
   - '
@@ -147,7 +138,27 @@ response:
 
     '
   - 'data: {"type":"content_block_delta","index":3,"delta":{"type":"text_delta","text":"
-    a long"}      }
+    cont"}        }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":3,"delta":{"type":"text_delta","text":"ains
+    only a plac"}              }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":3,"delta":{"type":"text_delta","text":"eholder
+    string, with"}               }
 
     '
   - '
@@ -157,7 +168,7 @@ response:
 
     '
   - 'data: {"type":"content_block_delta","index":3,"delta":{"type":"text_delta","text":"
-    string of text and"}         }
+    no question or request"}     }
 
     '
   - '
@@ -167,27 +178,7 @@ response:
 
     '
   - 'data: {"type":"content_block_delta","index":3,"delta":{"type":"text_delta","text":"
-    no question or request"}        }
-
-    '
-  - '
-
-    '
-  - 'event: content_block_delta
-
-    '
-  - 'data: {"type":"content_block_delta","index":3,"delta":{"type":"text_delta","text":".
-    It"}       }
-
-    '
-  - '
-
-    '
-  - 'event: content_block_delta
-
-    '
-  - 'data: {"type":"content_block_delta","index":3,"delta":{"type":"text_delta","text":"
-    loo"}     }
+    attached. It loo"}             }
 
     '
   - '
@@ -197,7 +188,16 @@ response:
 
     '
   - 'data: {"type":"content_block_delta","index":3,"delta":{"type":"text_delta","text":"ks
-    like a test string or"}               }
+    like a test token"}     }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":3,"delta":{"type":"text_delta","text":","}}
 
     '
   - '
@@ -207,7 +207,7 @@ response:
 
     '
   - 'data: {"type":"content_block_delta","index":3,"delta":{"type":"text_delta","text":"
-    something"}       }
+    or"}            }
 
     '
   - '
@@ -217,17 +217,7 @@ response:
 
     '
   - 'data: {"type":"content_block_delta","index":3,"delta":{"type":"text_delta","text":"
-    p"}}
-
-    '
-  - '
-
-    '
-  - 'event: content_block_delta
-
-    '
-  - 'data: {"type":"content_block_delta","index":3,"delta":{"type":"text_delta","text":"asted
-    by"}   }
+    something"} }
 
     '
   - '
@@ -237,25 +227,7 @@ response:
 
     '
   - 'data: {"type":"content_block_delta","index":3,"delta":{"type":"text_delta","text":"
-    acc"}}
-
-    '
-  - '
-
-    '
-  - 'event: content_block_delta
-
-    '
-  - 'data: {"type":"content_block_delta","index":3,"delta":{"type":"text_delta","text":"ident."}           }
-
-    '
-  - '
-
-    '
-  - 'event: content_block_delta
-
-    '
-  - 'data: {"type":"content_block_delta","index":3,"delta":{"type":"text_delta","text":"\n\nWhat"}    }
+    that got pasted in by"}  }
 
     '
   - '
@@ -265,7 +237,7 @@ response:
 
     '
   - 'data: {"type":"content_block_delta","index":3,"delta":{"type":"text_delta","text":"
-    would"}               }
+    mistake.\n\nWhat would you"}       }
 
     '
   - '
@@ -275,7 +247,7 @@ response:
 
     '
   - 'data: {"type":"content_block_delta","index":3,"delta":{"type":"text_delta","text":"
-    you like to"} }
+    like to ask or work"}       }
 
     '
   - '
@@ -285,7 +257,7 @@ response:
 
     '
   - 'data: {"type":"content_block_delta","index":3,"delta":{"type":"text_delta","text":"
-    "}               }
+    on? I can help with writ"}         }
 
     '
   - '
@@ -294,8 +266,8 @@ response:
   - 'event: content_block_delta
 
     '
-  - 'data: {"type":"content_block_delta","index":3,"delta":{"type":"text_delta","text":"ask
-    or work on? I can help"}         }
+  - 'data: {"type":"content_block_delta","index":3,"delta":{"type":"text_delta","text":"ing,
+    coding, analysis"}             }
 
     '
   - '
@@ -304,18 +276,8 @@ response:
   - 'event: content_block_delta
 
     '
-  - 'data: {"type":"content_block_delta","index":3,"delta":{"type":"text_delta","text":"
-    with writing, coding, anal"}           }
-
-    '
-  - '
-
-    '
-  - 'event: content_block_delta
-
-    '
-  - 'data: {"type":"content_block_delta","index":3,"delta":{"type":"text_delta","text":"ysis,
-    br"}             }
+  - 'data: {"type":"content_block_delta","index":3,"delta":{"type":"text_delta","text":",
+    br"}    }
 
     '
   - '
@@ -325,7 +287,7 @@ response:
 
     '
   - 'data: {"type":"content_block_delta","index":3,"delta":{"type":"text_delta","text":"ainstorming,
-    or"}        }
+    or answ"} }
 
     '
   - '
@@ -334,8 +296,8 @@ response:
   - 'event: content_block_delta
 
     '
-  - 'data: {"type":"content_block_delta","index":3,"delta":{"type":"text_delta","text":"
-    answering questions."}              }
+  - 'data: {"type":"content_block_delta","index":3,"delta":{"type":"text_delta","text":"ering
+    questions."} }
 
     '
   - '
@@ -344,7 +306,7 @@ response:
   - 'event: content_block_stop
 
     '
-  - 'data: {"type":"content_block_stop","index":3}
+  - 'data: {"type":"content_block_stop","index":3        }
 
     '
   - '
@@ -353,8 +315,7 @@ response:
   - 'event: message_delta
 
     '
-  - 'data: {"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null,"stop_details":null,"container":null},"usage":{"input_tokens":88,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":143,"output_tokens_details":{"thinking_tokens":71}}
-    }
+  - 'data: {"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null,"stop_details":null,"container":null},"usage":{"input_tokens":88,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":143,"output_tokens_details":{"thinking_tokens":62}}              }
 
     '
   - '
@@ -363,11 +324,14 @@ response:
   - 'event: message_stop
 
     '
-  - 'data: {"type":"message_stop"    }
+  - 'data: {"type":"message_stop"               }
 
     '
   - '
 
     '
   status_code: 200
-timestamp: '2026-12-08T10:11:41.104407+00:00'
+  stream_status: complete
+  terminal_event: message_stop
+timestamp: '2026-12-14T09:13:12.095075+00:00'
+upstream_url: https://api.anthropic.com/v1/messages
