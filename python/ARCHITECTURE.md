@@ -127,6 +127,10 @@ Adapters and upstream clients do not depend on each other. Protocol-specific coo
 
 Upstream clients normalize recognized SDK failures as `APIException`; downstream adapters project them into their SDK namespace. Both native and translated routes use this pipeline for streaming and non-streaming requests. See [Errors](../docs/errors.md) for recognition rules, status mappings, and special cases.
 
+## Instrumentation
+
+The coordinator owns spans: only `core.py` creates and ends them, while adapters, normalizers, and upstream clients stay telemetry-free. Telemetry never influences routing or translation. `_traced` in `core.py` starts one span per coordinator call, and `MoltoStream` ends it for streams. The coordinators pass upstream output through `observe` and a `SpanRecorder` (`utils/telemetry.py`), which only read it to add end attributes and the `molto.first_token` event. `record_safely` logs and drops a recording failure, so telemetry never fails a call. The [observability contract](../docs/conversational/observability.md) defines the span and its rules.
+
 ## Embeddings
 
 Embedding routes have their own `EmbeddingEndpoint` and `EmbeddingProvider` types, separate from the conversational `LLMEndpoint` and `LLMProvider`. `embeddings` selects the OpenAI wire protocol; `cohere/embed` selects Cohere v2 Embed; `voyage/embeddings` selects VoyageAI's embedding protocol. These names select protocols, not literal URL paths. The coordinator selects a client from the embedding provider/protocol registry and rejects unregistered pairs with `ValueError`, as on conversational routes. Infinity and vLLM clients require explicit destinations. It never infers protocol support from a URL or switches endpoints.
