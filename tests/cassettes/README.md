@@ -8,6 +8,10 @@ On November 18, 2026, the duplicate `response.body_bytes` field was removed from
 
 Normal test runs are playback-only. Do not record or rewrite cassettes during a test run. Pytest has no recording option or cassette manager; its default async HTTP transport is blocked unconditionally. Approved recordings use standalone tooling such as `scripts/recorder_proxy.py`, which masks authorization. The proxy forwards each request once, without retries, so each recording is one real upstream exchange. A failed attempt, such as a `429`, is recorded as-is; discard it and record again. Recording drivers must also disable SDK retries, because each SDK retry would become a separate recording. The header whitelist and masking live in the recorder and are covered by `tests/test_recorder_proxy.py`.
 
+## Layout
+
+Each API family has its own folder: `conversational/` for Responses, Chat Completions, and Messages, then `embeddings/` and `rerank/`. Inside a family folder, cassettes sit in a folder for their kind, such as `matched/` or `errors/`, and then in a folder per scenario. The conversational sections below give paths relative to `conversational/`, so `matched/simple_text/` means `tests/cassettes/conversational/matched/simple_text/`.
+
 ## Conversation discovery
 
 Public-route and matcher tests discover files directly inside scenario directories using `{provider}-{endpoint}-{mode}-{turn}.yaml`. The filename endpoint `chat_completions` maps to `chat/completions`. Conversations are grouped by scenario, provider, endpoint, and mode, with turns ordered numerically from zero. Adding a provider cannot overwrite another provider's turn with the same number.

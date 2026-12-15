@@ -205,6 +205,7 @@ async def test_recorded_native_tool_history_matches_sdk(turn):
     cassette = read_yaml(
         Path(__file__).parents[1]
         / "cassettes"
+        / "conversational"
         / "upstream_ir"
         / "tool_use"
         / f"openai-chat_completions-stream-{turn:02d}.yaml"
@@ -999,6 +1000,7 @@ async def test_raw_unknown_format_history_translates_with_recorded_sdk_output(en
     cassette = read_yaml(
         Path(__file__).parents[1]
         / "cassettes"
+        / "conversational"
         / "upstream_ir"
         / "text_chat"
         / f"{provider}-{endpoint.replace('/', '_')}-stream-00.yaml"
@@ -1320,7 +1322,7 @@ async def test_marked_chat_history_keeps_message_and_part_signatures_on_continua
 
     cassette = read_yaml(
         Path(__file__).parents[1]
-        / "cassettes/upstream_ir/text_chat/openai-responses-stream-00.yaml"
+        / "cassettes/conversational/upstream_ir/text_chat/openai-responses-stream-00.yaml"
     )
     requests = []
 

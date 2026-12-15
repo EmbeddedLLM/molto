@@ -497,10 +497,10 @@ Closure propagates through the complete translated pipeline: adapter wrappers cl
 
 Tests are playback-only. Normal runs must never record or rewrite cassettes.
 
-Matched cross-protocol fixtures use a scenario-first layout under `tests/cassettes/matched/{scenario}/`. The [full scenario listing](../tests/cassettes/README.md#matched-cassettes) lives in the cassette README; this section only illustrates the layout:
+Matched cross-protocol fixtures use a scenario-first layout under `tests/cassettes/conversational/matched/{scenario}/`. The [full scenario listing](../tests/cassettes/README.md#matched-cassettes) lives in the cassette README; this section only illustrates the layout:
 
 ```text
-tests/cassettes/matched/
+tests/cassettes/conversational/matched/
   simple_text/
     anthropic-messages-stream-00.yaml
     openai-chat_completions-stream-00.yaml
@@ -518,7 +518,7 @@ tests/cassettes/matched/
 The naming pattern is:
 
 ```text
-tests/cassettes/matched/{scenario}/{provider}-{endpoint}-{mode}-{turn}.yaml
+tests/cassettes/conversational/matched/{scenario}/{provider}-{endpoint}-{mode}-{turn}.yaml
 ```
 
 Each fixture is canonical for its own downstream protocol. Matched pairs preserve source-backed values and aligned delta boundaries so translation can be compared deterministically. Responses-only output metadata remains valid native fixture data even when Chat Completions cannot reproduce it. In particular, Chat has no assistant-message `phase` equivalent, so translated event comparison omits that field instead of inferring it from reasoning or text position.

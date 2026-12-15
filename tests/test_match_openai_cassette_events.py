@@ -15,7 +15,7 @@ from scripts.match_openai_cassette_events import (
 )
 from tests.cassette_discovery import matcher_pairs
 
-CASSETTES = Path(__file__).parent / "cassettes" / "matched"
+CASSETTES = Path(__file__).parent / "cassettes" / "conversational" / "matched"
 CHAT_CASSETTE = CASSETTES / "simple_text" / "openai-chat_completions-stream-00.yaml"
 RESPONSES_CASSETTE = CASSETTES / "simple_text" / "openai-responses-stream-00.yaml"
 REASONING_CASSETTES = [
@@ -1000,7 +1000,13 @@ def test_uses_default_service_tier_for_translated_chat_completions() -> None:
 
 def test_request_only_matching_preserves_recorded_error(tmp_path: Path) -> None:
     """Ensures request alignment preserves recorded error bodies, status, and headers."""
-    cassette_dir = Path(__file__).parent / "cassettes" / "errors" / "context_length_exceeded"
+    cassette_dir = (
+        Path(__file__).parent
+        / "cassettes"
+        / "conversational"
+        / "errors"
+        / "context_length_exceeded"
+    )
     expected = read_yaml(str(cassette_dir / "openai-chat_completions-stream-00.yaml"))
     responses_path = cassette_dir / "openai-responses-stream-00.yaml"
     original_responses = responses_path.read_bytes()
