@@ -114,25 +114,46 @@ def chat_thought_state(
     return marked, signature
 
 
-def chat_redacted_thinking(extra: Any, namespace: str | None) -> tuple[list[str], Any]:
-    """Split the redacted thinking payloads from an assistant message's `extra_content`.
+def chat_thought_parts(extra: Any, namespace: str | None) -> tuple[list[str | None], Any]:
+    """Split the ordered thinking blocks from an assistant message's `extra_content`.
 
-    Returns the payloads in block order, and the remaining `extra_content` for `chat_thought_state`.
+    Returns one item per block in block order, and the remaining `extra_content`
+    for `chat_thought_state`. A string is the payload of a `redacted_thinking` block.
+    `None` is the position of the message's own reasoning text and signature.
     Only the assistant message carries this key, so every other attachment still rejects it.
     """
     extension = extra.get(namespace) if namespace and isinstance(extra, dict) else None
-    if not isinstance(extension, dict) or "redacted_thinking" not in extension:
+    if not isinstance(extension, dict) or "thought_parts" not in extension:
         return [], extra
-    payloads = extension["redacted_thinking"]
-    if not isinstance(payloads, list) or not all(
-        isinstance(payload, str) and payload for payload in payloads
-    ):
-        raise UnsupportedInput(
-            f"Chat Completions extra_content.{namespace}.redacted_thinking "
-            "must be a list of nonempty strings."
+    malformed = (
+        f"Chat Completions extra_content.{namespace}.thought_parts must be a list of "
+        "`redacted_thinking` entries with nonempty `data` and at most one `thinking` entry."
+    )
+    entries = extension["thought_parts"]
+    if not isinstance(entries, list):
+        raise UnsupportedInput(malformed)
+    parts: list[str | None] = []
+    for entry in entries:
+        # A collected stream keeps the `index` that the SDK needs to append list entries.
+        # An entry that is not an object has no fields, so it matches neither entry type.
+        fields = (
+            {key: value for key, value in entry.items() if key != "index"}
+            if isinstance(entry, dict)
+            else {}
         )
-    remaining = {key: value for key, value in extension.items() if key != "redacted_thinking"}
-    return payloads, {**extra, namespace: remaining}
+        if fields == {"type": "thinking"} and None not in parts:
+            parts.append(None)
+        elif (
+            fields.keys() == {"type", "data"}
+            and fields["type"] == "redacted_thinking"
+            and isinstance(fields["data"], str)
+            and fields["data"]
+        ):
+            parts.append(fields["data"])
+        else:
+            raise UnsupportedInput(malformed)
+    remaining = {key: value for key, value in extension.items() if key != "thought_parts"}
+    return parts, {**extra, namespace: remaining}
 
 
 # Provider-namespaced continuation state, such as Gemini's `google` key,

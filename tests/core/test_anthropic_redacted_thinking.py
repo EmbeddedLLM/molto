@@ -24,6 +24,9 @@ REDACTED = (
     / "anthropic-messages-stream-00.yaml"
 )
 CONTINUATION = REDACTED.parent / "anthropic-messages-stream-01.yaml"
+# Recorded through the Chat Completions route, with hosted search.
+SEARCH_REDACTED = REDACTED.parents[1] / "redacted_thinking_search" / REDACTED.name
+SEARCH_CONTINUATION = SEARCH_REDACTED.parent / CONTINUATION.name
 EXTRA_CONTENT = {"anthropic": {"type": "redacted_thinking"}}
 
 
@@ -45,13 +48,15 @@ def _responses_body(stream: bool):
     }
 
 
-def _chat_body(stream: bool):
-    native = _read_cassette(REDACTED)["request"]["body"]
+def _chat_body(stream: bool, recording: Path = REDACTED):
+    native = _read_cassette(recording)["request"]["body"]
     return {
         "model": native["model"],
         "messages": [{"role": "user", "content": native["messages"][0]["content"][0]["text"]}],
         "max_completion_tokens": native["max_tokens"],
         "reasoning_effort": native["output_config"]["effort"],
+        # The hosted-search recording declares the `web_search` tool.
+        **({"web_search_options": {}} if "tools" in native else {}),
         "stream": stream,
     }
 
@@ -238,7 +243,13 @@ async def test_recorded_redacted_thinking_translates_to_chat_extension(stream: b
             ] == [
                 {
                     **({} if index else {"role": "assistant"}),
-                    "extra_content": {"anthropic": {"redacted_thinking": [payload]}},
+                    "extra_content": {
+                        "anthropic": {
+                            "thought_parts": [
+                                {"index": index, "type": "redacted_thinking", "data": payload}
+                            ]
+                        }
+                    },
                 }
                 for index, payload in enumerate(data)
             ]
@@ -247,7 +258,14 @@ async def test_recorded_redacted_thinking_translates_to_chat_extension(stream: b
     assert result.choices[0].message.model_dump(exclude_none=True) == {
         "role": "assistant",
         "content": reference.content[-1].text,
-        "extra_content": {"anthropic": {"redacted_thinking": data}},
+        "extra_content": {
+            "anthropic": {
+                "thought_parts": [
+                    {"index": index, "type": "redacted_thinking", "data": payload}
+                    for index, payload in enumerate(data)
+                ]
+            }
+        },
     }
     assert result.id == reference.id
     assert result.model == reference.model
@@ -256,14 +274,32 @@ async def test_recorded_redacted_thinking_translates_to_chat_extension(stream: b
 
 
 @pytest.mark.parametrize("stream", [True, False])
-async def test_recorded_chat_redacted_history_restores_native_blocks(stream: bool):
-    """Ensures replayed Chat history sends the original `redacted_thinking` blocks to Anthropic."""
-    followup_reference = collect_sdk_response("messages", await _sdk_events(CONTINUATION))
-    native_followup = _read_cassette(CONTINUATION)["request"]["body"]
+@pytest.mark.parametrize(
+    ("first", "continuation"),
+    [(REDACTED, CONTINUATION), (SEARCH_REDACTED, SEARCH_CONTINUATION)],
+    ids=["text", "hosted_search"],
+)
+async def test_recorded_chat_redacted_history_restores_native_blocks(
+    first: Path, continuation: Path, stream: bool
+):
+    """Ensures replayed Chat history sends the original `redacted_thinking` blocks to Anthropic.
+
+    In the hosted-search recording, the blocks follow the search result.
+    Chat does not carry the search blocks, and Anthropic accepted the recorded continuation
+    without them: the redacted blocks in their order, followed by the text.
+    """
+    reference = collect_sdk_response("messages", await _sdk_events(first))
+    redacted = [
+        block.model_dump(exclude_none=True)
+        for block in reference.content
+        if block.type == "redacted_thinking"
+    ]
+    followup_reference = collect_sdk_response("messages", await _sdk_events(continuation))
+    native_followup = _read_cassette(continuation)["request"]["body"]
     requests = []
-    body = _chat_body(stream)
+    body = _chat_body(stream, first)
     async with _get_http_client(
-        [REDACTED, CONTINUATION], "messages", requests=requests
+        [first, continuation], "messages", requests=requests
     ) as http_client:
         molto = Molto(http_client=http_client)
 
@@ -293,7 +329,12 @@ async def test_recorded_chat_redacted_history_restores_native_blocks(stream: boo
         result = await complete()
 
     assert len(requests) == 2
-    assert json_loads(requests[1].content) == native_followup
+    sent = json_loads(requests[1].content)
+    assert sent == native_followup
+    # The reference comes from the recorded response, not from the recorded continuation.
+    assert len(redacted) > 1
+    assert sent["messages"][1]["content"][: len(redacted)] == redacted
+    assert [block["type"] for block in sent["messages"][1]["content"][len(redacted) :]] == ["text"]
     assert result.choices[0].message.content == followup_reference.content[-1].text
 
 
@@ -310,7 +351,14 @@ async def test_chat_redacted_history_is_rejected_for_responses_upstream(stream: 
         {
             "role": "assistant",
             "content": "Answer",
-            "extra_content": {"anthropic": {"redacted_thinking": await _redacted_data()}},
+            "extra_content": {
+                "anthropic": {
+                    "thought_parts": [
+                        {"type": "redacted_thinking", "data": payload}
+                        for payload in await _redacted_data()
+                    ]
+                }
+            },
         },
         {"role": "user", "content": "Continue"},
     ]

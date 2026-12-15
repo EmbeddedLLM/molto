@@ -1812,8 +1812,8 @@ async def test_chat_carries_redacted_thinking_beside_signed_reasoning():
     """Ensures redacted blocks keep every payload and stay out of the signature state.
 
     Guards against a payload becoming the `thought_signature` of the next tool call.
-    The history position is fixed: after the reasoning text, before text and tool calls.
-    Synthetic: no recording has `thinking` and `redacted_thinking` blocks together.
+    The `thinking` entry records that the reasoning text came before both redacted blocks.
+    Synthetic: no recording has adjacent `thinking` and `redacted_thinking` blocks.
     """
     capabilities = ClientCapabilities(
         thinking="summary",
@@ -1835,8 +1835,23 @@ async def test_chat_carries_redacted_thinking_beside_signed_reasoning():
     ]
     assert [chunk.choices[0].delta.model_dump(exclude_none=True) for chunk in chunks] == [
         {"role": "assistant", "reasoning_content": "thought"},
-        {"extra_content": {"issuer": {"redacted_thinking": ["first"]}}},
-        {"extra_content": {"issuer": {"redacted_thinking": ["second"]}}},
+        {
+            "extra_content": {
+                "issuer": {
+                    "thought_parts": [
+                        {"index": 0, "type": "thinking"},
+                        {"index": 1, "type": "redacted_thinking", "data": "first"},
+                    ]
+                }
+            }
+        },
+        {
+            "extra_content": {
+                "issuer": {
+                    "thought_parts": [{"index": 2, "type": "redacted_thinking", "data": "second"}]
+                }
+            }
+        },
         {"extra_content": {"issuer": {"thought_signature": "sig"}}},
         {
             "tool_calls": [
@@ -1853,7 +1868,14 @@ async def test_chat_carries_redacted_thinking_beside_signed_reasoning():
     result = await adapter.project_response(_stream(*chunks), request)
     message = result.choices[0].message.model_dump(exclude_none=True)
     assert message["extra_content"] == {
-        "issuer": {"redacted_thinking": ["first", "second"], "thought_signature": "sig"}
+        "issuer": {
+            "thought_parts": [
+                {"index": 0, "type": "thinking"},
+                {"index": 1, "type": "redacted_thinking", "data": "first"},
+                {"index": 2, "type": "redacted_thinking", "data": "second"},
+            ],
+            "thought_signature": "sig",
+        }
     }
     # The collected call keeps the stream-only `index`, which the request schema rejects.
     del message["tool_calls"][0]["index"]
@@ -1861,6 +1883,106 @@ async def test_chat_carries_redacted_thinking_beside_signed_reasoning():
         OpenAIChatCompletionsCreateRequest(model="m", messages=[message])
     )
     assert history.input == [AssistantInput(content=parts)]
+
+
+_SIGNED = Thinking(content="", summary="thought", signature="sig")
+_SIGNATURE_ONLY = Thinking(content="", summary="", signature="sig")
+_REDACTED_A = Thinking(content="", summary="", signature="a", redacted=True)
+_REDACTED_B = Thinking(content="", summary="", signature="b", redacted=True)
+_ANSWER = TextOutput(content="answer")
+_LOOKUP = ToolCall(tool_call_id="call1", tool_name="lookup", args="{}")
+
+
+async def _chat_history_round_trip(parts):
+    """Project parts to a collected Chat message, then normalize it as request history."""
+    capabilities = ClientCapabilities(
+        thinking="summary",
+        chat_reasoning_field="reasoning_content",
+        extra_content_namespace="issuer",
+    )
+    adapter, request = _chat_adapter(capabilities)
+    events = [_CHAT_START]
+    for index, part in enumerate(parts):
+        events += [PartStartEvent(index=index, part=part), PartEndEvent(index=index, part=part)]
+    chunks = [
+        chunk async for chunk in adapter.project_events(_stream(*events, _RESPONSE_END), request)
+    ]
+    result = await adapter.project_response(_stream(*chunks), request)
+    message = result.choices[0].message.model_dump(exclude_none=True)
+    for tool_call in message.get("tool_calls", []):
+        del tool_call["index"]
+    history = OpenAIChatCompletionsAdapter(capabilities).normalize_request(
+        OpenAIChatCompletionsCreateRequest(model="m", messages=[message])
+    )
+    return history.input
+
+
+@pytest.mark.parametrize(
+    "parts",
+    [
+        [_REDACTED_A, _SIGNED, _LOOKUP],
+        [_REDACTED_A, _SIGNED, _REDACTED_B, _LOOKUP],
+        [_REDACTED_A, _SIGNED, _ANSWER],
+        [_REDACTED_A, _SIGNATURE_ONLY, _LOOKUP],
+        [_SIGNATURE_ONLY, _REDACTED_A, _LOOKUP],
+        [_SIGNATURE_ONLY, _REDACTED_A, _ANSWER],
+        [_REDACTED_A, _SIGNATURE_ONLY, _REDACTED_B, _LOOKUP],
+        [_SIGNED, _REDACTED_A, _REDACTED_B, _ANSWER],
+        [_REDACTED_A, _REDACTED_B, _ANSWER, _LOOKUP],
+    ],
+)
+async def test_chat_history_restores_the_order_of_redacted_and_signed_reasoning(parts):
+    """Ensures a collected Chat message returns its leading thinking blocks in their order.
+
+    Guards against a `redacted_thinking` block moving behind a `thinking` block that followed it.
+    Also guards against a signature-only part before a redacted block moving to a later tool call.
+    Anthropic requires the blocks of the latest assistant message to return in their order.
+    Synthetic: no recording has adjacent `thinking` and `redacted_thinking` blocks.
+    """
+    assert await _chat_history_round_trip(parts) == [AssistantInput(content=parts)]
+
+
+@pytest.mark.parametrize(
+    "parts",
+    [
+        [_ANSWER, _REDACTED_A],
+        [_LOOKUP, _REDACTED_A],
+        [_SIGNED, _ANSWER, _REDACTED_A, _ANSWER],
+        [_SIGNED, _REDACTED_A, _SIGNED, _LOOKUP],
+    ],
+)
+async def test_chat_rejects_redacted_thinking_orders_it_cannot_restore(parts):
+    """Ensures an order that a Chat message cannot hold fails instead of being rearranged.
+
+    Anthropic returned a 400 for a `redacted_thinking` block that followed text
+    and came back next to an earlier thinking block. Chat has no position after text
+    or a tool call, and one reasoning text field for the reasoning on both sides
+    of a redacted block.
+    """
+    with pytest.raises(ValueError, match="cannot preserve this redacted thinking order"):
+        await _chat_history_round_trip(parts)
+
+
+@pytest.mark.parametrize(
+    ("parts", "restored"),
+    [
+        # Without a `thinking` entry, the reasoning returns before the redacted block.
+        ([_REDACTED_A, _ANSWER, _SIGNED], [_SIGNED, _REDACTED_A, _ANSWER]),
+        # The later reasoning joins the reasoning text at the `thinking` entry.
+        (
+            [_SIGNED, _REDACTED_A, _ANSWER, Thinking(content="", summary=" more")],
+            [Thinking(content="", summary="thought more", signature="sig"), _REDACTED_A, _ANSWER],
+        ),
+    ],
+)
+async def test_chat_keeps_reasoning_after_the_answer_in_the_reasoning_field(parts, restored):
+    """Ensures reasoning after text stays in the one reasoning text field beside redacted blocks.
+
+    Chat output without redacted blocks already returns such reasoning before the text.
+    A redacted block in the message must not turn that reasoning into an error
+    or give it a `thinking` entry, because no recording or live response has this order.
+    """
+    assert await _chat_history_round_trip(parts) == [AssistantInput(content=restored)]
 
 
 def test_chat_rejects_redacted_thinking_on_a_tool_call():
@@ -1883,7 +2005,11 @@ def test_chat_rejects_redacted_thinking_on_a_tool_call():
                         "id": "call1",
                         "type": "function",
                         "function": {"name": "lookup", "arguments": "{}"},
-                        "extra_content": {"issuer": {"redacted_thinking": ["data"]}},
+                        "extra_content": {
+                            "issuer": {
+                                "thought_parts": [{"type": "redacted_thinking", "data": "data"}]
+                            }
+                        },
                     }
                 ],
             }

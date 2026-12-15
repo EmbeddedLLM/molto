@@ -1,0 +1,2753 @@
+filename: 2026-12-15-01a278e1-722d-7171-a76d-6d4314ef0869
+request:
+  body:
+    max_tokens: 4096
+    messages:
+    - content:
+      - text: 'Search the web once for the height of the Hallgrimskirkja church tower
+          in metres. After the search, think step by step about whether the sources
+          agree on the height. Give the height in one sentence. Then end your answer
+          with this exact string on its own line: ANTHROPIC_MAGIC_STRING_TRIGGER_REDACTED_THINKING_46C9A13E193C177646C7398A98432ECCCE4C1253D5E2D82641AC0E52CC2876CB'
+        type: text
+      role: user
+    model: claude-sonnet-4-6
+    output_config:
+      effort: high
+    stream: true
+    thinking:
+      display: summarized
+      type: adaptive
+    tool_choice:
+      name: web_search
+      type: tool
+    tools:
+    - name: web_search
+      type: web_search_20250305
+  headers:
+    accept: application/json
+    accept-encoding: gzip, deflate
+    connection: keep-alive
+    content-length: '700'
+    content-type: application/json
+    user-agent: AsyncAnthropic/Python 0.121.0
+  method: POST
+  path: /v1/messages
+  query_params: {}
+request_id: 01a278e1-722d-7171-a76d-6d4314ef0869
+response:
+  error_event: false
+  headers:
+    accept-encoding: gzip, identity
+    cache-control: no-cache
+    connection: keep-alive
+    content-type: text/event-stream; charset=utf-8
+    request-id: req_011Ci3Dg1fTMeRySbcrFZKyg
+  sse:
+  - 'event: message_start
+
+    '
+  - 'data: {"type":"message_start","message":{"model":"claude-sonnet-4-6","id":"msg_011Ci3Dg1tr1MZoJHgUpjPK8","type":"message","role":"assistant","content":[],"container":null,"stop_reason":null,"stop_sequence":null,"stop_details":null,"usage":{"input_tokens":2426,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"cache_creation":{"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":0},"output_tokens":16,"service_tier":"standard","inference_geo":"global","speed":"standard"},"diagnostics":null}          }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":0,"content_block":{"type":"server_tool_use","id":"srvtoolu_01RBbXGMHAFJ5o9LJkjkXkwg","name":"web_search","input":{},"caller":{"type":"direct"}}      }
+
+    '
+  - '
+
+    '
+  - 'event: ping
+
+    '
+  - 'data: {"type": "ping"}
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":""}}
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\"query"}            }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"\":
+    \"Hal"}         }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"lgrimsk"}        }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"irkja
+    c"} }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"hurch
+    t"}     }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"ower
+    he"}           }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"ight
+    me"}   }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"tres\"}"}               }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":0            }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":1,"content_block":{"type":"web_search_tool_result","tool_use_id":"srvtoolu_01RBbXGMHAFJ5o9LJkjkXkwg","content":[{"type":"web_search_result","title":"Hallgrímskirkja
+    Church Tower","url":"https://visitreykjavik.is/service/hallgrimskirkja-church-tower","encrypted_content":"Er8JCioIFhgCIiQxNTNjMTQxMy0zYjJiLTQ1OGMtODhjMy0wNmIwODk0NzRkMjQSDHFppcPrBI9/rrbeZhoM/Fa9Q3hmonQUONd+IjD2ZBDku2IkaU7QYNExRPlu9mZPoSL7T6ZhbNZrunJahgNcWMmSRX4c9EGaSMDWnooqwgivv4p1/XGoKmkDnwPEWVnUrfiA8azXE6xFNbJGKQkR0CFDIZWPsTihxiQmI25MYI9yp/Rtm7qeqENG6bloDZzffTDne//UnnKg1u2IiIp1NSeqvrTM68CPtEv9KuDYAkDraNcs7dnGg0ZENXysWkKebqkCCmZP2/U1ILyAhl+Vf9/+lSjvVl1tPKm7FMMpCgGtqGI74Ql+gU7OMRQK90PNroE2fGN9ai3rTVSoQLHODIXFt7BDCRZyLyVgH6z9sTwAnUV089w4caTk/IZOy8BkqJcAlA8tRSpnZOinlrvkOIhRzxufc/3vNlxH3mDZIllD/tOYJWxDzw2aCQDykBDfH9Fldc+Qk0IVAu+GZC+OD6nkr3WWP4n9Fx9f1S9sba47kSkK43moZF/eXu+6wDoUYwSMtw8P1vIvn0aQ7KS3U8gB7eOyOwmgcSUWICgAHeJ/HhYkJkuOCs0X/CJ57haAIvDYursyNNPREPFfzz3M9Z39TZkmeMWOFNKUHztPvhwXFVf8uNzX6Z8Xuu1nW0bFALceTaZXDv+RKx/3axaNxxmTHpRzaHWi0pXt0TxKsIquhbxOCWNv7Ft5x1ONM/m29naMi+JvgWbk8NfA9+wMCm/bD6sXMgyGi1IEtZVZU+5hMUK5wGYE6TMUeUSopwgHvLhRnhvIVfdCFldcmPNpnqF5Blumn5D2T/yJRMwUDCnxxEiMW20gZgRKoZ1yMbATAh9is3yUHRiOqP2LQ8NIivrNnAbIsFiyBguLR0Pm3XNN2HqN0Q/nkI9a+slBkrPDb4qcMPg9MKBMLSGQQOp4Yg0vztNpLlTEOkKYMgcQRkhyODluHH846GC0YWtDYbypU59BhVBl3YTMsaHHUFONUTbolVGA7odZ3TUU1oH27/qVBZ4KHZXArNxr08vUbCJ6NijVs2xg8NSShK2K5mu5jRHVWqgdK1ZSWTiezD6eCgrE8vNQfb6IabG5HNDJ7xk74BEwFumEcTk7YYvSMB4YiZClvE9WGINAFmkisDHXqZrAqBEfZL/MRELl20s6jl+JefbKk1+/sVZBUCOPKtu/bJT6e1YQxorf0qcMN0XN8XnhLjSjSqC/rKNAfmqYKvrtjcxUaghxRgQr00yahaeCpDxQU0FwHWn9LZlpy+1q/Abi3I3Y1AEC5arnHXb+520MODvzOodkfSLy+HJiOhCkk0iL7dV4cDO4ENq6yt4lsOK8yz2S09z63IKBlMOvwBmF0ztkcen8IRxSGfh2Fa9tGL1z+rJohz25H7/xC28e0gYVnFR5QyfLp6CovveLu3/E86gzRhpYPo1wQP4C8G3QguGGLjbIn8b4dacUlDBfdGbeHSB86AuH0KbrFQM+UCCUzGTjeaLqzWr3CIILjxCKRm7cCCMN92whjHE7pN08MOrMP9NtMlfpbzA/Aqebjr77vlEBYGztESlzFuOJR0qSzpOrGAM=","page_age":null},{"type":"web_search_result","title":"The
+    building and history","url":"https://www.hallgrimskirkja.is/en-gb/husi%C3%B0-og-sagan","encrypted_content":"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","page_age":null},{"type":"web_search_result","title":"Hallgr%C3%ADmskirkja","url":"https://en.wikipedia.org/wiki/Hallgr%C3%ADmskirkja","encrypted_content":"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","page_age":null},{"type":"web_search_result","title":"Hallgrímskirkja
+    Church in Reykjavík, the Tower ... - Isnet Iceland","url":"https://isnet.is/iceland/capital-region/hallgrimskirkja/","encrypted_content":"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","page_age":"118
+    days ago"},{"type":"web_search_result","title":"Hallgrímskirkja Church 2026: Tower
+    Views, History & Visitor Guide","url":"https://www.iceland-highlights.com/destination/hallgrimskirkja-church/","encrypted_content":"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","page_age":"39
+    days ago"},{"type":"web_search_result","title":"List of tallest buildings and
+    structures in Iceland","url":"https://en.wikipedia.org/wiki/List_of_tallest_buildings_and_structures_in_Iceland","encrypted_content":"EtcNCioIFhgCIiQxNTNjMTQxMy0zYjJiLTQ1OGMtODhjMy0wNmIwODk0NzRkMjQSDOWz+wIB73XkdhqE2BoMJlitVHzpSytdNQHVIjCSEE11LWtegvFlwB3sjvIIsLF3W3YChwzf0JCcnXxSpGWMNHCDGqRcx/XH/LaY14Aq2gyyp6L+hE9WBbZ89ge94b4EFKSfxA4G8HFGfb5V7aDeLE9UoddESZGAI9QkX136KhHXEnr7cN3sSHkfvqzTGEVRcInxEg4FDzHVkVaQ4+jKjvAmf6pc7xAihyqhp5i2OHihRqKGjbvaDjYRG6qMFOvLIfw9U9rVGqP3ujs6JWSvIi/DoBJ67v8XrEwhrOJ0SwSxKJkIH+UKybax1n143UcMr27ALG+U9icBV0CJ5dD78cNp5WomHPvabrEThQ0EAHTDW5CZqMGAc2+pBZxunSH+49etKKk+pgZiTlrknw9sNieV4AU7Dp8MgWhtU9x15Bdk0/8ofUEFOWuATXzLSvOrxFqWYP9pC1WgTmlaDb2bTqsfUekPo4SjUYscGVtviAv658OeYyMLvXPA+eZWayLxzzr/4AmLbhqv1eki+erZnTvCKPLbVuztPs9sWzuhch8Ayr0up+zIvgpiYM+1Rg4kJgchkUOzXWFab3Uwn8C9dTKDeaG3+8wDO7qaoHzlhbTKXy3v/BNL4YgjvMmh3axTNPmNrbQZqu9e0/79k2C5W7uSUMAFv8H33cderl/vSCYuAxgMPRDz/IPUwXZWI4Zq2As+ZOhVrxoHt7FmDaRs+oYkSktEWZloWfKua4yHOILvZZ7RMBbeMUZxhcqFA/PB40kYdy8pV1zFZ87m3OoZW55IxL6OA7mr/wOFKgLgtcy1583NzKaC/Djd+AHmdz2/E554W0DH82dKl3wV4Wr1Jb6EtaR08Ms9FDXHTeG/nj7wjhUy8mSB2v1bbr/gvR9kVATGd20Bn8ozLf+Nv5OCqiJ0jnXaUrthJf56JGf5fSlYc/jwZo7/ken7JT+RPnSDT2C7uNBp2aJc4iXNfwqWlvporxLCltOzM9KqDbck6fh+9GrMpAIYVFW0MSg/FMdmHw8XR3yFO/9O2fKXfdAFNefZJfVwCLdCyhS2LaH7tZF9CUhgBsOQzdWfHRaNm2vfQANm3jOUwNkKLuNa0gZL2i5WXkh5ZJmVnxrP0wRyxVARrtI5E/YOHz3pzF+FZdK0VzLXwXbe8SWZnDN8McxzgdwkERPJrS9SyIYCT7qCSjgWQEGLVPOXTrrXQSFABhm/8dhj2dpjF3cIrfwlF4IQLegGCw1KRleF/rJ3EYvtKy7R/eQwPyA5Qb+mXIpsHZgRzVH/bLpfAFPdp9a4KeG/3yVq2gy3iDt4pnbGsuocQ6Y2jEbtgu7ghwdt/ppmxIkVPHJffPzhQqn9OxcRoX9rAmlDJlx2b32l3KLNKvCNiUYQa6oARKK9UZkhT4oyeRCyvlxImg+kQspLYq2vy3Hu2zPi22t2h0lHGHRDy4+nMiCmDUahqkY1sW8VsjCwMuS7d2ssB86EeEA9/6hBDSYT4hPHhGLA+AE1/wyhs6o4ewAkn7zWAhS0+0CBHjmxT6s6XJ+3mlyAUNuG9sZuGCjDEW2tENVcosETC3JHHMDLyOYBgvH7iRX0lqas+XzxIgi+CQdlKmfAEaCC/47pp/U/HmyinYHGm6a1jkIXxalkBP7ZhICB4hCjBENKvAaOv+gDUx9SmiP71vHB5egYjQ8FsA3QybMvTqpiihM3AQzIjDwMzRNZUD/Y6FGq1wpdUtMh0hf02OvGoy2yrqaZwOx7E/GCw05Qo1LHu7fe4h2tp6b+Xw91Me0Kune1ukaTbwLtwCMp6Ycbgmefb5+GQxZX5hve4WwFpHVHdMePAwLYu+t7bctb4g+5eqJg0p12SAK75BSHQoWB1EC5gl5F2fAeADMG9GzPnhDdcNazq2vOUWCrjaseJJgRP3z687VJAM7IMk5bTk4aksH+6EDxO/CNx7ae9muFDJI8rI7xu6qMuq+qxTV5893wuFEUydvfv6oNeT6ajTXWDYrb74UiIOb34HUFoNOuOfSvXnUX6P80rxwEAqbc9bZfy6MmtukPVtirJDVNcV96qFAcdHZ1E+bfNA4/feEAfVlAf9jDd75x032Jb/17PMrbxc/OdVUHrB2cgIsSjJ9pyDihacyzwcMJIXwzQMnnEIkaebN7rWmg2a/6IQeRFezOiWQ40cJ1A7T5CqphuaSO93cmuddWTaVqyyWN/hI4sga1JQSneMKfqKH/I8yyB24I96/EFGmbz1xwU+WIIGv5NomnYUtTtsCQOHDdZsYwONgFowwYAw==","page_age":null},{"type":"web_search_result","title":"Hallgrímskirkja
+    - Opening times, prices & location of the church","url":"https://www.introducingiceland.com/hallgrimskirkja","encrypted_content":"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","page_age":null},{"type":"web_search_result","title":"Hallgrímskirkja:
+    Architecture, Tower and Reykjavík Views","url":"https://thingstodoiniceland.is/attractions/hallgrimskirkja","encrypted_content":"ErgNCioIFhgCIiQxNTNjMTQxMy0zYjJiLTQ1OGMtODhjMy0wNmIwODk0NzRkMjQSDAHTsjOPBUOOXuz9WRoMcxc3ARr/erW+JPm8IjDvZ4956WAQ9QRjVwNw8zILQ1dHwHOU7im5JQ551aRTcG7MIdtThpoiSkMadTSgZRsquwzPoLXe6LaFwbvMJZavCKZoeGQtySmGOgDoL5LFoL7OKsLsfGLM71lWCUjnBq8J8H6PCfnyqqTnGqswbr1VFL0SBn5ItmxVTxzL/DpuW3QOWyaTTm0mAIp+YOeKogkTjIlwbYe48Fkb/05Re2R2ZVl3XWMhgshgb2+7AmP1e8zd9aBlQIucPrMPXeIuwQtS/MKd0+72wWrl4Y7XbufZlsuh7HVOLw+wMsHGSMWuxVxuQ1XILDbnuLdTjL77E8MCbDTT2T4Rn36n7UUeMM13rUcY2eSvT1L0L2253uFYRGgquEtzz9u3lwtGMeBHOBczAgngDkRpE89Zw6tzhGBZXZlX8mVcw5h3LSrjJZ3TDccLteIcBda3FhAYeuvol5zNMLhcI/iAUo2GT2Jq+t/1PEKyWITpw43L3lb5LeibIFXbVjTq/3gyVyrnfpIaQbbJOD0vU818wC077QmsB8Jcgdbgh/uptGGZyKRm1YgVDUZYYIzGBwI1+3WkrVOnm7PjEEItYlrLIBmg1iz8ZGrYTpvGh/PJRmKkShPHpBWj40MhHIHSirPv4eclJb2QJslUrsGHGOJ+88qqeoPqKsjjMLcuKl32CO83bIxQSr1DZzPkZ5eQRl7GOMNeuEkHcxyHETU2uSQ9IRzGr1RygSFqpXZUOX7uZb0A5/nuQShYwAW+FaFxfVycyjV9BP7kbgfLUNhgEznGgKr7s8e36af+jB72swTC0+aG2/Y+oA+KZqv16Xknn3TfCHaCtkjo1ShkDyLXC87z3JpCcdu8XmHx7ARwOwBYJxep6I5QYPLXXPQX6M6iWNd3+nV8CisAq0X12Nyu+EnsiBULN57+LO1vOA+dK7/OMLjtA42Te2nwwqvwBwZgeK2BRwjKxcWR0M709QyCk/jhuvHR+0Hnjy4IDGJTpeyY35f2mwCNq1Ewg8R5aKM3D1Jt9cKTyY4vjWGQIrZl4WTSj6v3nutod1ssUIbC/IAQe2HebYDE0F32s5cnkVMM1f0TB+eXeDLMOol3Du1ct/tQzGLcYsmdTN0H++P1+d3HvQNVHVO4/GM+/oo6DLRaMJmlaD49h0kFvRunASbJRXqT06bQKRcqrHLHPMKqMTmTSIsLIvvBQY2dr5MfEXXU1+BDfwggcXoaBnhFkbZ+ob3+nK0H/Hc0BiNj/5+5ChbHg2m+6MCEeI4k/Fzbiak/XqNI97/q/NCUbcHNPx8cDXnssj02enVwZQGsq/hYZKcyyqufl6ktOUP10LNa4YPl/s9dK/NVlJAKa96orq6UUU4Nxmi+gv0sz6iM/mWAZ4YFB+O9Z2UrFW0z7xob5whLXvGCwkE/BVRBNu2HDZEhGfs8W+mRaPRbxVfC8RvwrbfiIRH+wbpp2ZITI7MOyEGqUgCS29jlhQTQYgUk2thmWXrlzEjJQ7U/aKU+LyNlSUJsy6Grz60yhItNK0FRn2sKE9agifUnePGBRMvclv/w8vLVIdPwgILb0IiGfoZ8o3TbYFuToRFL3F1RW6RgG12R6lVaSoPXBkRumRhTvZFL5RS9fwhsOW26Ai0oJV1AoUlekpGaEhE3JSzNDvIqy14hKd7ito2MG+5FvG48HVCdWpz3+kDjdsKM+oAkAnYae6qPU38FscBpDYDvC3jueJiTQJlDjmn6L1yDT6g5gvF4+7d9WJLXvo1I0fkwUb6K/VabhNLCdSw5ySzZbVWcQU22YQCbCLXE70+BkTz7U208r+YcF0DxW9VAbdGNOlpVUYPI6hJsPYEcchYjY2IXSYIYIAGYw88JGmvdvrC7MSueL7mBPrHWUrw2irRDTMfYqhPjH3rryQzaqy/amWZXLUsOfgQCY3ZfrmzKOfpNEagbcXAvGiJ9dYa3IThWn2wquC+4DUgFPYA2XMY7jZlRsYuBxP2kwZCYwfrvfrStzIFAWGQIh4hrYqvG9yGjXNNxNQB/p9pNmWZKAeWEmme5KlBPGjMUV+ZaqMgbI5Z8RZI/XFTVBSe0fPDHEKJwyPnH0yqkQq54R+kdJcLjBBnuHnTOuVFDtjr/dBawIePZWEJAWuovnlmtPnw0Dtdo/OPeJnJIOV57E3XHzdivIdaE0+oNXtVHtmc7l9JJBxiy8XEq4YOTdJVwk0gJLxgD","page_age":"94
+    days ago"},{"type":"web_search_result","title":"Hallgrímskirkja: Reykjavík''s
+    tallest church","url":"https://wayfarer.is/en/blog/hallgrimskirkja","encrypted_content":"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","page_age":"64
+    days ago"}],"caller":{"type":"direct"}}         }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":1         }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":2,"content_block":{"type":"redacted_thinking","data":"EpECCqsBCBQYAipAIlSymjmYLJolwXtOleHf6/8k0TSC737g6LJJTx3JGV98qm0SClg6koph6gB88k6xx8fEjcfm+KB4uqzOsE6PhDIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdT8g9kG4AEBEgxxohCwBZ3FOGpV7L8aDFpFA355UdLKF/mx2yIwucamQN/qg7z53hblnugIM24IX14FE3Z0U0fmjOCMIzKYGqLzZC7I0zbj2gkLuFAaKhPlGHDd+0ZcLtUVfklCcICc/y9VGAE="}}
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":2       }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":3,"content_block":{"type":"redacted_thinking","data":"EpkCCqsBCBQYAipAjEgCQGIspN4sN6IyRxwDvZBci4QQyaDSoUQSfrWwauOvFrWuxcEj6FEwq54zwW3y+m2BHWzn7Cznfhkq4Cy4/DIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdT8g9kG4AEBEgzhuGqnTD0lVv3pMPkaDCyEbo+4asIR6aNcdSIwXnrFq/syEsSKp9LlvhVH2aRG2IFi/EFOeXvkFXYQttKIE9x4EDaHH7+jfk0xWmLWKhuBzyIBsTZTtuT13lloEf1XYZ3mviUJJcH0DwgYAQ=="}     }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":3  }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":4,"content_block":{"type":"redacted_thinking","data":"EpoCCqsBCBQYAipATZVuh/CPYGsHMEI8cmuAF7ZmhtDySJwHzzPekEua/PzhDvYmb3b2td/s5TfhVLBwvhPTcxtwP040sLqve41UFjIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdT8g9kG4AEBEgytcGzuGfIOHIERJd8aDNtDkNnSEs7MJNHJ4CIw7lRlWDtRRkKfuS5bKt5yKFhJZOcbWigRVhRlm8zZNOzPMl1s15MjEKNTAn5uv1JvKhwqerf5LjeR5rtbyYO8N+c+jq8d7uPgHkD58S8hGAE="}}
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":4           }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":5,"content_block":{"type":"redacted_thinking","data":"Eo8CCqsBCBQYAipACZ3TjcJGDhk37NsmL6eSh5gqb8zox2+9jZJA1+19tsrlWUtAvIOyhtpnYlbicCl+yn9yVy7vECj030fGSawKPzIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdT8g9kG4AEBEgy5rSK7LQ+XVDoBtxUaDHVWM4xp8mijuaU9syIwTai99zYVx1Xuzr5bOIvSuDnD/vb6pma9q5VSVEfCv40psGx+VSOJrLRg4XGPY6UHKhEzApK0C1focRttlET6nSdkfRgB"}}
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":5       }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":6,"content_block":{"type":"redacted_thinking","data":"EpgCCqsBCBQYAipAzun60OAWWcHaYzFxf9c4uQNBC3lu+jtddER020fDhHjgL6ZhTTnb7Gt6TBJlRZbsqcKz+nYxHrOzcDV6OSUBnzIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdT8g9kG4AEBEgz74C4idcuuqSHGttEaDCtjco83hn9FGcWtmiIwtLNb0BCgKklgI1EfKS5mTF34BW/QntgARQuRGV0RBVNXGU5UFSlY6g72A5Hb/nE+Khqkn4uOJTcHnslrJjS6WjM1PYpm78SpoBxr/RgB"}         }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":6         }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":7,"content_block":{"type":"redacted_thinking","data":"EpACCqsBCBQYAipAo8Y22ml66hZAgiuhQ0+T9OLFQzuIT7sHw94pl79OV5otl8wsh4KnXHm/9xZPPbkwMdoV27wQs8Ypcrdgr5aWsTIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdT8g9kG4AEBEgxqx0mBOWanZSt6CLUaDAGRy40PG/Y2GCFGeSIwxuWdPEcQSAVK7U0GcI4WCS5V0aS3cE5bqgm754twdcAkN5yNPJukdU2W08NNnT3MKhISer5ZAu+W7kI4CsB68fIZsZAYAQ=="}          }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":7               }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":8,"content_block":{"type":"redacted_thinking","data":"EpgCCqsBCBQYAipAwHUAZ+Vg5xZnFeZA9Uc7OYjjtR9S+o9nDadKIPm465+EK945CdP3Xp5lZytzfdBRZSz9s2cggIvig7bSS+O36DIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdT8g9kG4AEBEgzhb6N6tMp+rqWfnwwaDCPeTHolpdsBs2YVASIwBdJnhTfuF5a0/L05+Ahw8KnrMy6wMEW6wWZ8iYVyCp2chGrtPwvtnOmn3DSSJNz2KhrqvuJRYR52ksC1iC2jOgLSuFZCr2IW62eCtRgB"}               }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":8  }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":9,"content_block":{"type":"redacted_thinking","data":"Eo8CCqsBCBQYAipA6WLwqxfhKZ79wGwPHqx9HPOnbqDqPCQaOEPBX9nryt5KpNpia0gzkxJi8qWov/DULMxWaQTvTmqGpbPVBWQ9ADIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdT8g9kG4AEBEgzf0ZQnWelnV0pnf7MaDJvbfm8zOy2lxTSOoyIwdo+mV6uBVDKgJgYnMFouZzzaDy/a6vQR729y8xqD/1Un2RuQMbqx4lV8Cl24kD/sKhEtEk5LkJUCS2sQYlh7osI5kRgB"}
+    }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":9  }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":10,"content_block":{"type":"redacted_thinking","data":"Eo8CCqsBCBQYAipA6WLwqxfhKZ79wGwPHqx9HPOnbqDqPCQaOEPBX9nryt5KpNpia0gzkxJi8qWov/DULMxWaQTvTmqGpbPVBWQ9ADIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdT8g9kG4AEBEgwTDTO6RUaxKLakyQUaDEkcLl2m40hwXB561yIwVV6szEbde0OjtfNiGUXQ5HMDtC4BLZtWeVRBRP3OxtuF5BXpkYCPnv51bMZ0QjxTKhF/CYwSg2+xXFurKFpCLJsAIRgB"}            }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":10  }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":11,"content_block":{"type":"redacted_thinking","data":"EpACCqsBCBQYAipAI9pogpyuFQmj1+IUGpH+R//28QfwJ678V0PeQ59G56GIFVi87aQO4yiDkDi9UipyJh5sq4vi9eZutV2HdZAA1zIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdT8g9kG4AEBEgwGxwymTjah0VAg6SoaDFpH0f8VeMJ63xI8MyIwmvmi4Mu10IVUK1VpUbR8gI35GeI8PE0j3vsHIqKu8Kcs/IvDT9ykZbCOarT6UcS+KhLiy+gzxgdhMPqGD1GN8mYFhwwYAQ=="}     }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":11               }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":12,"content_block":{"type":"redacted_thinking","data":"EpUCCqsBCBQYAipAyK5DezBXcj0+PZdUEjnL+0GjLgadBVYWa/9zUQ7uGVxXIgqYrhy85TH0D0J1BxSqOX0UnnKrQEaOTNZ+S9KoAjIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdT8g9kG4AEBEgzJJgz/cYjyfKG4XfIaDDV008BmNUtXLqPD/CIw5n2okW8JDqJBxffvvMhdeB1GvD5N1zlMkBhZ435/xVDb4nq49xwKoPuQdFiJ56BdKhcKQ3TwcLa/L7RP6iKiTm8U7DmcK8ZqBBgB"}}
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":12  }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":13,"content_block":{"type":"redacted_thinking","data":"EpYCCqsBCBQYAipA8CB/UnLz3zKaME9v2XRjELxlBL4DNLlo/rMMTANPJuf8EFxrOAXGRkxwY5RoKw6h5of2EpbHb3zjcvaGFIxCrjIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdT8g9kG4AEBEgw3Rnt6uUk/q1yocicaDAXppK4Rr1Dfa14yhiIw+XlfznKuKj/mvvw0uxzfQ1FRVscRDMs623LzdpbNi3fHBL1J+aOYfZ8ZBGilto0hKhhdJQrX7dpiwD1tu66zWlhHTsTBozsAo6cYAQ=="}  }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":13             }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":14,"content_block":{"type":"redacted_thinking","data":"Ep4CCqsBCBQYAipA/r2U/Ndvzd4W+qHsonbfUKp7ERAF9IdQzI9In5w5CFPr1cGIaEnxU51evpOYmZoAe8UvoPd+Whm1910kuSLWpzIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdX8g9kG4AEBEgxndWvkbuQc+Jo2qwAaDCEeDUy8hIXL+gJu4CIwngeSgjNc3rx3QcUVFVpaPZ+shVQO8gOxSrboF93urfumnR+daEDYEXHT30mRaPzoKiBWmUA02Z3VWx1a9aRn3LuYzU0GGyEmBAjom6PzpeMU9hgB"}      }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":14        }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":15,"content_block":{"type":"redacted_thinking","data":"EpYCCqsBCBQYAipAjZ3k7gGWa6+r2dOpv+96qsNudSsnM7e+wrxglk0v1fLNXx9Ou3GiOwSqq7TfAdS3fFgtf8SeWommZD+s0es4HzIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdX8g9kG4AEBEgynihBtQFEn5fDSDg4aDBgcVjfmtuh3Xmpi6SIwUm+0bJSt6BtLWNjlZG1J5niikThKmNGSpXdQRlhG1GAxLtR944SXxILklz5XpCycKhjPm4SKB7fz+Gh1cI7/c9MlLxuXeyW9KZkYAQ=="}             }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":15}
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":16,"content_block":{"type":"redacted_thinking","data":"EpUCCqsBCBQYAipASVgUdKUB2rCxGffKjdQvoUNa2gd0Py8kYrqRPq0t02qzLOCPU7FbWlzJLsNFVyIbfVZjcRum8LB0dtTdAE685jIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdX8g9kG4AEBEgz4Ei/snuBtVfiit5YaDKozuKw3j4KmJQaYyCIwpxDQNMzG4bx2cp/E6m5QvRfoOw+ggxfnzFXUySHccQrPdKgnVF3iDuNMeqAI0aR1KhcJcbrSt5+9Xt3i2DKenCxcCEiJSjA5fRgB"}       }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":16  }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":17,"content_block":{"type":"redacted_thinking","data":"EpYCCqsBCBQYAipAiGVsFVhlBrtJFrllaGc9glSENZJ+Np/XlOY7Ikfqo50eLmVqPGiywEEd7QkwIn2lxIXR5EI4ElEur+asb6KAwTIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdX8g9kG4AEBEgyEPoQoEEWZhcR+Px0aDMqKvBTgBpMNgAxwhyIwN5+VGVcjG/rrXrQ9fAgWueSydVlcPT55RPOyU5HHdDuPvDXThwHNYq/wzIsPT8fbKhifyVbFBZZnRZp5tmzPiGpB5FU8UCMs5ZoYAQ=="}      }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":17            }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":18,"content_block":{"type":"redacted_thinking","data":"EpoCCqsBCBQYAipADStRqGj99ypNfG8QkfI/8Nv9XnO9I+C5ukY8U3RN9PZXraW73dqGm/XkhDBLWUYMW4SKAGujZJN2rjXQC06WjDIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdX8g9kG4AEBEgxGXeEmXqoyIdPO/+oaDFZCJBBdjqXF+onvWiIwOBfA0Pn3t6MOzGi8EvSnMbjHLArq9wdSOjcLdvfzSm3Jkt4hE07LPRK/cgClgav5KhzfW/sr15boM8TwYqmTwxVP2HbehJnGsaxD+DMJGAE="}   }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":18               }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":19,"content_block":{"type":"redacted_thinking","data":"EpsCCqsBCBQYAipASzXCwsxQXUAUpw9GP6iCMGcxJllmlkat6U4NU5Q27/R4Edn7wdq4V90ipUQwOjY+LS0aScb2PrBJqbNTErzOITIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdX8g9kG4AEBEgz6FYJbnaRqqOxTl0UaDC3ygcW+5cCtS7bzVSIwE6+WLYw1Z9NvlwM+yKr++/0tn0AzOtX91QV8AQgC0eG/U+rw5AL+DllRKXBMBw6RKh3+nAu66j0y462kHoX3fjNMjIo3ONgQi6KECHFggxgB"}           }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":19    }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":20,"content_block":{"type":"redacted_thinking","data":"EpICCqsBCBQYAipAoUAvhzoru/c87SNOXX8DX1JttPC5idtPjyOpPj0scmn1XQ+LE39RWad+RxC1m8rpHyoFRbVNqEDjIdHQFP+2oTIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdX8g9kG4AEBEgxUnCVUADOtLmaF540aDA5Ao3ZR1i/ieyde1CIwqacEWHkN8IDIOHHXO1I4R5bV19wd6DoPoN3g6yC5vGzn4v3CxKKGxSz5WlljYuMPKhRS/AonDTsawunBYa/U3BznXxm0eRgB"}               }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":20   }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":21,"content_block":{"type":"redacted_thinking","data":"Eo8CCqsBCBQYAipA+T3Fx+RPIfQqwAZ+ZSjKci/vmrSHzJ74LLRtgwyjCjTQ0lzKxs5mVsR6woY1jBKL+SnIsqEWLfUbMV9iZ6jxXzIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdX8g9kG4AEBEgzkwB4w5WcKXLgGfikaDP4Rj6EgBAX7F6h9gyIwDRfopSz/cAd0gg5RuLHpl86ve1MK4Pt4jyE+Lxqh1+bLRUQPv75EAfj7n35Grxs5KhGADNlRhYCg3+3sQoIF6GisZBgB"}        }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":21      }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":22,"content_block":{"type":"redacted_thinking","data":"EpYCCqsBCBQYAipAhRrvLhHIRVz/Z4fREOB6Zw6kofQFI+9f1vTPTL+A9oyZ/i+KZ1zwPxUU6s2tqUZ/nr/EN+1B8cRZ8Br20X4BNzIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdX8g9kG4AEBEgxkNaY5dFY1Oa/GGI0aDFvDVCzPKfoOLnp1FiIwpE40BBtTiijenYNb3aISuNe/YnDhUwWVPe/y1F/AtL0aBqENknbgS6hrawRw7TF8Khi4e2q6D1aQEyCpELW4ZMvwjbmR1OUx5E8YAQ=="}            }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":22        }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":23,"content_block":{"type":"redacted_thinking","data":"EpQCCqsBCBQYAipAMzhkXPWbHuoFQGOuMSOv65TSmC14eSXIJ9ImH5oTLWp/6qYMQMFywioocIXQG5TYtT5lXAu7iMoqdhrBdw2bbzIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdX8g9kG4AEBEgymJSvIct98I7Y2S/IaDPu7s7J3gTmecOl5dyIwqc/GZ8lZlSstHDE7PpOjzZNw7HcyVrKzjVt/HRfAvUNk+ELzKMgunwq2UOBO/MIlKhYG8ZUTk9RYw9vNmc/kzN4mllXun9pwGAE="}            }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":23       }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":24,"content_block":{"type":"redacted_thinking","data":"EpECCqsBCBQYAipAfYKDM3LO+eh5JbJeIlh9qXzokm6tkokAAFyYCpSxCRWaQKUYbg2TyhL2bayzw7kiCUz3hMQSvlra8wjrVyY0fjIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdX8g9kG4AEBEgyUS5cIXLS/WqXWv/AaDFdlG6W4cL0X1irQRCIwLHiWRj3agNJGVJeqPbdyc+h8KW3PmhgYJgU6slxI6vpoVlRuU0FYBhm1+vD29kK7KhPozzcO0qJBQlbrTJgFkBr9GSvCGAE="}    }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":24}
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":25,"content_block":{"type":"redacted_thinking","data":"EpgCCqsBCBQYAipArQKC/wTFxleU5M+GYJ1up9W8t+6781XSTqnbTDUxNeVQyz1nOrYlZEdsEMbwaJ03wFZX9ffr8a9OnOHVfg+M4zIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdX8g9kG4AEBEgwzIfOyB+8hMo1XWlcaDJ/qDfIGMrvCEQOFHSIwHavLdPtamkzj9T/xnzAZDCINEvqCvXmITinzI75/DR7UeEc1WgfxeNKQ260eMizwKhomdqg/tmr+ZWLSvk0IPPTSE5JQStYcBZ+AwBgB"}}
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":25}
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":26,"content_block":{"type":"redacted_thinking","data":"Eo8CCqsBCBQYAipAiTRWId1y8yZYZpyDh/FaBZ5wG/hlagfhl2G/N4lD0fJRxvDSC0ZouNy5yqugQZNZB3qOR9zCu7wk0SDvAU/m5DIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdX8g9kG4AEBEgwKWI8wvZb/I5QF5DcaDCok3DrgLbigWwWBiCIwkleYinu3zMlx9I1Ou42MTq5WiDoTqC7vN8WSK7Fb6tspy1AQ2k2WkF/gOkKrS9J2KhHrOEzVyCcHbV+IIRPO/aURzRgB"}   }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":26          }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":27,"content_block":{"type":"redacted_thinking","data":"EpkCCqsBCBQYAipAIklLrhcYXLLE2hWiuLgadOP8YdNbu4Is17ob/bs1q0JDMrD93hnz/u2bcYtWPkiuDonRXCx0jVSLmE5Q8RJ4LzIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdX8g9kG4AEBEgx4S8F0BcBprsOSxq8aDM0MmI0j/1nESI01HCIwxVQ4XQjSLeXoOZQhszpnIcxg+KypokYiU65KIx/jEZxHfU7KwX9chfLrjjw7DUceKhu+b2ExDKNRrLOcKBnRiaQnINq+DVdtvv+oqwIYAQ=="}               }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":27             }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":28,"content_block":{"type":"redacted_thinking","data":"Eo8CCqsBCBQYAipAinIqzrLOHa2Hw3/nliXkkAtSKd3EZFoqS6TzlDZj1XLRrHYUg0Q0KozK4rmRnnRpDGLmTheGLakupI6MkoukyDIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdX8g9kG4AEBEgzR0W7E7itXIMw4Mk8aDFC9es7FSuGEB1235CIwVtkmYti2wakOER6gs+h7n5JNLz6GNxXYVoH9bdZ2tOgORFr2qFqiRQ7pTRoCJjFoKhH/JEh1M1y2aKvffaVARg8KwxgB"}
+    }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":28            }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":29,"content_block":{"type":"redacted_thinking","data":"EpgCCqsBCBQYAipAsJoO7jQRZtglLewHdW62NqLfqcw63XppVYIDgEm4z8LBE89MyYSIStm7TwaPq3sliapBH25UeL6deC8ocxh8RTIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdX8g9kG4AEBEgwYRpQlk54nSGUZD+oaDEdbn+NdBBfL9xt1KSIwia3sjhakqmZrz4kNoVcZsKMUZ4qD1aVchI+5RJ+BAHVOKF3vb7Tt8ul4CpRLhhfLKhrSbsQHPGOYtwo8+2Bv2xdAfsjyy1phOe+UhhgB"}         }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":29         }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":30,"content_block":{"type":"redacted_thinking","data":"EpkCCqsBCBQYAipAsyX25qnerQuec9VfMKNBJn5GZ44CWfXmgqCIIDWbQBQY5IFAVsdG4EqtVa/IBuJZmtC8LzT9c3ZlRbhpLm0LnTIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdX8g9kG4AEBEgxR8pue1aBWw4cYABwaDCK9Aw1zOLzvKzYVlCIwnFArLN6AvI685ipEGbR94qJDSBMg2Vb8DhvRBUHzSN9rFThGn8aqrqsZjPlJWhXgKhvIFq+Hr2kEvAd+PbX9Hb61l6TG/eVx8MNydIAYAQ=="}               }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":30   }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":31,"content_block":{"type":"redacted_thinking","data":"EpQCCqsBCBQYAipA6wc4rzSQV8/d3keoI8hVYC4DlNO5xDdlSBI7+nr+DtLxnreRr0HIZR5Ya0Lm0Bbl6ke56HnCfaiCCy/HkVIpCTIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdX8g9kG4AEBEgyrPChHxkXerOcv1M4aDGuo0bdz2dgsi+CVkiIwbffmrSHsBZmZTELp3CdlGsL8YMXtrIU4ECVtaLoCOUeJPF3l1eMO9Onp4vziT1gkKhbQo1wnXLknNp1mVMYM7Z65Utwezsy9GAE="}              }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":31            }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":32,"content_block":{"type":"redacted_thinking","data":"EpoCCqsBCBQYAipARshD0cNzj10hBYaKcdMnfudJsexqc/mSjUmdjpI5/T33omjz9DqsHq2Uxu5a54U5D5PdLt1AUu4iCIpwHdaNhTIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdb8g9kG4AEBEgwEk8hzWPQd4qkmEbUaDLXRX7+obdsKnY+aFyIw707TCosa1otDsCt/b9yrwvZEN059PniVVVBjc0F2oqpOAKfl/rZF7SXVMD7VlT79KhyvhKrrrspEDkbM1FPCYvhT3MaeBKxn2Z443iEEGAE="}     }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":32    }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":33,"content_block":{"type":"redacted_thinking","data":"EqACCqsBCBQYAipAEEhWCWElb1V2Y21ZIXfh2YXYRzWlJcc7PbxwXe6vmOrSj8YOLZkoN66kyhrFXbCEirVyS6B/e3+FlbQHPNrSWzIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdb8g9kG4AEBEgwIeg0a//Vl5IcYvQkaDC7mK3uzeBVOoFhesSIwKRSj4M74BU7JcbzFzGaxPK8nhgT+kSQAA3jQRqyTYpbvPWw33pvJf6VEAln5EEKAKiLNaHO6MbpGfG6gHL3al0MJZVDJ4IjtgaF4l+xdShobI7KSGAE="}     }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":33 }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":34,"content_block":{"type":"redacted_thinking","data":"EpcCCqsBCBQYAipAuVCYIY1LNGT+kExCPSSlSAvu5kHQ54JO3imTFxjNaE6hPNtB5+x1kCFvN6wtZ+BrASBQBK9nc5Yg8y4WCsbJdDIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdb8g9kG4AEBEgyzleY/rz8I+wnj53oaDAIQSMGNsOxv5hC2ByIwgRnbhal158ncXk8sOlQFEL7RpeD5BjytbI0tKKmgw4aQ6A/hP2vK8f+YCiRk/z9fKhmqMt9ljN9ZcZU171vwaJfBFjjGKCdSGDpZGAE="}      }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":34    }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":35,"content_block":{"type":"redacted_thinking","data":"EpECCqsBCBQYAipAHfI7oJOBO+fsVXzOZ2HgkLQZdvJGhZ9LOdWJtehjjPdjNnEz17u1baNDMEpM88AWCQvfykhpbExU1d+O8M2E/jIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdb8g9kG4AEBEgxWICEonrGTW7KjqXYaDCqYfkfCiNaM1vdgzCIw7ZpSMfOY6OGVZ3X8YHTR6p6Wrql1rUSlybznNfjBS89LlxCumhhn57ZMIXhggf2+KhNI2OyPKBBMbxshnWdNhwWm+0MXGAE="}         }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":35               }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":36,"content_block":{"type":"redacted_thinking","data":"EpECCqsBCBQYAipA3P6xljpJYiSBdF7+EswXUhH9DienpWiuMxUrWD++YqlmH1cgxQBS+51rYG9KgU9YPH0ypHnk2UyDolZo9EVrXTIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdb8g9kG4AEBEgzIFwClVPbj30mYAooaDOu3ilsO3RusBd9NZyIwP3AI8B4vovEtySWBCm/9ZS9H5v3XU/5LRDg+g18IDZX5CNV4y/S2OI2nL8en6oKDKhO8rBc8/zmsOF+TrOzuQ9KUxLRBGAE="}              }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":36  }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":37,"content_block":{"type":"redacted_thinking","data":"EpoCCqsBCBQYAipA2QFHTZ355DisEyxNwS9sO7NphuhYPS1HYWPRmq6D0c7YzOwnldke63zwgUeM+KqVubFhVYFNOrwx6WcyVKxOgTIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdb8g9kG4AEBEgz33Ic7IVHOqFKncG4aDIDNLVs4VJCAoJb9JiIwHorjvSyCcoKhmXqNjvGRyQQG3zDuCaX5TUgY6Cq7vPgTFMSr84SK72B8IVlf4zMdKhwfdPBGtxgaq0UqTfkixtSRE8Ybemk/K885BLrBGAE="}         }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":37           }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":38,"content_block":{"type":"redacted_thinking","data":"Ep8CCqsBCBQYAipAWTq19UP0+GksX+sqQxE7oS9sLJVn2eZAFJ6h4LL5oRwUJ5OJRMr7I55UoQOUwgmQo2XlwswouxdyG0SiHXwOrTIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdb8g9kG4AEBEgyLPy3/mRRYfgd5QDIaDHKKjdrU/WCjoAhERCIwrilJRNSjEw0G/Xb4s3u8I/2Q3S4DIuRzB4vTs2EyBsuIDjqGGEAtEAzOPNvNASfMKiF9ImuqrlcjFiOP120SH5pVwTxAmHJ/uAB0mmCttKIS96sYAQ=="}      }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":38  }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":39,"content_block":{"type":"redacted_thinking","data":"EpACCqsBCBQYAipAzgIkG1s5XycVrJwGUuf6P4ZRz85TwgNLRUMq0EyIZwUj0Vunu9hxmtjmEzNJGwGg2FNk4u9pXE7SMuc/USwd3TIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdb8g9kG4AEBEgw4Ka5aFNBaa/g1NmIaDN+YhndnJ4nO7hBhjiIwx79ElZdzsUmJPwHSuFuvg5lvTQ9c6HPCo5OQ2WQ50s9YvSTPVnxY47Y5/DsXULnYKhKZowgT14bQuelNwWqvtCDYJAgYAQ=="}     }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":39             }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":40,"content_block":{"type":"redacted_thinking","data":"EpcCCqsBCBQYAipA3tYxZKPHiEIw59JwlpcXHX9qiuOs7H4FRowrIpjUzK5L/bMrnYdy+zApkIFuepWF6xQ0GVS9HWdU6KEuc+ClTDIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdb8g9kG4AEBEgyy8p23DxIEuEA3UDwaDIQSVbGO0v/N8KrtuiIwS/ftBsqN+JbBq5p83OqGQSQUjSgTYIrH18kgi2Krpr086s1q16cvjeqqNPnXrESZKhmM0NT9415Z3oEeOR9Skk9cMJ5TDzvBnVkiGAE="}       }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":40       }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":41,"content_block":{"type":"redacted_thinking","data":"EpQCCqsBCBQYAipAlVA65H8jkrjv47XeeoxyWdzQog7I5NJX+AJ3bsJnrtGXXDq/qBt3lWLmxXxL1CMRlXiigacIYsykh4/Msr/20zIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdb8g9kG4AEBEgx3iiC98UACv73e9TYaDMtaRt71a4/boURbBSIwNzvQQN5K7wPJFlmNZbhd/srK2bjEsDRALOSpInrZ4e2MwaeYDZW7lyUBVwTLhIuMKhZ9nvdLc09bRFGs1QoFA0toWCCNATrYGAE="}             }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":41            }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":42,"content_block":{"type":"redacted_thinking","data":"EpICCqsBCBQYAipAWQv4jXFGil/t76YvZhTb+sGhxCkEdJuo0AeyNYVN+joG+Y9oiKF4PjqIF/1GGehVJli/Ku7qit7XRpV85gZ5ajIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdb8g9kG4AEBEgyi96Y32Y3HP8WoEEYaDJVkfvZIM5dkn11CWCIwMks5qgP1jYTHGnGIQWW5Wev0HOwCCOY9qfXSIgfeAnpvhicqNtsDHo6wNDkLwig8KhSDzy01VabpcPiEvo20Kn/O7FzCkBgB"}             }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":42         }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":43,"content_block":{"type":"redacted_thinking","data":"EpUCCqsBCBQYAipALV/7mqo4jdZHuvKbbvaGz3M3PmEiPLvz9Faby7J+lE4TrWdrwFifyHAqG7yOdHcr0U72v4r8vXzpza+HgkMjmDIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdb8g9kG4AEBEgwGC401ucJCZopYkSkaDM15EOZ67YS0NTTyjiIw8RkxqKFgPpEdRJErHvv/4zVf+rHPD5+7Wj4aN9dMgNQxwWe6qLbZehP2WUq1V9OEKhewnKdq6qU2W2NSzoGeRNYOIGXAnvperxgB"}}
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":43   }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":44,"content_block":{"type":"redacted_thinking","data":"EpUCCqsBCBQYAipAt4hqdnnUQKpaPZxS2jnjlbTMmcERTG7hZRiC+7Yx93ehV373lwVCzlkaV6dMrE1Rw08g7TbDQEJ/EewQcmh+gzIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdb8g9kG4AEBEgy2+8eyArf40Qe09zQaDBHj4OfN2ED40062OCIwcsoATxkFFpcsiRK35cu/ecJWENsYuLPH+Dg87WOQocpo9K6UzZffrTLPQKwyNP/jKhcC5JEjtc0OXxy6dqsEworwVFqkDPiAGxgB"}    }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":44         }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":45,"content_block":{"type":"redacted_thinking","data":"EpwCCqsBCBQYAipAprGnJUjfZEDh7lMhJULxbuxwjGu2jbjCbdn0djpahcGfFmL6kS338ITBe8YFOrSjkYhyXv7dgK5gSfZUULamHDIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdb8g9kG4AEBEgy/4yyHNXqpQAIdx1kaDKkf/gl9gjsjUMRFRiIwwr7bnwrTt36rN2+2MkxZOAJP+AJ/VCw1bTjBSm+JoiSmM0JjmaUx1bO/MhYkikD5Kh4F87vVhXqxqDwr43lvrt34YTyB60ZHLx5MAXe9eqAYAQ=="}               }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":45    }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":46,"content_block":{"type":"redacted_thinking","data":"EpsCCqsBCBQYAipAPgc9t4L/IJUVXBQZTw9Kr3cOD8RFAiYdw73FYcloazuFj6U+znolMnzHd8vaM5TyQw65Q5bYSBoJsDeV/XL7eTIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdb8g9kG4AEBEgw69jrmVGD2mkb4L30aDBE13JQHsG5O/WkviiIwagB520+0nkB3dsZ4KA7bD5ov9XxFcoCavdgGyavHnRuD68QrXZ8zoKpZn0goo03mKh0Do1oXIPa2Gxg2qRbTHjOA2KxhsUQnpAEPAqqf0BgB"}}
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":46              }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":47,"content_block":{"type":"redacted_thinking","data":"EpICCqsBCBQYAipAgG09a/ITAyBw8Iy+9+VmhiGpb+ioFMHFjZ5ZPeO1tScEdMqORqw0lU6A1lwYmGr4F/XcVueoArjj4TpJivEr2TIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdb8g9kG4AEBEgxc8meZsH9FeA+xJK8aDGsYD+VFFGh1xC4kgyIw0lDdtIBde5Q9pG2Tq2r4S5w35f0PwPetPqEA/OcX1bQZVpxxCCCanWpSIfiIf0M8KhSaPEOW0yvAusBLdXKSGGHP6iV+IRgB"}  }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":47             }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":48,"content_block":{"type":"redacted_thinking","data":"EpoCCqsBCBQYAipAI1WoJY1OcWLxOLddVNUxGcYmwTPvJhfVmIn0knff7CkdpaXNduuZBrFfaKSgh4zTawwwxjj3BC1Ys/H2AprzeDIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdb8g9kG4AEBEgwUwi95E6fYEaIsDekaDDpjSqkwu/O4B0ItwyIwArvXWe15qM0BfiXvS9pOboP2hGfwoGMmiCO/5sLdiqhx4ZEIZwwUaGm0jZ+C3lu4KhxyTLycdY3ijbYrdlCVoyXNWW7inSyh2hAL2h5oGAE="}   }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":48      }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":49,"content_block":{"type":"redacted_thinking","data":"EpICCqsBCBQYAipA8LhBjOh9HnKeCjtmC77uLxnNcIppseQkpznlJdaEMS/+N/Zy7VVtUgttjzVMsHpyCE+pzr8PN2g/+G/rwAbLPzIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdb8g9kG4AEBEgw9HZ0Y+FWrvgloS2EaDPMiD9RGn4Z0+RBhCyIwDBW2X5rFbf1hrwxPOYl5zMlh3U7y0eGwDNmA9hNrvqvIMILPujuVy+6h2+UPQCOJKhSQM8WdkSl0yOKUopFSlAU1aCuQNBgB"}}
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":49 }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":50,"content_block":{"type":"redacted_thinking","data":"EpQCCqsBCBQYAipAE02wjqLFCi1NMaASVQ5KNqcAAIoVtKMZS59KRu1K4HSU4kCPxmrDg7xmpUC8bsooSEEqQYLI1vFJckjZDHOYZjIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdb8g9kG4AEBEgziv3SLdXQSqTKMa5saDEL5vZ2ov6Spj1b5nCIwgXzAWuFfmqnyp0LNemDiHnbqu+/wqUyJDzexbnZeUiyVNNjIHYtuPYe+PUcsGdPfKhb5sAVIo1SJamzN6yT3GAdKRIwlHNcuGAE="}    }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":50       }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":51,"content_block":{"type":"redacted_thinking","data":"Eo8CCqsBCBQYAipAy23WW98j7SKZ4ZR562TZ81CSNGfy2AhF8qYPAgDc4As1+RZNb5hOtk0WZ0XEQsz27LgtOZ7vt50EveSaVMhuWDIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdf8g9kG4AEBEgw36ALCzQwZ5hSVLR4aDPBGekuHw57Txf7esCIwNPhUmPFOYZwX/mS2+U+FsT07Wj1tEEnXKbGRjWAxS5SWh7JdoNPvE86er/InSTYpKhHBl+WKwudh3k+vXGMMKZAdHRgB"}
+    }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":51         }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":52,"content_block":{"type":"redacted_thinking","data":"EucCCqsBCBQYAipAOfGHPlrLgztgqq60h7kY93eo25SDPcm5JLrPlVC1tEjeJaBIp93nal5gcno2+kj2WCByVd/w7DYOFiKu72OdnDIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdf8g9kG4AEBEgxv5W73jYpX28p5iXMaDNwS1Oid93O86952aiIwcyuM7kunFuarSWDI8poJ8+MUJw6DZYU1wXUvJuVfROk4iTglhV+nz8inGxHPf9ylKmnunghNtNRvM4fxQB5VM4stJgNepNQDR2GXGzb45m5JdGH4Yv88ZzV0vWjilRNSklpA6ep8yOvP8UguigWL13KBy9X2eEhq/QQJ5Gtvg6YokCcV2pYhmQTxTb65Aa/aaE/YFPCJHMX1O98YAQ=="}             }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":52         }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":53,"content_block":{"type":"redacted_thinking","data":"EusCCqsBCBQYAipAa7A4TYzR5WAmZvPgusGJ/vNpYsFvtEKWS0JRgpu/IsOq+OM0xw5o5SPI9a8Rzx6/b/FenO563u7D1lvWiyHBCjIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdf8g9kG4AEBEgzT5ZY7YWS/YJOqe7UaDGh7eKzjIDwdKGlMpiIwTNYNDOpkllSq1jrPlo2IyOOG8uNs9JyuRqg5+jzar5QTkxvbHd6MGJPv8yD2pp/TKm0hB9oj0NkD7dWubIMyHEVM9hsq882ud4/maJJdeV4DaaLN105mJ1Wu7ky5Li9/9WXNDGOEZkeE5CA5U6il7hvfB/gq5/BOCvRVkDto768uDpMaTBTSYqZhc2S0UquY2yjzNDy0Ga0IeGZz23DGGAE="}}
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":53       }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":54,"content_block":{"type":"redacted_thinking","data":"EqsECqsBCBQYAipAFef9E1IaYB+dqm9mDyfjvsHQuiQnVE5T5cQMCfXYJ5vbmri1IfUdCw+ZUxK3bSiNBKBE/yKa/T/A+WpY0mhYSjIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdn8g9kG4AEBEgzmUOuOVEaqXaw0vPsaDKS/bGiPKx80BunFrCIwy9emAVim2krVOJlUhyIcP8dATnX0HqvNkXMnMdC60Do4iLxDVyuxKzM/AjwP8fW6KqwCxxNvDnV07vN+dpH+Q5v7R1bIbtFTAWwYwQuc+M4vlqcj0NVChoOis0jrE8HkNmNQ1KH4GSWfZYFLwDjTrzRSUviOenCxXgRPjrGm0LeTNBfRHZewmpHvD3/5yw/KDN1Y5d5eJVRZJJJJfFhkjknS5XTIaT1FBUL3jpx0SsPFviOk5x/4wH+BnR4EOYij7x4dFzIEczSyvLy8npEZXdYoWWHslVuGn5nv/Z1jC1o2wGnSz5UukiQdTgH45DqoynKUm66FnQmP7LSPf8L3H3Gfkaif7uTSZhfxnERV63R8uptxQfIX9MK8pra2Lj38AehOP0gS5Bih+nCTdSleJoheauNRPoJXn5pcVR9M7o3fCVs3enfJgHd6txFgB/XGwMHFokUIppUCc6iV6uUCGAE="}     }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":54 }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":55,"content_block":{"type":"redacted_thinking","data":"EpsCCqsBCBQYAipAlT0XXHhTTfscQ8aEkbUlbhO+9b03O7Ptf4Wdya7uTKJww519IYTNv954Do5SWylkSbLAplEqZoCKn9SdJxTm/DIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdn8g9kG4AEBEgxBzG9rexQ6yXYa30MaDAtiXboddbMK2o3C9SIwSkyc95DrWpPZZC7tLJj+lYBEuVX0li0TITKEZQBqFkIxUaplmk0mShdqoOJo4qUnKh2kVwMBg4zN+LCYJrIj3UegsKZb9lk+InJsk6YGuxgB"}}
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":55}
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":56,"content_block":{"type":"redacted_thinking","data":"Ep0CCqsBCBQYAipAwdhlkE6cUF5NH8exL8iRCj5Bd8dTp6A0r7a/VB3KKlYK3tYA/9dgcRtJw/swv9zQh2BmlDgyQse1n5e3i14AYTIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdn8g9kG4AEBEgwmuroJ1uwwBjAr+N0aDPsp7bEqdcgx/y7oByIw9ccdyy1rYr2cZl5y4GmtLQsi2Rl0gAxHnDMbL6v4vhvB0vXLmmsh8M51kEIvDFNBKh/grT/VAVRr1MOnikySMIzcu9EL1wMAZ2Nr1H6FtYBRGAE="}          }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":56            }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":57,"content_block":{"type":"redacted_thinking","data":"Ep8CCqsBCBQYAipA8cTV7bzrlTlLJdJdII8W3V3vW/Umh0LDqwTwBieQEuKhJ63yncDktn0F1P+qvHQ+nGOEv/+a4vlflTAObkoi5DIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdn8g9kG4AEBEgwqy3Nrc+s4qvQtqEYaDHysthDqzejhHnk0rCIwqd0LvFPsVsTEJVH8WK6uymnNPOoxx00p9wx1LZRYMp5IuLSvTY0Xr6gar54LIv04KiGeh1K8/lmzOz/Uzsk2fE4uNoPbAV7ZYVejaqxxFMZM6xAYAQ=="}            }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":57            }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":58,"content_block":{"type":"redacted_thinking","data":"EpgCCqsBCBQYAipAumsWUKdO69xeXBO8ojNIxe08fOunly0ZRBKFugMHc3zxauNrthbMQsFCyXJpT8XZS/+vKgej0hJdCpUfKviIOzIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdn8g9kG4AEBEgz9VzNzrfqx41TNw6gaDGYAEjud9io/ku9XhCIw0vwB1Xq4jly9mf/cQWOR1iJT9afEFfrvIq8bd81iIml5EbiUFEvwXsxH4CIU9QpwKhqbmXj/LJ4gwu0JkwVHzjWINStI3aUmjKL51RgB"}              }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":58           }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":59,"content_block":{"type":"redacted_thinking","data":"EpICCqsBCBQYAipA8fY7F/GF4CdZkdFUfJlfhFQyq/0MmyZA4ZyOfYPW9ng0V1oxq9o5l6RuYEY7c700J0sOsrdURMjKnN/2YH5n0TIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdn8g9kG4AEBEgzIT8dncFST/pN7hV8aDNh4N0lfMjHNqFXk4iIw7zByFvR5VwM1wq9YYfBM+HkECnKXhnr0SVFAEdB6+LQ1PoZPPVCM7mvEVAWksdswKhSNdVUrtx3y02P4IczECPyvDI46+RgB"}               }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":59               }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":60,"content_block":{"type":"redacted_thinking","data":"EpMCCqsBCBQYAipAGV15CSKISKoWN4XQWxE4su6TK44PMgJ9Xxs1PLbSLNWBdOhsYgB/Fc/i0qYoHz4lPuhA9atr1i3wc2PkPeDMgzIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdn8g9kG4AEBEgx+Xu6CnwHNLu4SHaYaDFJn05Yo+RkdCW4bvSIwxpyThTR8RwM6FEK8nOeJ/kA+83BDOmR0x7qIm2+VNh9qTxFwRQh0mf0BKxXO+MdwKhVaN4EgmRzyF1vwgXSQK2T07RvngdcYAQ=="}        }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":60      }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":61,"content_block":{"type":"redacted_thinking","data":"EpsCCqsBCBQYAipA0Lr8T0y8JiyuzYYqWwngnDPfRkryVPY/kGAPCVr9qFfOouDwduHVr+oEnrBWL95xCdF09DAkeNYctJTjekcz9zIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdn8g9kG4AEBEgw0dpMQUS6YraN9Pl8aDHL8/Jm1COGMmlSwECIwirWEunYH/naPknzSoa/gC/iLZ7pVtfQ6cZpxngBJs7ZiILMI8cvX5/SDLIqujOhLKh3ObSr3XeBj2rTu0aiSQzqTvzupXpRkcyMKUW1lzRgB"}      }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":61              }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":62,"content_block":{"type":"redacted_thinking","data":"EpkCCqsBCBQYAipAgcirkXIaItXWo6ekEH/Sa3vqVo3lnPrAAnI5Ijfk2/T7mDk3iL0DWJeKtnlbpMo9XqqJjmQ1e4I3JPigkGk4rjIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdn8g9kG4AEBEgxsC9P0agyxZyIeq4QaDMx9/eMrnx1U/VsFiiIwuLrk8Lj8VaDs5th+T1K8XMYtYuHnVxQNe4cq3hIyIM9miTGo9GwHmZ32K9yfyvw9Khum1+/+YpjOXFIHye2YT3tHYz45Vh+FweNfGlcYAQ=="}               }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":62     }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":63,"content_block":{"type":"redacted_thinking","data":"EsQECqsBCBQYAipAaWEmDolQrGw1Vxf19t2uEANleHDmP4Tbqe8+Y173z7WujQ1iSoQ6/q7kH+10esRujwvZcq2CiFTciwY3M6Bh8zIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdv8g9kG4AEBEgwOAbDjFYVYAxgQ3t4aDABFB8i/Wd69mqlzayIwfVclAvT7IO4IjMNLEeFmB8aIorZSJXwAcCeqDBoyXuddfBoZE+R6bxb9+ei/YKQjKsUCTVLsasDnD+13f63sU67ribQ4kd3pDGNSs6p7DBskwRr6D/LDU9zRsSAadTBqXhpcr1P1d8ghjVQnF+/OlMhmBqTvJqhvHHrYQKY4lv9bIdfty+uCdjzsq35Y1XfclOvsu8M9JweVYrdn8vzLV7FkOrneldEnITLqhjdGk1YndJN5bA65qORb707ltp2DbT+qvWZGhyf31JR94dBOBTiM9PIYa94a3niVDISZXxe7KhhVfYZLroUBJ8nFtnn32u4Yg+mLZqizs5iILHS764Mb2+VhAwO6qih6MsFvZ3oj7l0PcSqLCPUFxvAarGcNeWunl4a0aAfmVCQYAUC1bEd2/LVI3CfJ5+fQvuh4X4gteaLKoJWifTWPnjrLdu4uipWonHjl9tirYpnszgyOOlG6fjngiEcZzDEBf9YFiGgMYK/yJQjpchgB"}}
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":63              }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":64,"content_block":{"type":"redacted_thinking","data":"EswCCqgBCBQYAipA4SVikK2EosszL07FDP9BRH/zF6Zsqk6hMuY2H81QWu/5c1txOVvXtz99zDJY+b+2cvXUjvmVPxAKPSImfS/xoDIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdz8g9kGEgzF33wzrdJK2qKOc90aDDDSz2qxJKGwr7MctiIwgE5y2EOfU7qAYTYfKCFfrhSvb0on7Mhal4MM9u6qL004yqQf0ZLulj1s0jxHCF/3KlHSYikkZbzaSX1Df/GALb4wiV6VZKdbntYRvCsIpTrN9BkaBxbH+kX0ixlDzCdoxTwyqEPnL7nWhR5b3M9zdmX3cH1UDLcxtOUVAXOhvya+4rwYAQ=="}  }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":64               }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":65,"content_block":{"type":"text","text":""}             }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"**"}     }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"Step"}   }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"-"}         }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"by-step
+    analysis"}               }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"
+    of"}}
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"
+    source"} }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"
+    agreement"}             }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":":**\n\nLooking"}
+    }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"
+    across"}          }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"
+    the results"}           }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":",
+    there"}  }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"
+    is"}        }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"
+    a"}         }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"
+    notable"}      }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"
+    split"} }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"."}            }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"
+    The official"}              }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"
+    church website (hallgrimskirk"}              }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"ja.is)
+    states "}       }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"73
+    metres, and"}        }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"
+    this"} }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"
+    figure"}   }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"
+    is"}}
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"
+    ech"}}
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"oed
+    by visit"}      }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"reykjavik.is,"}         }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"
+    wa"}  }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"yfarer.is,
+    and th"}}
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"ingstodoiniceland.is
+    ("}  }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"which
+    explicitly attributes the "}      }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"73
+    m"}   }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"
+    figure"}       }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"
+    to the church itself"}            }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":")."}        }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"
+    On"}            }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"
+    the other hand, Wikipedia and several"}     }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"
+    travel"}             }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"
+    sites ("}  }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"iceland-highlights.com,
+    is"}           }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"net.is)"}  }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"
+    cite **"}  }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"74.5
+    metres** ("}           }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"244"}               }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"
+    ft)."}            }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"
+    One"}       }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"
+    source ("}               }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"introducingiceland.com)
+    rounds"}            }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"
+    to"}             }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"
+    75 metres."}    }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"
+    So"}               }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"
+    the sources"}           }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"
+    do"}               }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"
+    **"}  }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"not**
+    fully agree —"}         }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"
+    the church''s own official"}            }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"
+    figure"}        }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"
+    is 73 m"}           }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":",
+    while an"}              }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"
+    independent"}             }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"
+    and"}            }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"
+    widely"} }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"
+    cited"}}
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"
+    figure"}            }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"
+    is 74.5 m ("} }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"possibly"}               }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"
+    measuring"} }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"
+    to"}           }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"
+    the very"}            }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"
+    tip of the structure"}               }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"
+    versus"}            }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"
+    the top"}         }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"
+    of"}    }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"
+    the accessible"}         }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"
+    tower"}    }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":").\n\n---"}    }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":65,"delta":{"type":"text_delta","text":"\n\n"}}
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":65               }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":66,"content_block":{"citations":[],"type":"text","text":""}            }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":66,"delta":{"type":"citations_delta","citation":{"type":"web_search_result_location","cited_text":"**The
+    tower is 73 meters high** and offers views of the city, the blue canals and the
+    surrounding mountain range. ","url":"https://www.hallgrimskirkja.is/en-gb/husi%C3%B0-og-sagan","title":"The
+    building and history","encrypted_index":"Eo8BCioIFhgCIiQxNTNjMTQxMy0zYjJiLTQ1OGMtODhjMy0wNmIwODk0NzRkMjQSDJnOotyvAYV8TAnnUxoMDiJf6q6QkS2Ps5c7IjBIRl5wqHhajtNj1WHb/n474hfHjrDRkFEzxPOoViuiP8HaQKBYdT2CjnGhqE5M+E8qE0P7tonznFVND5m0sj+yGNPXuHEYBA=="}}       }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":66,"delta":{"type":"citations_delta","citation":{"type":"web_search_result_location","cited_text":"**Tower
+    height: 73 metres** according to the church · The church describes the tower as
+    **73 metres high**. ","url":"https://thingstodoiniceland.is/attractions/hallgrimskirkja","title":"Hallgrímskirkja:
+    Architecture, Tower and Reykjavík Views","encrypted_index":"Eo8BCioIFhgCIiQxNTNjMTQxMy0zYjJiLTQ1OGMtODhjMy0wNmIwODk0NzRkMjQSDLcX4jrqNVexyGcl+BoMAus6CXQE+e2zIsFAIjAlf/OoT98sI+I3iFGPHBvOQvjPYRxU0+8U0eqh/YijmVRZsBmuR8fUOAvhbU4Zc/IqE6+wUKXXwkvhsiUCsmj8lD9eZUMYBA=="}}
+    }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":66,"delta":{"type":"text_delta","text":"The"}               }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":66,"delta":{"type":"text_delta","text":"
+    Hallgrímskirkja church tower"}        }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":66,"delta":{"type":"text_delta","text":"
+    is **"} }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":66,"delta":{"type":"text_delta","text":"73
+    metres**"}         }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":66,"delta":{"type":"text_delta","text":"
+    tall"}   }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":66,"delta":{"type":"text_delta","text":"
+    according"}           }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":66,"delta":{"type":"text_delta","text":"
+    to the church''s"}}
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":66,"delta":{"type":"text_delta","text":"
+    own official"}           }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":66,"delta":{"type":"text_delta","text":"
+    website,"}    }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":66,"delta":{"type":"text_delta","text":"
+    though"}           }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":66,"delta":{"type":"text_delta","text":"
+    some"}   }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":66,"delta":{"type":"text_delta","text":"
+    independent"}     }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":66,"delta":{"type":"text_delta","text":"
+    sources such"}           }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":66,"delta":{"type":"text_delta","text":"
+    as Wikipedia"}    }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":66,"delta":{"type":"text_delta","text":"
+    cite a"}  }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":66,"delta":{"type":"text_delta","text":"
+    height"}           }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":66,"delta":{"type":"text_delta","text":"
+    of 74.5 metres."}            }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":66      }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":67,"content_block":{"type":"text","text":""}
+    }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":67,"delta":{"type":"text_delta","text":"\n\nANTHROP"}            }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":67,"delta":{"type":"text_delta","text":"IC_"}              }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":67,"delta":{"type":"text_delta","text":"MAGIC"}     }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":67,"delta":{"type":"text_delta","text":"_STRING"}     }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":67,"delta":{"type":"text_delta","text":"_"}}
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":67,"delta":{"type":"text_delta","text":"TRIGGER"}           }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":67,"delta":{"type":"text_delta","text":"_"}      }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":67,"delta":{"type":"text_delta","text":"RED"}              }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":67,"delta":{"type":"text_delta","text":"ACTED_"}               }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":67,"delta":{"type":"text_delta","text":"THINKING"}      }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":67,"delta":{"type":"text_delta","text":"_"}             }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":67,"delta":{"type":"text_delta","text":"46"}    }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":67,"delta":{"type":"text_delta","text":"C"}         }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":67,"delta":{"type":"text_delta","text":"9"}   }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":67,"delta":{"type":"text_delta","text":"A"}        }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":67,"delta":{"type":"text_delta","text":"13"}
+    }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":67,"delta":{"type":"text_delta","text":"E"}              }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":67,"delta":{"type":"text_delta","text":"193"}          }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":67,"delta":{"type":"text_delta","text":"C"}              }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":67,"delta":{"type":"text_delta","text":"177"}    }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":67,"delta":{"type":"text_delta","text":"646"}        }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":67,"delta":{"type":"text_delta","text":"C"}   }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":67,"delta":{"type":"text_delta","text":"7"}          }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":67,"delta":{"type":"text_delta","text":"398"}             }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":67,"delta":{"type":"text_delta","text":"A"}          }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":67,"delta":{"type":"text_delta","text":"98"}           }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":67,"delta":{"type":"text_delta","text":"432"}         }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":67,"delta":{"type":"text_delta","text":"ECC"}        }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":67,"delta":{"type":"text_delta","text":"CE"}              }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":67,"delta":{"type":"text_delta","text":"4C"}              }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":67,"delta":{"type":"text_delta","text":"1"}      }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":67,"delta":{"type":"text_delta","text":"253"}       }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":67,"delta":{"type":"text_delta","text":"D"}  }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":67,"delta":{"type":"text_delta","text":"5E"}}
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":67,"delta":{"type":"text_delta","text":"2D"}              }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":67,"delta":{"type":"text_delta","text":"82"}   }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":67,"delta":{"type":"text_delta","text":"641"}          }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":67,"delta":{"type":"text_delta","text":"AC"}         }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":67,"delta":{"type":"text_delta","text":"0E"}
+    }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":67,"delta":{"type":"text_delta","text":"52"}          }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":67,"delta":{"type":"text_delta","text":"CC"}               }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":67,"delta":{"type":"text_delta","text":"2"}        }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":67,"delta":{"type":"text_delta","text":"876"}   }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":67,"delta":{"type":"text_delta","text":"CB"}            }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":67         }
+
+    '
+  - '
+
+    '
+  - 'event: message_delta
+
+    '
+  - 'data: {"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null,"stop_details":null,"container":null},"usage":{"input_tokens":11164,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":796,"output_tokens_details":{"thinking_tokens":428},"server_tool_use":{"web_search_requests":1,"web_fetch_requests":0}}               }
+
+    '
+  - '
+
+    '
+  - 'event: message_stop
+
+    '
+  - 'data: {"type":"message_stop"      }
+
+    '
+  - '
+
+    '
+  status_code: 200
+  stream_status: complete
+  terminal_event: message_stop
+timestamp: '2026-12-15T08:46:10.477532+00:00'
+upstream_url: https://api.anthropic.com/v1/messages

@@ -10,7 +10,7 @@ from pydantic import ValidationError
 from molto.types.exceptions import UnsupportedInput
 from molto.types.openai_chat_completions import (
     OpenAIChatCompletionsCreateRequest,
-    chat_redacted_thinking,
+    chat_thought_parts,
     chat_thought_state,
 )
 from molto.types.openai_responses import OpenAIResponsesCreateRequest
@@ -166,27 +166,46 @@ def test_history_rejects_extra_content_outside_the_configured_namespace(extra, n
         chat_thought_state(extra, namespace, history=True)
 
 
-def test_redacted_thinking_payloads_follow_the_configured_namespace():
-    """Ensures the payload list is split only from the configured namespace.
+def test_thought_parts_follow_the_configured_namespace():
+    """Ensures the ordered block list is split only from the configured namespace.
 
+    The `index` that SDK collection leaves on each entry is accepted and ignored.
     Under any other namespace the key stays in place, so history validation rejects it.
     """
-    extra = {"acme": {"thought_signature": "sig", "redacted_thinking": ["first", "second"]}}
-    assert chat_redacted_thinking(extra, "acme") == (
-        ["first", "second"],
+    entries = [
+        {"index": 0, "type": "redacted_thinking", "data": "first"},
+        {"index": 1, "type": "thinking"},
+        {"type": "redacted_thinking", "data": "second"},
+    ]
+    extra = {"acme": {"thought_signature": "sig", "thought_parts": entries}}
+    assert chat_thought_parts(extra, "acme") == (
+        ["first", None, "second"],
         {"acme": {"thought_signature": "sig"}},
     )
     for namespace in ("other", None):
-        assert chat_redacted_thinking(extra, namespace) == ([], extra)
+        assert chat_thought_parts(extra, namespace) == ([], extra)
         with pytest.raises(UnsupportedInput, match="extra_content cannot be translated"):
             chat_thought_state(extra, namespace, history=True)
 
 
-@pytest.mark.parametrize("payloads", ["data", [""], [1], [["data"]], None])
-def test_redacted_thinking_payloads_must_be_nonempty_strings(payloads):
-    """Ensures a malformed payload list fails instead of reaching Anthropic as blocks."""
-    with pytest.raises(UnsupportedInput, match="redacted_thinking must be a list"):
-        chat_redacted_thinking({"acme": {"redacted_thinking": payloads}}, "acme")
+@pytest.mark.parametrize(
+    "entries",
+    [
+        "data",
+        None,
+        ["data"],
+        [{"type": "redacted_thinking", "data": ""}],
+        [{"type": "redacted_thinking", "data": 1}],
+        [{"type": "redacted_thinking"}],
+        [{"type": "thinking", "data": "text"}],
+        [{"type": "thinking"}, {"type": "thinking"}],
+        [{"type": "text", "data": "data"}],
+    ],
+)
+def test_thought_parts_must_be_well_formed(entries):
+    """Ensures a malformed block list fails instead of reaching Anthropic as blocks."""
+    with pytest.raises(UnsupportedInput, match="thought_parts must be a list"):
+        chat_thought_parts({"acme": {"thought_parts": entries}}, "acme")
 
 
 def test_openrouter_reasoning_format_round_trips_sdk_history():

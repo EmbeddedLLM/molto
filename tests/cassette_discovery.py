@@ -57,6 +57,7 @@ NATIVE_SCENARIO_PROTOCOLS: dict[str, tuple[LLMEndpoint, ...]] = {
     "conversation_id": ("responses",),
     # Focused tests replay these as the Messages upstream of translated routes.
     "redacted_thinking": ("messages",),
+    "redacted_thinking_search": ("messages",),
     "web_search_history": ("messages",),
 }
 _FILENAME = re.compile(

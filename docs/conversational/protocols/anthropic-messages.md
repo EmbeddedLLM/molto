@@ -312,7 +312,7 @@ Anthropic can withhold part of the model's thinking in a `redacted_thinking` blo
 
 With a Responses downstream, each `redacted_thinking` block becomes one `reasoning` item in its original position. The item has an empty `summary`, the `data` value in `encrypted_content`, and the marker `extra_content.anthropic.type = "redacted_thinking"`. When the caller replays the item, Molto sends the original `redacted_thinking` block to Anthropic. See [Redacted reasoning](openai-responses.md#redacted-reasoning) for the item shape and the replay rules.
 
-With a Chat Completions downstream, the `data` values travel as a list in `extra_content.<namespace>.redacted_thinking` on the assistant message. When the caller replays the message, Molto sends the original blocks to Anthropic, after the reasoning text of that message. See [Redacted thinking](openai-chat-completions.md#redacted-thinking) for the message shape and the replay rules.
+With a Chat Completions downstream, the blocks travel as ordered entries in `extra_content.<namespace>.thought_parts` on the assistant message. When the caller replays the message, Molto sends the original blocks to Anthropic in the order of that list. A `redacted_thinking` block after text or a tool call has no position in a Chat message, so that output raises `ValueError`. See [Redacted thinking](openai-chat-completions.md#redacted-thinking) for the message shape and the replay rules.
 
 These translated routes reject redacted thinking:
 
