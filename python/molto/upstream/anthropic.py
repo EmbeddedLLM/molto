@@ -337,7 +337,7 @@ class MessagesClient(
     def _make_anthropic_client(self) -> AsyncAnthropic:
         return AsyncAnthropic(
             api_key=self._api_key,
-            base_url=self._base_url or self.DEFAULT_BASE_URL,
+            base_url=self.resolve_base_url(self._base_url),
             http_client=self._http_client,
         )
 
@@ -408,7 +408,14 @@ class MessagesClient(
     ) -> list[dict[str, Any]]:
         blocks: list[dict[str, Any]] = []
         for item in parts:
-            if isinstance(item, Thinking):
+            if isinstance(item, Thinking) and item.redacted:
+                blocks.append({"type": "redacted_thinking", "data": item.signature})
+            elif isinstance(item, Thinking):
+                # A redacted Responses item whose `extra_content.anthropic` marker was dropped
+                # arrives here as a signature with no text. It cannot be rejected,
+                # because OpenAI encrypted reasoning and Gemini thought signatures
+                # reach this branch in the same shape.
+                # Anthropic may therefore return an error that does not name the missing marker.
                 block = {"type": "thinking", "thinking": item.content or item.summary}
                 if item.signature:
                     block["signature"] = item.signature
@@ -686,6 +693,10 @@ class MessagesClient(
                                 block.thinking, model=request.model, signature=block.signature
                             )
                         )
+                    elif block.type == "redacted_thinking":
+                        part = Thinking(
+                            content="", summary="", signature=block.data, redacted=True
+                        )
                     elif block.type == "text":
                         part = TextOutput(content=block.text)
                         citations[event.index] = []
@@ -730,7 +741,9 @@ class MessagesClient(
                         parts[event.index] = _PartState(part)
                         pending_thinking.add(event.index)
                     elif isinstance(part, Thinking):
-                        parts[event.index] = _PartState(part, block.thinking, part.signature or "")
+                        parts[event.index] = _PartState(
+                            part, part.content or part.summary, part.signature or ""
+                        )
                         yield start_part(event.index, part)
                     else:
                         parts[event.index] = _PartState(
@@ -807,8 +820,13 @@ class MessagesClient(
                     if isinstance(part, Thinking):
                         completed_part: (
                             Thinking | TextOutput | ToolCall | SearchCall | SearchResult
-                        ) = self._classify_thinking(
-                            state.content, model=request.model, signature=state.signature
+                        ) = (
+                            # A redacted block is complete at its start and has no deltas.
+                            part
+                            if part.redacted
+                            else self._classify_thinking(
+                                state.content, model=request.model, signature=state.signature
+                            )
                         )
                     elif isinstance(part, SearchCall):
                         # JSON deltas replace the initial input snapshot, as in the SDK;

@@ -68,6 +68,7 @@ from molto.types.openai_chat_completions import (
     OpenAIChatCompletionsResponse,
     OpenAIChatCompletionsStreamChunk,
     chat_reasoning_text,
+    chat_thought_parts,
     chat_thought_state,
 )
 from molto.types.openai_responses import (
@@ -425,12 +426,14 @@ class OpenAIResponsesAdapter(
                 raise UnsupportedInput("Reasoning content should only contain `reasoning_text`.")
             if not all(part.get("type") == "summary_text" for part in summary):
                 raise UnsupportedInput("Reasoning summary should only contain `summary_text`.")
+            metadata = (message.get("extra_content") or {}).get("anthropic") or {}
             return [
                 Thinking(
                     content="".join(part["text"] for part in content),
                     summary="".join(part["text"] for part in summary),
                     id=message.get("id"),
                     signature=message.get("encrypted_content") or None,
+                    redacted=metadata.get("type") == "redacted_thinking",
                 )
             ]
         if message_type == "function_call":
@@ -751,6 +754,11 @@ class OpenAIResponsesAdapter(
                     }
                     if part.signature:
                         item["encrypted_content"] = part.signature
+                    # Responses cannot distinguish redacted reasoning from other
+                    # encrypted reasoning. The Anthropic client needs the original
+                    # block type to replay `encrypted_content` in a valid block.
+                    if part.redacted:
+                        item["extra_content"] = {"anthropic": {"type": "redacted_thinking"}}
                 elif isinstance(part, ToolCall):
                     item_id = part.id or f"fc_{uuid4().hex}"
                     item = {
@@ -973,6 +981,10 @@ class OpenAIResponsesAdapter(
                     }
                     if part.signature:
                         completed_item["encrypted_content"] = part.signature
+                    if part.redacted:
+                        completed_item["extra_content"] = {
+                            "anthropic": {"type": "redacted_thinking"}
+                        }
                     for representation, text in (("raw", part.content), ("summary", part.summary)):
                         started = (output_index, representation) in reasoning_text_started
                         if not started and not text:
@@ -1275,9 +1287,10 @@ class OpenAIChatCompletionsAdapter(
         if role == "assistant":
             items: list[Thinking | TextOutput | ToolCall] = []
             namespace = self._capabilities.extra_content_namespace
-            marked, signature = chat_thought_state(
-                message.get("extra_content"), namespace, history=True
+            thought_parts, extra_content = chat_thought_parts(
+                message.get("extra_content"), namespace
             )
+            marked, signature = chat_thought_state(extra_content, namespace, history=True)
             reasoning = chat_reasoning_text(
                 self._capabilities.chat_reasoning_field,
                 message.get("reasoning"),
@@ -1290,13 +1303,33 @@ class OpenAIChatCompletionsAdapter(
                 # Marked content takes priority over aliases. Each list part can
                 # carry its own signature in addition to the message signature.
                 reasoning = None
+            # A `thinking` entry of `thought_parts` states where the message signature belongs,
+            # so that signature is not read as one that followed the tool calls.
             trailing_signature = (
                 signature
-                if not reasoning and not text_parts and message.get("tool_calls")
+                if not reasoning
+                and not text_parts
+                and message.get("tool_calls")
+                and None not in thought_parts
                 else None
             )
-            if reasoning or (signature and not trailing_signature):
-                items.append(self._classify_thinking(reasoning or "", signature=signature))
+            own_reasoning = (
+                [self._classify_thinking(reasoning or "", signature=signature)]
+                if reasoning or (signature and not trailing_signature)
+                else []
+            )
+            # A Chat message has no block order, so `thought_parts` records it.
+            # Its `thinking` entry places the message's own reasoning among the redacted blocks.
+            # Without that entry the reasoning comes first, as it does without redacted blocks.
+            if None not in thought_parts:
+                items.extend(own_reasoning)
+            for payload in thought_parts:
+                if payload is None:
+                    items.extend(own_reasoning)
+                else:
+                    items.append(
+                        Thinking(content="", summary="", signature=payload, redacted=True)
+                    )
             for index, part in enumerate(text_parts):
                 extra = content[index].get("extra_content") if isinstance(content, list) else None
                 part_marked, part_signature = chat_thought_state(extra, namespace, history=True)
@@ -1428,6 +1461,12 @@ class OpenAIChatCompletionsAdapter(
         message_signature: str | None = None
         prefix_signature: str | None = None
         prefix_index: int | None = None
+        # Where the message's own reasoning sits among the entries of `thought_parts`:
+        # "none" before any such reasoning, "unlisted" while it has no entry,
+        # "listed" once its `thinking` entry is written, and "closed" once a redacted block follows.
+        reasoning_place = "none"
+        thought_entries = 0
+        answer_started = False
 
         def remember_signature(
             index: int, selection: ReasoningTextStream, signature: str | None
@@ -1502,6 +1541,55 @@ class OpenAIChatCompletionsAdapter(
                 # in the stream instead of waiting for deltas that may not exist.
                 if isinstance(normalized_event.part, Thinking):
                     part = normalized_event.part
+                    if part.redacted and not namespace:
+                        raise ValueError(
+                            "Chat Completions cannot preserve redacted thinking "
+                            "without extra_content_namespace."
+                        )
+                    # Chat holds redacted blocks only in the leading reasoning run,
+                    # and has one reasoning text field for that run.
+                    if part.redacted:
+                        # Anthropic returned a 400 when a redacted block that followed text
+                        # came back in the run, next to an earlier thinking block.
+                        unrestorable = answer_started
+                    else:
+                        # Reasoning on both sides of a redacted block cannot return as two blocks.
+                        unrestorable = reasoning_place == "closed" and not answer_started
+                    if unrestorable:
+                        raise ValueError(
+                            "Chat Completions cannot preserve this redacted thinking order."
+                        )
+                    entries: list[dict[str, Any]] = []
+                    if part.redacted:
+                        # A signature-only part directly before this block cannot wait
+                        # for a tool call, which would place it behind the block on replay.
+                        # It becomes the message signature, and the `thinking` entry keeps its place.
+                        if prefix_signature:
+                            message_signature, prefix_signature = prefix_signature, None
+                        if reasoning_place == "unlisted":
+                            entries.append({"type": "thinking"})
+                        if reasoning_place != "none":
+                            reasoning_place = "closed"
+                        entries.append({"type": "redacted_thinking", "data": part.signature})
+                    elif reasoning_place == "none" and not answer_started:
+                        reasoning_place = "unlisted"
+                        if thought_entries:
+                            entries.append({"type": "thinking"})
+                            reasoning_place = "listed"
+                    if entries:
+                        # The signature field holds one string and no block type, so it cannot
+                        # keep several blocks or their order. Each entry is written once, with
+                        # the `index` that SDK collection needs to append the entries of a list.
+                        for entry in entries:
+                            entry["index"] = thought_entries
+                            thought_entries += 1
+                        delta = {"extra_content": {namespace: {"thought_parts": entries}}}
+                        if not initial_chunk_sent:
+                            initial_chunk_sent = True
+                            delta = {"role": "assistant", "content": None, **delta}
+                        yield delta_chunk(response_start, delta)
+                    if part.redacted:
+                        continue
                     selection = thinking_parts[normalized_event.index] = ReasoningTextStream()
                     start_text = selection.text(part.content, part.summary)
                     remember_signature(normalized_event.index, selection, part.signature)
@@ -1511,6 +1599,7 @@ class OpenAIChatCompletionsAdapter(
                     start_text = ""
                 tool_signature = None
                 if not isinstance(normalized_event.part, Thinking):
+                    answer_started = True
                     # A signature-only prefix immediately before a call belongs to
                     # that call. A signed reasoning part carries message state.
                     if isinstance(normalized_event.part, ToolCall):
@@ -1622,7 +1711,12 @@ class OpenAIChatCompletionsAdapter(
                     continue
                 if not isinstance(normalized_event.part, (Thinking, TextOutput, ToolCall)):
                     raise ValueError(f"Unsupported output part: {type(normalized_event.part)}")
-                if isinstance(normalized_event.part, Thinking):
+                # A redacted block was emitted complete at its start.
+                # Its payload is not a signature, so it must not reach the signature state.
+                if (
+                    isinstance(normalized_event.part, Thinking)
+                    and not normalized_event.part.redacted
+                ):
                     part = normalized_event.part
                     selection = thinking_parts.pop(normalized_event.index, ReasoningTextStream())
                     tail = selection.text(part.content, part.summary, snapshot=True)
