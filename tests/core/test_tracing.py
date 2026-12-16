@@ -51,7 +51,7 @@ EVENT_ATTRIBUTE_KEYS = {
         "exception.escaped",
     },
 }
-CASSETTES = Path(__file__).parents[1] / "cassettes"
+CASSETTES = Path(__file__).parents[1] / "cassettes" / "conversational"
 
 
 @pytest.fixture
@@ -108,7 +108,7 @@ async def _traced_stream(events: AsyncIterator[str]) -> MoltoStream[str]:
 
 
 def _cassette(name: str) -> dict[str, Any]:
-    """Read the cassette at `name`, a path under `tests/cassettes` without `.yaml`."""
+    """Read the cassette at `name`, a path under `tests/cassettes/conversational` without `.yaml`."""
     return read_yaml(str(CASSETTES / f"{name}.yaml"))
 
 
