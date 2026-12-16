@@ -18,6 +18,19 @@ Two sets are recorded, and `--sets` selects them:
 - `recorded` writes independent captures into `recorded/<provider>/`, including errors.
   It needs no Cohere or Voyage SDK.
 
+Infinity and vLLM are recorded only in the matched set, through the OpenAI SDK,
+from local servers that serve `ENGINE_MODEL` at `--infinity-url` and `--vllm-url`.
+The model must support 256-dimension Matryoshka vectors, because vLLM rejects `dimensions` otherwise:
+
+```bash
+docker run -d -p 127.0.0.1:7997:8000 ghcr.io/michaelfeil/infinity_v3:cpu-3.0.0 \
+    --model-id Snowflake/snowflake-arctic-embed-m-v1.5 \
+    --revision e58a8f756156a1293d763f17e3aae643474e9b8a --hostname 0.0.0.0 --port 8000
+docker run -d --gpus all -p 127.0.0.1:8000:8000 vllm/vllm-openai:v0.33.0 \
+    --model Snowflake/snowflake-arctic-embed-m-v1.5 \
+    --revision e58a8f756156a1293d763f17e3aae643474e9b8a --gpu-memory-utilization 0.6
+```
+
 Each provider gets its own proxy process. The proxy and the clients do not retry,
 so each cassette is one real upstream exchange. A failed request is reported and left on disk.
 """
@@ -38,11 +51,13 @@ import httpx
 import yaml
 
 from molto.configs import ENV_CONFIG
+from molto.core import DUMMY_KEY
 
 OUTPUT_DIR = Path("tests/cassettes/embeddings")
 QUERY = ["Where do penguins live?"]
 DOCUMENTS = ["Penguins live in the Southern Hemisphere.", "Polar bears live in the Arctic."]
 DIMENSIONS = 256
+ENGINE_MODEL = "Snowflake/snowflake-arctic-embed-m-v1.5"
 # The unbilled Voyage tier allows 3 requests per minute.
 VOYAGE_PACING_SECONDS = 21
 # The `invalid-key` scenarios send this placeholder instead of a real key.
@@ -215,7 +230,9 @@ VOYAGE_RECORDED = {
 }
 
 
-def api_key(name: str) -> str:
+def api_key(name: str | None) -> str:
+    if name is None:  # Self-hosted engines take the non-secret placeholder.
+        return DUMMY_KEY
     key = getattr(ENV_CONFIG, name.lower()).get_secret_value()
     if not key:
         sys.exit(f"{name} is not set in the environment or .env.")
@@ -301,28 +318,44 @@ def paced(call: Callable[[str], object]) -> Callable[[str], object]:
     return wait_then_call
 
 
-def openai_calls(sets: list[str], key: str) -> dict[Path, Callable[[str], object]]:
+def sdk_create(key: str, arguments: dict) -> Callable[[str], object]:
     from openai import OpenAI
 
-    def create(arguments):
-        return lambda base: OpenAI(
-            api_key=key, base_url=f"{base}/v1", max_retries=0
-        ).embeddings.create(**arguments)
+    return lambda base: OpenAI(
+        api_key=key, base_url=f"{base}/v1", max_retries=0
+    ).embeddings.create(**arguments)
 
+
+def matched_sdk_calls(provider: str, model: str, key: str) -> dict[Path, Callable[[str], object]]:
+    """Send each matched scenario as an OpenAI Embeddings request for `model`."""
+    return {
+        Path("matched", name, f"{provider}-embeddings.yaml"): sdk_create(
+            key,
+            {
+                "model": model,
+                "input": texts,
+                "dimensions": DIMENSIONS,
+                "encoding_format": encoding,
+            },
+        )
+        for name, (texts, encoding, _, _) in SCENARIOS.items()
+    }
+
+
+def openai_calls(sets: list[str], key: str) -> dict[Path, Callable[[str], object]]:
     calls = {}
     if "matched" in sets:
-        for name, (texts, encoding, _, _) in SCENARIOS.items():
-            calls[Path("matched", name, "openai-embeddings.yaml")] = create(
-                {
-                    "model": "text-embedding-3-small",
-                    "input": texts,
-                    "dimensions": DIMENSIONS,
-                    "encoding_format": encoding,
-                }
-            )
+        calls.update(matched_sdk_calls("openai", "text-embedding-3-small", key))
     if "recorded" in sets:
         for name, arguments in OPENAI_RECORDED.items():
-            calls[Path("recorded", "openai", f"{name}.yaml")] = create(arguments)
+            calls[Path("recorded", "openai", f"{name}.yaml")] = sdk_create(key, arguments)
+    return calls
+
+
+def engine_calls(provider: str) -> Callable[[list[str], str], dict[Path, Callable[[str], object]]]:
+    def calls(sets: list[str], key: str) -> dict[Path, Callable[[str], object]]:
+        return matched_sdk_calls(provider, ENGINE_MODEL, key) if "matched" in sets else {}
+
     return calls
 
 
@@ -390,6 +423,9 @@ PROVIDERS = {
     "openai": ("https://api.openai.com", "OPENAI_API_KEY", openai_calls),
     "cohere": ("https://api.cohere.com", "COHERE_API_KEY", cohere_calls),
     "voyageai": ("https://api.voyageai.com", "VOYAGE_API_KEY", voyage_calls),
+    # The engine targets come from `--infinity-url` and `--vllm-url`.
+    "infinity": (None, None, engine_calls("infinity")),
+    "vllm": (None, None, engine_calls("vllm")),
 }
 
 
@@ -401,15 +437,18 @@ def main() -> None:
     parser.add_argument(
         "--sets", nargs="+", choices=["matched", "recorded"], default=["matched", "recorded"]
     )
+    parser.add_argument("--infinity-url", default="http://127.0.0.1:7997")
+    parser.add_argument("--vllm-url", default="http://127.0.0.1:8000")
     args = parser.parse_args()
     args.output_dir.mkdir(parents=True, exist_ok=True)
+    engine_urls = {"infinity": args.infinity_url, "vllm": args.vllm_url}
 
     for offset, (provider, (target, key_name, calls)) in enumerate(PROVIDERS.items()):
         if provider not in args.providers:
             continue
         key = api_key(key_name)
         record_provider(
-            target=target,
+            target=target or engine_urls[provider],
             port=args.port + offset,
             output_dir=args.output_dir,
             calls=calls(args.sets, key),
