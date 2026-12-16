@@ -15,7 +15,7 @@ Molto exposes two API families through the `Molto` client:
 
 - [Conversational overview](conversational/README.md): protocol selection, cross-protocol contract, translation flow, current feature support, and shared policies (service tiers, termination, usage).
 - Protocol contracts: [OpenAI Responses](conversational/protocols/openai-responses.md), [OpenAI Chat Completions](conversational/protocols/openai-chat-completions.md), [Anthropic Messages](conversational/protocols/anthropic-messages.md), and [Cross-protocol comparison](conversational/protocols/comparison.md) (boundaries, formats, role placement, and model renderers).
-- Feature guides: [Reasoning and signatures](conversational/reasoning.md), [Prompt caching](conversational/prompt-caching.md), and [Hosted web search](conversational/web-search.md).
+- Feature guides: [Reasoning and signatures](conversational/reasoning.md), [Prompt caching](conversational/prompt-caching.md), and [Hosted web search](conversational/web-search.md), and [Observability](conversational/observability.md) (one OpenTelemetry span per call; the application configures export).
 - Providers: [Hosted providers](conversational/providers.md) (Together AI, Fireworks, OpenRouter, Bedrock, and Gemini).
 
 ### Embeddings guide
