@@ -147,7 +147,7 @@ This path does not tokenize, truncate, split batches, pool vectors, or emulate a
 
 ## Reranking
 
-Rerank routes have their own `RerankEndpoint` and `RerankProvider` types and a `RERANK_CLIENTS` registry, separate from the conversational and embedding ones. OpenAI has no rerank API, so the canonical protocol is Cohere v2 Rerank: `rerank` selects it. The coordinator follows the embedding route: it rejects unregistered pairs with `ValueError`, accepts a dictionary or the client's `REQUEST_MODEL`, and projects errors with `raise_openai_error()`.
+Rerank routes have their own `RerankEndpoint` and `RerankProvider` types and a `RERANK_CLIENTS` registry, separate from the conversational and embedding ones. OpenAI has no rerank API, so the canonical protocol is Cohere v2 Rerank: `rerank` selects it. `Molto.rerank()` and `Molto.embeddings()` share one private coordinator, `_post_route()`, because every provider difference lives in the clients. It rejects unregistered pairs with `ValueError`, accepts a dictionary or the client's `REQUEST_MODEL`, and projects errors with `raise_openai_error()`.
 
 `BaseRerankRequest` tracks the pinned Cohere SDK's `ClientV2.rerank` body parameters, with string documents only. Molto owns `RerankResponse` instead of aliasing the Cohere SDK, which is not a dependency. Like the Cohere SDK models, the response models keep unmodeled fields, so native provider extensions survive.
 
