@@ -91,6 +91,7 @@ nav:
           - Reasoning and Signatures: conversational/reasoning.md
           - Prompt Caching: conversational/prompt-caching.md
           - Hosted Web Search: conversational/web-search.md
+          - Observability: conversational/observability.md
       - Hosted Providers: conversational/providers.md
   - Embeddings:
       - Overview: embeddings/README.md
