@@ -32,6 +32,9 @@ class InfinityRerankClient(BaseRerankClient):
     REQUEST_MODEL = InfinityRerankRequest
     REQUIRES_BASE_URL = True
     PATH = "/rerank"
+    # Infinity also uses 413 for batch-size validation errors,
+    # so only the recorded over-limit message identifies a context-length error.
+    CONTEXT_LENGTH_PHRASE = "must have less than"
 
     async def response(self, request: InfinityRerankRequest) -> RerankResponse:
         self._check_translatable(request)
@@ -52,6 +55,6 @@ class InfinityRerankClient(BaseRerankClient):
         results = [RerankResult(index=item.index, relevance_score=item.score) for item in ranked]
         # The whole list is checked before the slice, so a malformed tail is not hidden.
         self._check_indices(results, len(body["texts"]))
-        # Infinity serves one model and ignores the requested name,
-        # so the result names no model. Infinity also reports no usage.
+        # Infinity's response names no model, even on a multi-model deployment
+        # where `model` selects the served model. Infinity also reports no usage.
         return self._translated_response(results[: request.top_n], count=len(body["texts"]))

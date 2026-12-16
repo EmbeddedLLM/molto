@@ -7,7 +7,6 @@ from typing import Any, ClassVar, NoReturn
 from httpx import URL, AsyncClient, Headers, Request
 from openai import APIStatusError, AsyncOpenAI, OpenAIError, omit
 from openai import AuthenticationError as OpenAIAuthenticationError
-from openai import BadRequestError as OpenAIBadRequestError
 from openai import NotFoundError as OpenAINotFoundError
 from openai.types import Embedding
 from openai.types.create_embedding_response import Usage
@@ -240,9 +239,9 @@ class BasePostClient(BaseHTTPClient):
     """One JSON request and one JSON response: credentials, transport, and error normalization."""
 
     PATH: str
-    # Cohere and VoyageAI send no error code for an input over the context limit.
-    # A phrase from a recorded 400 message identifies it, as on Anthropic Messages.
-    # If the provider changes the wording, the error stays a plain `BadRequestError`.
+    # Some providers send no `context_length_exceeded` code for an input over the context limit.
+    # A phrase from a recorded error message identifies it, as on Anthropic Messages.
+    # If the provider changes the wording, the error keeps no normalized cause.
     CONTEXT_LENGTH_PHRASE: ClassVar[str | None] = None
 
     def _sdk_client(self) -> AsyncOpenAI:
@@ -261,9 +260,7 @@ class BasePostClient(BaseHTTPClient):
             error_type = None
             phrase = self.CONTEXT_LENGTH_PHRASE
             if error.code == "context_length_exceeded" or (
-                phrase is not None
-                and isinstance(error, OpenAIBadRequestError)
-                and phrase in error.message
+                phrase is not None and phrase in error.message
             ):
                 error_type = ContextLengthExceededError
             elif error.code == "model_not_found":

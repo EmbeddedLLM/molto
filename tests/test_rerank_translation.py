@@ -275,8 +275,8 @@ async def test_infinity_recorded_public_translation(scenario):
     """Ensures Infinity's bare result array keeps its order, indices, raw scores, and ties.
 
     Each `score` becomes `relevance_score`. Infinity reports no usage, id, or model,
-    so the result has none. Infinity serves one model and ignores the requested name,
-    so an unknown model still succeeds, as recorded.
+    so the result has none. The recorded single-model server ignored the requested name,
+    so an unknown model still succeeds there.
     """
     cassette = load_recording("infinity", scenario)
     seen = []
@@ -312,7 +312,7 @@ async def test_infinity_top_n_keeps_the_best_results(top_n):
     ("scenario", "error_type", "cause_type"),
     [
         ("invalid_api_key", AuthenticationError, NormalizedAuthenticationError),
-        ("context_length_exceeded", APIStatusError, None),
+        ("context_length_exceeded", APIStatusError, ContextLengthExceededError),
     ],
 )
 async def test_infinity_recorded_errors(scenario, error_type, cause_type):
@@ -320,7 +320,9 @@ async def test_infinity_recorded_errors(scenario, error_type, cause_type):
 
     A 401 gains a normalized cause. Infinity rejects an input over the model's token limit
     with a 413, which the OpenAI SDK has no class for, so it stays a plain `APIStatusError`.
-    The recorded over-limit request disables Infinity's default truncation through `extra_body`.
+    Infinity sends no error code, so a phrase from the recorded message identifies the
+    context-length cause. The recorded server truncates by default,
+    so the over-limit request sets `truncate: false` through `extra_body`.
     """
     cassette = load_recording("infinity", scenario)
     wire = cassette["request"]["body"]

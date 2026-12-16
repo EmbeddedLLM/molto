@@ -92,7 +92,8 @@ INFINITY_RECORDED = {
     name: {"model": body["model"], "query": body["query"], "texts": body["documents"]}
     for name, body in _scenarios(ENGINE_MODEL, None, {}).items()
 }
-# Infinity truncates by default, so the context-length request turns that off.
+# Infinity truncates by default (`--auto-truncate` defaults to true),
+# so the context-length request sets `truncate: false` to get the 413.
 # Infinity rejects a request over 128000 characters before it counts tokens.
 # This shorter text still exceeds the engine model's 512-token context, so it reaches that check.
 INFINITY_RECORDED["context_length_exceeded"] |= {

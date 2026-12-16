@@ -69,11 +69,11 @@ In the response, Jina's `results` keep their indices and raw scores, `usage.tota
 
 ### Infinity (`infinity/rerank`)
 
-`infinity/rerank` validates the body as `InfinityRerankRequest` (Cohere v2 fields only), forwarding `model`, `query`, and `documents` as Infinity's `texts`. Pass `extra_body={"truncate": False}` if you want to disable Infinity's default truncation.
+`infinity/rerank` validates the body as `InfinityRerankRequest` (Cohere v2 fields only), forwarding `model`, `query`, and `documents` as Infinity's `texts`. When the request omits `truncate`, Infinity applies the server's `--auto-truncate` setting, which defaults to `true` in Infinity 3.0.0, so an over-limit document is truncated and returns `200`. A request-level `truncate` overrides that setting in either direction. Pass `extra_body={"truncate": False}` to make Infinity reject an over-limit document with a `413` instead.
 
 Because Infinity has no top-N parameter and returns every document sorted by score, Molto validates that the returned scores are sorted descending and slices the first `top_n` items itself. An unsorted response raises `ValueError` (slicing it would keep the wrong documents), and `top_n < 1` raises `UnsupportedInput` before HTTP.
 
-Infinity returns a bare JSON array of `{index, score}` entries with no usage, ID, or model, so each `score` becomes `relevance_score` while `meta`, `id`, and `model` remain absent. An Infinity server serves a single model and ignores the requested `model` name (the recorded unknown-model request returned `200` with the served model's scores).
+Infinity returns a bare JSON array of `{index, score}` entries with no usage, ID, or model, so each `score` becomes `relevance_score` while `meta`, `id`, and `model` remain absent. A single-model server ignores the requested `model` name: the recorded unknown-model request returned `200` with the served model's scores. A multi-model deployment uses `model` to select the served model, and rejects an unknown or omitted name with a `400` that passes through as `BadRequestError`. The multi-model behavior was observed against a local Infinity 3.0.0 server and has no recording.
 
 ## Response fidelity
 
@@ -85,7 +85,7 @@ Results always preserve upstream order and raw scores. Each `index` refers to th
 
 ## Errors and lifecycle
 
-Rerank routes share the OpenAI SDK HTTP transport, retry behavior, and error normalization used by embeddings. Upstream failures surface in the OpenAI SDK exception namespace with their original status, body, and URL preserved; see [Errors](../errors.md#reranking) for exact recognition rules (including `ContextLengthExceededError` phrase matching on VoyageAI and vLLM, Jina AI `422`, and Infinity `413`). Missing hosted credentials fail locally before HTTP with `openai.AuthenticationError`, while self-hosted routes require an explicit `base_url` and default to `DUMMY_KEY`. All routes borrow `Molto`'s shared `httpx.AsyncClient` and close with `Molto.aclose()`.
+Rerank routes share the OpenAI SDK HTTP transport, retry behavior, and error normalization used by embeddings. Upstream failures surface in the OpenAI SDK exception namespace with their original status, body, and URL preserved; see [Errors](../errors.md#reranking) for exact recognition rules (including `ContextLengthExceededError` phrase matching on VoyageAI, vLLM, and Infinity, and Jina AI `422`). Missing hosted credentials fail locally before HTTP with `openai.AuthenticationError`, while self-hosted routes require an explicit `base_url` and default to `DUMMY_KEY`. All routes borrow `Molto`'s shared `httpx.AsyncClient` and close with `Molto.aclose()`.
 
 ## Sources and replay
 
