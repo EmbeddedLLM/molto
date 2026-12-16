@@ -6,6 +6,8 @@ Molto is an LLM protocol translation library and the facade for its public coord
 
 `Molto.embeddings()` accepts an OpenAI embeddings request and returns an OpenAI SDK `CreateEmbeddingResponse`. Its separate non-streaming path supports dense embeddings through OpenAI-compatible, Cohere v2, and VoyageAI protocols. Each supported embedding `(provider, endpoint)` pair selects its own class from `upstream/registry.py`. OpenAI, Infinity, and vLLM subclass the shared `EmbeddingsClient`. Infinity and vLLM require an explicit destination through their client classes and do not inherit OpenAI's credential name; Cohere and VoyageAI keep their protocol-specific clients. The registry also defines the accepted routes, so provider selection never switches protocols. The [embedding matrix](../docs/embeddings/README.md) distinguishes implemented routes, faithful live recordings, and the engine tests that have no recordings.
 
+`Molto.rerank()` accepts a Cohere v2 Rerank request and returns Molto's `RerankResponse`, which has the Cohere v2 Rerank response shape. Its non-streaming path supports Cohere and vLLM natively and translates to VoyageAI, Jina AI, and Infinity, with one registered client per `(provider, endpoint)` pair. See [Reranking](#reranking) for the design and the [rerank matrix](../docs/rerank/README.md) for the recorded evidence.
+
 Three conversational upstream endpoints are implemented:
 
 - `responses`: native Responses passthrough or cross-protocol translation through Responses;

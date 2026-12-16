@@ -126,7 +126,7 @@ async def test_rerank_rejects_unregistered_routes_before_http(
     An empty provider never selects the default one.
     """
     async with Molto(http_client=_no_http()) as molto:
-        with pytest.raises(ValueError) as error:
+        with pytest.raises(ValueError, match="rerank endpoint") as error:
             await molto.rerank(
                 {**BODY, "unknown": True}, endpoint=endpoint, provider=provider, api_key="key"
             )

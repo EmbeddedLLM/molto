@@ -272,7 +272,7 @@ async def test_embeddings_rejects_incompatible_routes_before_http(
     async with Molto(
         http_client=AsyncClient(transport=MockTransport(lambda _: pytest.fail()))
     ) as molto:
-        with pytest.raises(ValueError) as error:
+        with pytest.raises(ValueError, match="embedding endpoint") as error:
             await molto.embeddings(
                 {"model": "example", "input": "text", "unknown": True},
                 endpoint=endpoint,

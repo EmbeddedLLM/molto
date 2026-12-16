@@ -17,7 +17,7 @@ Start one with `--auto-truncate=false`, and one with a second `--model-id`
 for `INFINITY_SECOND_MODEL`. Each loads its own model, so they can run one at a time.
 
 Hosted API keys come from Molto's `ENV_CONFIG`, which reads the environment and `.env`.
-Start both engines with `--api-key molto-engine-key`, so that the `invalid_api_key`
+Start every local engine with `--api-key molto-engine-key`, so that the `invalid_api_key`
 scenarios can record a real authentication failure. That key is not a secret.
 
 Every request is the exact wire body that Molto sends, posted with httpx,
