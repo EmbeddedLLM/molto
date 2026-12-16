@@ -38,8 +38,8 @@ async def test_recorded_search_citation_ir_has_nonblank_text():
         Path(__file__).parents[1]
         / "cassettes"
         / "conversational"
-        / "anthropic"
-        / "web_search"
+        / "native"
+        / "web_search_history"
         / "anthropic-messages-stream-00.yaml"
     )
     native = _read_cassette(path)["request"]["body"]

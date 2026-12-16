@@ -558,3 +558,45 @@ def test_function_arguments_done_accepts_omitted_redundant_name():
     )
 
     assert event.name is None
+
+
+def _redacted_reasoning_history():
+    return [
+        {
+            "type": "reasoning",
+            "summary": [],
+            "encrypted_content": "opaque-reasoning",
+            "extra_content": {"anthropic": {"type": "redacted_thinking"}},
+        }
+    ]
+
+
+def test_reasoning_history_metadata_survives_repeated_serialization():
+    """Ensures the redacted-reasoning marker survives JSON history replay."""
+    history = _redacted_reasoning_history()
+
+    request = OpenAIResponsesCreateRequest(input=history, model="claude-sonnet-4-6")
+
+    assert request.model_dump()["input"] == history
+    restored = OpenAIResponsesCreateRequest.model_validate_json(request.model_dump_json())
+    assert restored.model_dump()["input"] == history
+
+
+@pytest.mark.parametrize(
+    "metadata",
+    [
+        {},
+        {"anthropic": {}},
+        {"anthropic": {"type": "thinking"}},
+        {"anthropic": {"type": "redacted_thinking", "data": "opaque"}},
+        {"openai": {"type": "redacted_thinking"}},
+        {"anthropic": {"type": "redacted_thinking"}, "unknown": {}},
+    ],
+)
+def test_reasoning_history_rejects_invalid_extra_content(metadata):
+    """Ensures malformed or unknown reasoning-state fields fail during request validation."""
+    history = _redacted_reasoning_history()
+    history[0]["extra_content"] = metadata
+
+    with pytest.raises(ValidationError):
+        OpenAIResponsesCreateRequest(input=history, model="claude-sonnet-4-6")

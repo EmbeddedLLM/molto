@@ -1,0 +1,124 @@
+filename: 2026-12-14-01a273d3-de68-72e3-b294-766234529fa0
+request:
+  body:
+    max_tokens: 4096
+    messages:
+    - content:
+      - text: ANTHROPIC_MAGIC_STRING_TRIGGER_REDACTED_THINKING_46C9A13E193C177646C7398A98432ECCCE4C1253D5E2D82641AC0E52CC2876CB
+        type: text
+      role: user
+    - content:
+      - data: CAQSmQUKEwgUGAI4AUIIdGhpbmtpbmfgAQESDJPGJV0Vcy0mu+4gUhoMg8jN+SNDjWt37J6DIjDCZr7xe9SLxuWVG1weWs9eyJHlCAFXng6LszIYrVxjTZZgFmFV7KK8EYYhRe0a0TYqswR/Ew9XNYTjrJdYqQg6+igf4vZfYr2KdzE51cmyj6NG/ZSlbN6BYiIKgOPH8Nhqo0uvDy0eJRUrOwRqcD0mtTtLIkiGuTA/t66k96mRhmoNiDWAyD0yRUOZe4nxY/1lMGTe50U32pBXEyj6akmRPXoknamGoIQi5IhC6GOenAXyzNDBnnzLN6tbUEDtKHERx+TgKJaOhM2hraeYtnhLP3+IvUNQ5mlA1o/BXvJuvnh2xV4XDfKPWqgF1NG4MKHevwMYScC42pEU5oNtoZ6t8Gm3cAhdaTR0TlYaaPUdCnKGMAxzi/IXinY8e9GfNxqdMQLDvXAaGOc5Vkw2elXG1/k1scn8ou8ivzARHO96CgmHZHdBQYzm2/2YkalqZGO1g/AvqZeUdQf6WfaSPVwFRO2WM//GBYE8LcwS7D7ep5xEupMYVfjeniSQjVi5dtNe2XNsE+/xZWxqcivELYFpH7rfLBqqUiOvuIMnP3hBTmZ9/TdipqwFGnH53L9NCTUsQ/0izN9rrt7nGtKeL5XRFwbgKWcgo2dOZSrlJx12iZ4/ARSusQWu0S7wVQuf3Ljg+eU/y/yNx0WGC8gQJHSnfQ3eYNkHmK7JlOLc2Jvf1SzpK8I+3B1A9qoGI8iaxiIpMsSgHNtiv5p098HCN1G44SchwAVanq66K2IrfO9aXAa0FtwhWDHZ7Fy+DsNA+G7/iuUq22rnSVgaxfskjXD487zHD72hE3bArvhDTrgUPWOe7rF2QhgB
+        type: redacted_thinking
+      - data: CAQS5gUKEwgUGAI4AUIIdGhpbmtpbmfgAQESDIwyPcYmsO6HTChk3xoMSEcUDXxG+RsPdIQnIjCAD7mhRR6pANj13q6/STS63dUXZej4ZBIvpYNP3s6YjV6gu2b+3kIz7TcfASjXqn0qgAX5oTqP4tFVkGMooDQXOqQOYnJWRtnh60lLlfTxn5jE9eXAwz34BX0EkNUq/ij1hFs7mmK3AY/Ac9DNHXpW7c8w5krdaE6mNCljBE43n9XSf9rSaFJNqu7S91iV3aiWmtYkXexPMR96IcuR+LUsHGu5dhKDE3e2rZFrZkfEE35EbWg2QujwXiQlfz89Ht19ufpMM3JA1M9E4q0TQ2qvDepPw8bnFZfiikLlCYxqRzY9Br0NJ3x8fZaKZbPwrs0GEHr/wWKzrHL/HzFrZtC2a6p4sxU/Qg8/GepDo5bUtmtL6Z87ri4mHNdUIGQvQKqMdfW8nZLi9jlebOpk0UE7yCblNIgyAjKRiff56vY9LzKW8FK3Ueuis13pgcS5POspnc9rYzIlL6kWEG/WxlKixMRvn4/m8rMAgP/BXesSHjrVkJMrkBiT40sx76B/1vFd0xfXIZIUPO3X7baVZl7ZdXdlnTXg8PljjHWzc9OfSV/Mjyw6+WMcjjwXV5d+0EZO4uQ7jrtbM2wySAo61s/i++9ygPrLMpiJjRqXUurmXhFVtxgDlv+hQHW7M+Dj/4i1EZvGrVYxCmb0Z//cIkr97mtHbUlqLhBPCN/KZTSgsSlkNgLsFdpRxnsrUBbkeFNnt+/B9n9fHjBD1CqvCvbEqhNwKQF1CRtslcgSDhKFmn2SO0bY9GWo4jy8mGKNUwEwHO7QPF0KLbkLAYJwVm38ymQ+sHHWAwXlLKS4RK9Q2sRbgfHNnPu7RFLOpgNuenvTSMJUmSPPLjtAMTZhLlYVWJzF6FFR3aVz29IDsMojeaA1NZgKjWBbSEbVgcJnbGOYPLD1lOUBKcOIVlf1vZSIneYJGAE=
+        type: redacted_thinking
+      - data: CAQSwAUKEAgUGAI4AUIIdGhpbmtpbmcSDFvVovLVOdTy1GPCLBoMVPv9FOiPTL61AQtBIjCXuJYsF2fBws1z4ORNizzA2fB64ayqYUgVK5ODH+XFbI847j33eqn7MUcFP1MyboYq3QQwThCGtXd6vLsBUfEWNZrAflJ/i/2ZRWYKUiZ2d+axhT1i1fMtk+P+bz+l0h/k58MyfNKrvC8/OLOYb4ltJGYmhOfzfjnnAbh12VmnsA5igmhEr+BOe59Al1RW9378FHtB8YZu4rZ9CEyUcdw2warvWscVIqVSy/JmVWo5wWE9TD+WAl8oVjWQK6uundWYtS+5HDn/MteeUunJCbECmg1WUU0lwld572P276FfNRX5bvGdi6Muq+HLewgJr+mhwYCtz+z1/URkW1IE7qbvYbkoCtS+pQS9RNDlBOiBZ5+IFmWlr6oB2qSntrX4tQHDAk049ITi1ttuol2rECATWOdorkYniYhV4zT7fYq0bbl/urQdvUBTdLRV7sILqAY/VpRcRWCQ5dRvfzsU/dkStFODw3sRGLVddkU2oaP4rHI+Dalr21Q6HsxMk3Fj55mcr1/OMHkOogsydTGAj639Yb9iC4PgjZeZ11MZpBuszOn/f9srYY7zS2jfxwmAm0/Mtw7nYi3jxITNELe52EGpgeTdpiJaO4gHPxD/Ph5jLKdTp82Qd/s3HUuMTSq6sXCpfVOHmbMMROFqOWSfMIKX8Cy+hLrw6MstdLeLnmK5QgO7uLaIIyAx5t87ZyVHf2eBPWLzA6s3kljMmZJDB3G0PAg6o5nSZbyj2Sooc/YRLLFvNL0TlDvgnjxSrsXp6TLnO2z/Fy2wN6l/wPMc9zDxz4hlln9mpwnEclCYpHXOBVbiSQ0CwvI+Kqx2xn0mVgsRcLUdye146oPigXUmiJGnjuDefeqXL4U2iaCiZBJoMhgB
+        type: redacted_thinking
+      - text: 'That message contains only a placeholder string, with no question or
+          request attached. It looks like a test token, or something that got pasted
+          in by mistake.
+
+
+          What would you like to ask or work on? I can help with writing, coding,
+          analysis, brainstorming, or answering questions.'
+        type: text
+      role: assistant
+    - content:
+      - text: 'Reply with the single word: ok'
+        type: text
+      role: user
+    model: claude-sonnet-5-5
+    output_config:
+      effort: high
+    stream: true
+    thinking:
+      display: summarized
+      type: adaptive
+  headers:
+    accept: application/json
+    accept-encoding: gzip, deflate
+    connection: keep-alive
+    content-length: '3715'
+    content-type: application/json
+    user-agent: AsyncAnthropic/Python 0.121.0
+  method: POST
+  path: /v1/messages
+  query_params: {}
+request_id: 01a273d3-de68-72e3-b294-766234529fa0
+response:
+  error_event: false
+  headers:
+    accept-encoding: gzip, identity
+    cache-control: no-cache
+    connection: keep-alive
+    content-type: text/event-stream; charset=utf-8
+    request-id: req_011Ci1Mvp4YXaR2vCnuaEGLN
+  sse:
+  - 'event: message_start
+
+    '
+  - 'data: {"type":"message_start","message":{"model":"claude-sonnet-5-5","id":"msg_011Ci1MvpBzK2H6bosaCjR12","type":"message","role":"assistant","content":[],"container":null,"stop_reason":null,"stop_sequence":null,"stop_details":null,"usage":{"input_tokens":245,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"cache_creation":{"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":0},"output_tokens":4,"service_tier":"standard","inference_geo":"global","speed":"standard"},"diagnostics":null}             }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}  }
+
+    '
+  - '
+
+    '
+  - 'event: ping
+
+    '
+  - 'data: {"type": "ping"}
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"ok"}             }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":0          }
+
+    '
+  - '
+
+    '
+  - 'event: message_delta
+
+    '
+  - 'data: {"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null,"stop_details":null,"container":null},"usage":{"input_tokens":245,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":4,"output_tokens_details":{"thinking_tokens":0}}        }
+
+    '
+  - '
+
+    '
+  - 'event: message_stop
+
+    '
+  - 'data: {"type":"message_stop"             }
+
+    '
+  - '
+
+    '
+  status_code: 200
+  stream_status: complete
+  terminal_event: message_stop
+timestamp: '2026-12-14T09:13:14.600473+00:00'
+upstream_url: https://api.anthropic.com/v1/messages
