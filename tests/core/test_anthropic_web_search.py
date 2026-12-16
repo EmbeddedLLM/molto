@@ -30,8 +30,8 @@ from tests.core.test_web_search import (
 SEARCH = (
     Path(__file__).parents[1]
     / "cassettes"
-    / "anthropic"
-    / "web_search"
+    / "native"
+    / "web_search_history"
     / "anthropic-messages-stream-00.yaml"
 )
 PRESERVED_CONTINUATION = SEARCH.parent / "anthropic-messages-stream-01.yaml"

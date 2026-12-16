@@ -518,6 +518,10 @@ class ResponsesClient(
             elif isinstance(item, SearchResult):
                 _merge_search_result(items, item)
             elif isinstance(item, Thinking):
+                # A redacted payload is Anthropic state from a `redacted_thinking` block.
+                # Without this check it would reach the upstream as ordinary encrypted reasoning.
+                if item.redacted:
+                    raise UnsupportedInput("Responses cannot represent redacted thinking.")
                 # OpenAI rejects output lifecycle status on reasoning history input.
                 reasoning_item = {
                     "type": "reasoning",
@@ -1042,6 +1046,10 @@ class ChatCompletionsClient(
 
         for index, part in enumerate(parts):
             if isinstance(part, Thinking):
+                # A redacted payload is provider state for a `redacted_thinking` block.
+                # A namespace would send it to the Chat upstream as an ordinary signature.
+                if part.redacted:
+                    raise UnsupportedInput("Chat Completions cannot represent redacted thinking.")
                 reasoning = part.content or part.summary
                 if reasoning and (text_parts or "tool_calls" in message):
                     raise UnsupportedInput(

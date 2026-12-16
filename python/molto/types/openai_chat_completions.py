@@ -114,6 +114,48 @@ def chat_thought_state(
     return marked, signature
 
 
+def chat_thought_parts(extra: Any, namespace: str | None) -> tuple[list[str | None], Any]:
+    """Split the ordered thinking blocks from an assistant message's `extra_content`.
+
+    Returns one item per block in block order, and the remaining `extra_content`
+    for `chat_thought_state`. A string is the payload of a `redacted_thinking` block.
+    `None` is the position of the message's own reasoning text and signature.
+    Only the assistant message carries this key, so every other attachment still rejects it.
+    """
+    extension = extra.get(namespace) if namespace and isinstance(extra, dict) else None
+    if not isinstance(extension, dict) or "thought_parts" not in extension:
+        return [], extra
+    malformed = (
+        f"Chat Completions extra_content.{namespace}.thought_parts must be a list of "
+        "`redacted_thinking` entries with nonempty `data` and at most one `thinking` entry."
+    )
+    entries = extension["thought_parts"]
+    if not isinstance(entries, list):
+        raise UnsupportedInput(malformed)
+    parts: list[str | None] = []
+    for entry in entries:
+        # A collected stream keeps the `index` that the SDK needs to append list entries.
+        # An entry that is not an object has no fields, so it matches neither entry type.
+        fields = (
+            {key: value for key, value in entry.items() if key != "index"}
+            if isinstance(entry, dict)
+            else {}
+        )
+        if fields == {"type": "thinking"} and None not in parts:
+            parts.append(None)
+        elif (
+            fields.keys() == {"type", "data"}
+            and fields["type"] == "redacted_thinking"
+            and isinstance(fields["data"], str)
+            and fields["data"]
+        ):
+            parts.append(fields["data"])
+        else:
+            raise UnsupportedInput(malformed)
+    remaining = {key: value for key, value in extension.items() if key != "thought_parts"}
+    return parts, {**extra, namespace: remaining}
+
+
 # Provider-namespaced continuation state, such as Gemini's `google` key,
 # retained at its original attachment. Translation reads only the namespace that
 # `extra_content_namespace` selects and rejects any other key.
