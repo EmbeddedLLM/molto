@@ -254,10 +254,10 @@ async def test_malformed_output_is_rejected(provider, results, error):
             await molto.rerank(BODY, endpoint=ENDPOINTS[provider], api_key="test-key")
 
 
-async def _infinity_rerank(body, transport, **kwargs):
+async def _infinity_rerank(body, transport, base_url=INFINITY_URL, **kwargs):
     async with Molto(httpx.AsyncClient(transport=transport)) as molto:
         return await molto.rerank(
-            body, endpoint=INFINITY, base_url=INFINITY_URL, api_key="test-key", **kwargs
+            body, endpoint=INFINITY, base_url=base_url, api_key="test-key", **kwargs
         )
 
 
@@ -270,18 +270,46 @@ def _infinity_body(wire):
     return {"model": wire["model"], "query": wire["query"], "documents": wire["texts"]}
 
 
-@pytest.mark.parametrize("scenario", ["default", "duplicates", "model_not_found"])
+def _infinity_base_url(cassette):
+    """Each Infinity server setup was recorded on its own local port."""
+    return cassette["upstream_url"].removesuffix("/rerank")
+
+
+def _infinity_extra_body(wire):
+    """Infinity's `truncate` is not a Cohere v2 field, so a caller sends it through `extra_body`."""
+    return {"truncate": wire["truncate"]} if "truncate" in wire else None
+
+
+@pytest.mark.parametrize(
+    "scenario",
+    [
+        "default",
+        "duplicates",
+        "model_not_found",
+        "truncate_omitted",
+        "truncate_override",
+        "multi_model_first",
+        "multi_model_second",
+    ],
+)
 async def test_infinity_recorded_public_translation(scenario):
     """Ensures Infinity's bare result array keeps its order, indices, raw scores, and ties.
 
     Each `score` becomes `relevance_score`. Infinity reports no usage, id, or model,
     so the result has none. The recorded single-model server ignored the requested name,
     so an unknown model still succeeds there.
+    An over-limit document succeeds when the request omits `truncate` on a server
+    with Infinity's default `--auto-truncate=true`, and when `truncate: true` overrides
+    a server started with `--auto-truncate=false`.
     """
     cassette = load_recording("infinity", scenario)
+    wire = cassette["request"]["body"]
     seen = []
     result = await _infinity_rerank(
-        _infinity_body(cassette["request"]["body"]), replay_recording(cassette, seen)
+        _infinity_body(wire),
+        replay_recording(cassette, seen),
+        base_url=_infinity_base_url(cassette),
+        extra_body=_infinity_extra_body(wire),
     )
     assert result.model_dump(exclude_unset=True) == {
         "results": [
@@ -290,6 +318,20 @@ async def test_infinity_recorded_public_translation(scenario):
         ],
     }
     assert len(seen) == 1
+
+
+async def test_infinity_multi_model_server_selects_by_model():
+    """Ensures a multi-model Infinity server ranks with the model the request names.
+
+    The two recordings differ only in `model`, so their different scores show that
+    Infinity selected the model rather than ignoring the name, as a single-model server does.
+    """
+    first = load_recording("infinity", "multi_model_first")
+    second = load_recording("infinity", "multi_model_second")
+    first_wire, second_wire = first["request"]["body"], second["request"]["body"]
+    assert first_wire["model"] != second_wire["model"]
+    assert {**first_wire, "model": second_wire["model"]} == second_wire
+    assert first["response"]["body"] != second["response"]["body"]
 
 
 @pytest.mark.parametrize("top_n", [1, 2, 4, 10])
@@ -313,6 +355,8 @@ async def test_infinity_top_n_keeps_the_best_results(top_n):
     [
         ("invalid_api_key", AuthenticationError, NormalizedAuthenticationError),
         ("context_length_exceeded", APIStatusError, ContextLengthExceededError),
+        ("auto_truncate_disabled", APIStatusError, ContextLengthExceededError),
+        ("multi_model_not_found", BadRequestError, None),
     ],
 )
 async def test_infinity_recorded_errors(scenario, error_type, cause_type):
@@ -321,16 +365,20 @@ async def test_infinity_recorded_errors(scenario, error_type, cause_type):
     A 401 gains a normalized cause. Infinity rejects an input over the model's token limit
     with a 413, which the OpenAI SDK has no class for, so it stays a plain `APIStatusError`.
     Infinity sends no error code, so a phrase from the recorded message identifies the
-    context-length cause. The recorded server truncates by default,
-    so the over-limit request sets `truncate: false` through `extra_body`.
+    context-length cause. The default server truncates, so one over-limit request sets
+    `truncate: false` through `extra_body`, while the other omits `truncate` on a server
+    started with `--auto-truncate=false`. A multi-model server rejects an unknown model
+    with a 400 that has no error code, so it keeps no normalized cause.
     """
     cassette = load_recording("infinity", scenario)
     wire = cassette["request"]["body"]
-    extra_body = {"truncate": wire["truncate"]} if "truncate" in wire else None
     seen = []
     with pytest.raises(error_type) as caught:
         await _infinity_rerank(
-            _infinity_body(wire), replay_recording(cassette, seen), extra_body=extra_body
+            _infinity_body(wire),
+            replay_recording(cassette, seen),
+            base_url=_infinity_base_url(cassette),
+            extra_body=_infinity_extra_body(wire),
         )
     assert type(caught.value) is error_type
     assert caught.value.response.json() == cassette["response"]["body"]
