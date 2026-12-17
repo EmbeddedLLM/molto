@@ -66,7 +66,15 @@ Infinity and vLLM have no cassettes. `tests/core/test_embedding_engines.py` buil
 - The `context_length_exceeded` requests send one long document. VoyageAI asks for `truncation: false`, and Infinity asks for `truncate: false`. Infinity rejects a request over 128000 characters before it counts tokens, so its document is shorter: 2000 words, still over the model's 512-token limit.
 - After recording, the 40000-word Cohere, VoyageAI, Jina AI, and vLLM `context_length_exceeded` documents were shortened to the single word `Paris`, as for the embedding `context_length_exceeded` captures, to keep the fixtures small. The recorded responses are unchanged, including the truncated scores and the VoyageAI error. These requests test replay only; they no longer exceed a live context window. `scripts/record_rerank_cassettes.py` still sends the full document, so shorten a new recording in the same way. The 12 KB Infinity documents, including those in the truncation captures, are unchanged.
 
-`tests/test_rerank_recorded.py` compares the native route with each recorded Cohere and vLLM response. `tests/test_rerank_translation.py` asserts each translated request against the VoyageAI, Jina AI, and Infinity captures, and compares Molto's result with that provider's own recorded result. Scores are never compared across providers.
+`tests/test_rerank_recorded.py` compares the native route with each recorded Cohere and vLLM response. `tests/test_rerank_translation.py` asserts each translated request against the VoyageAI, Jina AI, and Infinity captures, and compares Molto's result with that provider's own recorded result. These tests never compare recorded scores across providers.
+
+### Matched rerank cassettes
+
+`rerank/matched/{scenario}/{provider}-{endpoint}.yaml` holds deliberately edited rerank fixtures. Cohere v2 Rerank is the canonical reference. The `default`, `duplicates`, and `top_n` recordings were copied unchanged from `rerank/recorded/`, because every provider there already received the same query, documents, and top-N limit. Infinity has no `top_n` copy, because Infinity has no top-N field.
+
+The unchanged copies are committed first. `scripts/match_rerank_cassettes.py` then copies the Cohere ranking into each vLLM, VoyageAI, Jina AI, and Infinity cassette: the result order by document index and each result's score. Every other field stays as recorded, including each provider's model, usage, response IDs, and vLLM's echoed `document`. The script rejects a pair whose query, documents, top-N limit, or ranked indices differ. The faithful rankings, including each provider's own tie order, remain in `rerank/recorded/`.
+
+`tests/test_rerank_matched.py` sends the Cohere query, documents, and top-N limit through every route, each with its provider's own model. It asserts the exact upstream request against the provider cassette and compares the ranking with the Cohere reference as parsed by the `cohere==7.3.2` SDK, which the `test` extra pins. Only the ranking is compared, because translated routes cannot produce Cohere's `id` or search-unit billing, and vLLM's native route keeps its echoed documents. The native Cohere route must also return exactly the SDK-parsed response.
 
 ## Recorded cassettes
 
