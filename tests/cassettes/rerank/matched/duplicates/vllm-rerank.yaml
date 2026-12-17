@@ -29,22 +29,22 @@ response:
         multi_modal: null
         text: Paris is the capital of France.
       index: 0
-      relevance_score: 0.9992438554763794
+      relevance_score: 0.88420963
     - document:
         multi_modal: null
         text: Paris is the capital of France.
       index: 2
-      relevance_score: 0.9992438554763794
-    - document:
-        multi_modal: null
-        text: France borders Spain.
-      index: 3
-      relevance_score: 0.43735140562057495
+      relevance_score: 0.88420963
     - document:
         multi_modal: null
         text: Berlin is the capital of Germany.
       index: 1
-      relevance_score: 0.07639672607183456
+      relevance_score: 0.14969318
+    - document:
+        multi_modal: null
+        text: France borders Spain.
+      index: 3
+      relevance_score: 0.05925935
     usage:
       prompt_tokens: 74
       total_tokens: 74

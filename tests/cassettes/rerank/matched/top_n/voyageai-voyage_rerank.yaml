@@ -25,9 +25,9 @@ response:
   body:
     data:
     - index: 2
-      relevance_score: 0.9039218425750732
+      relevance_score: 0.88420963
     - index: 1
-      relevance_score: 0.6078735589981079
+      relevance_score: 0.23064281
     model: rerank-2.5-lite
     object: list
     usage:

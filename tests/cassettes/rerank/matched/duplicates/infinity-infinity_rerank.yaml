@@ -22,14 +22,14 @@ request:
 request_id: 01a26066-0325-7061-aff9-1652ac57cc65
 response:
   body:
-  - index: 2
-    score: 0.9992543
   - index: 0
-    score: 0.9992543
-  - index: 3
-    score: 0.4476495
+    score: 0.88420963
+  - index: 2
+    score: 0.88420963
   - index: 1
-    score: 0.07613412
+    score: 0.14969318
+  - index: 3
+    score: 0.05925935
   headers:
     content-length: '122'
     content-type: application/json

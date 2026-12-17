@@ -27,13 +27,13 @@ response:
     object: list
     results:
     - index: 2
-      relevance_score: 0.80927593
+      relevance_score: 0.88420963
     - index: 1
-      relevance_score: 0.16344544
-    - index: 3
-      relevance_score: 0.14033625
+      relevance_score: 0.23064281
     - index: 0
-      relevance_score: 0.12506537
+      relevance_score: 0.14969318
+    - index: 3
+      relevance_score: 0.05925935
     usage:
       total_tokens: 74
   headers:

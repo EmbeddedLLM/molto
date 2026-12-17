@@ -23,13 +23,13 @@ request_id: 01a26066-0207-7c61-b6d1-8da51bca325a
 response:
   body:
   - index: 2
-    score: 0.9992543
+    score: 0.88420963
   - index: 1
-    score: 0.9960062
-  - index: 3
-    score: 0.44764957
+    score: 0.23064281
   - index: 0
-    score: 0.07613412
+    score: 0.14969318
+  - index: 3
+    score: 0.05925935
   headers:
     content-length: '123'
     content-type: application/json

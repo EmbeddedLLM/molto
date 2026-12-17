@@ -28,9 +28,9 @@ response:
     object: list
     results:
     - index: 2
-      relevance_score: 0.80927593
+      relevance_score: 0.88420963
     - index: 1
-      relevance_score: 0.16344544
+      relevance_score: 0.23064281
     usage:
       total_tokens: 74
   headers:

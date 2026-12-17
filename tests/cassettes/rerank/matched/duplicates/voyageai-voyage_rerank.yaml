@@ -24,13 +24,13 @@ response:
   body:
     data:
     - index: 0
-      relevance_score: 0.9039218425750732
+      relevance_score: 0.88420963
     - index: 2
-      relevance_score: 0.9039218425750732
-    - index: 3
-      relevance_score: 0.4540899395942688
+      relevance_score: 0.88420963
     - index: 1
-      relevance_score: 0.39558449387550354
+      relevance_score: 0.14969318
+    - index: 3
+      relevance_score: 0.05925935
     model: rerank-2.5-lite
     object: list
     usage:
