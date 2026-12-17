@@ -10,8 +10,15 @@ CASSETTES = Path(__file__).parent / "cassettes" / "rerank"
 
 
 def load_recording(provider, scenario):
-    """Load a scenario's recording from `recorded/` or `errors/`, whichever holds it."""
-    (path,) = CASSETTES.glob(f"*/{scenario}/{provider}-*.yaml")
+    """Load a scenario's faithful recording from `recorded/` or `errors/`, whichever holds it.
+
+    `matched/` holds edited copies of some of these recordings, so it is never searched.
+    """
+    (path,) = [
+        path
+        for kind in ("recorded", "errors")
+        for path in CASSETTES.glob(f"{kind}/{scenario}/{provider}-*.yaml")
+    ]
     return yaml.safe_load(path.read_text())
 
 
