@@ -18,17 +18,25 @@ from scripts.match_anthropic_cassette_events import (
 )
 from tests.cassette_discovery import matcher_pairs
 
-MATCHED_CASSETTES = Path(__file__).parent / "cassettes" / "matched"
+MATCHED_CASSETTES = Path(__file__).parent / "cassettes" / "conversational" / "matched"
 REASONING_RAW_CASSETTES = MATCHED_CASSETTES / "reasoning_raw"
 MESSAGE_EVENT_ADAPTER = AnthropicMessagesStreamEventAdapter
 OPAQUE_STATE_CASSETTES = (
-    Path(__file__).parent / "cassettes" / "matched" / "input_image_with_reasoning_encrypted"
+    Path(__file__).parent
+    / "cassettes"
+    / "conversational"
+    / "matched"
+    / "input_image_with_reasoning_encrypted"
 )
 ENCRYPTED_REASONING_CASSETTES = (
-    Path(__file__).parent / "cassettes" / "matched" / "reasoning_encrypted"
+    Path(__file__).parent / "cassettes" / "conversational" / "matched" / "reasoning_encrypted"
 )
 TOOL_CALL_ENCRYPTED_REASONING_CASSETTES = (
-    Path(__file__).parent / "cassettes" / "matched" / "tool_call_with_reasoning_encrypted"
+    Path(__file__).parent
+    / "cassettes"
+    / "conversational"
+    / "matched"
+    / "tool_call_with_reasoning_encrypted"
 )
 
 
@@ -1692,7 +1700,13 @@ def test_opaque_reasoning_history_uses_prior_done_snapshot(cassette_dir: Path) -
 
 def test_request_only_matching_preserves_recorded_error(tmp_path: Path) -> None:
     """Ensures request alignment preserves recorded error bodies, status, and headers."""
-    cassette_dir = Path(__file__).parent / "cassettes" / "errors" / "context_length_exceeded"
+    cassette_dir = (
+        Path(__file__).parent
+        / "cassettes"
+        / "conversational"
+        / "errors"
+        / "context_length_exceeded"
+    )
     expected = read_yaml(str(cassette_dir / "anthropic-messages-stream-00.yaml"))
     responses_path = cassette_dir / "openai-responses-stream-00.yaml"
     original_responses = responses_path.read_bytes()

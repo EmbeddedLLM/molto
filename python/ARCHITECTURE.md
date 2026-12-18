@@ -6,6 +6,8 @@ Molto is an LLM protocol translation library and the facade for its public coord
 
 `Molto.embeddings()` accepts an OpenAI embeddings request and returns an OpenAI SDK `CreateEmbeddingResponse`. Its separate non-streaming path supports dense embeddings through OpenAI-compatible, Cohere v2, and VoyageAI protocols. Each supported embedding `(provider, endpoint)` pair selects its own class from `upstream/registry.py`. OpenAI, Infinity, and vLLM subclass the shared `EmbeddingsClient`. Infinity and vLLM require an explicit destination through their client classes and do not inherit OpenAI's credential name; Cohere and VoyageAI keep their protocol-specific clients. The registry also defines the accepted routes, so provider selection never switches protocols. The [embedding matrix](../docs/embeddings/README.md) distinguishes implemented routes, faithful live recordings, and the engine tests that have no recordings.
 
+`Molto.rerank()` accepts a Cohere v2 Rerank request and returns Molto's `RerankResponse`, which has the Cohere v2 Rerank response shape. Its non-streaming path supports Cohere and vLLM natively and translates to VoyageAI, Jina AI, and Infinity, with one registered client per `(provider, endpoint)` pair. See [Reranking](#reranking) for the design and the [rerank matrix](../docs/rerank/README.md) for the recorded evidence.
+
 Three conversational upstream endpoints are implemented:
 
 - `responses`: native Responses passthrough or cross-protocol translation through Responses;
@@ -139,7 +141,7 @@ Embedding routes have their own `EmbeddingEndpoint` and `EmbeddingProvider` type
 
 The native `embeddings` route follows the conversational native routes. A dictionary body is not validated by Molto: unknown top-level properties travel through the SDK's `extra_body`, explicit nulls stay, and the SDK and provider own validation. Translated routes validate the body with their strict request model, which rejects unknown fields so that no option disappears silently. Extra body fields remain request-scoped upstream transport options, applied after projection under the restrictions in the embedding guide.
 
-`BaseHTTPClient` owns the shared HTTP transport configuration, SDK construction, and URL joining. It also holds each client's `REQUEST_MODEL` and splits a native body into SDK parameters and `extra_body`. Conversational `BaseLLMClient` adds `ClientCapabilities` and event lifecycle methods. `BaseEmbeddingsClient`, also in `upstream/base.py`, adds embedding credentials, error normalization, the generic `post()` transport, and the shared output checks, without implementing artificial streams. As on the conversational routes, each protocol and provider has its own module: `EmbeddingsClient` and `OpenAIEmbeddingsClient` are in `openai.py`, `VLLMEmbeddingsClient` is in `vllm.py`, and `infinity.py`, `cohere.py`, and `voyageai.py` hold the other clients. Every SDK wrapper borrows the facade's HTTP client; only `Molto.aclose()` closes it.
+`BaseHTTPClient` owns the shared HTTP transport configuration, SDK construction, and URL joining. It also holds each client's `REQUEST_MODEL` and splits a native body into SDK parameters and `extra_body`. Conversational `BaseLLMClient` adds `ClientCapabilities` and event lifecycle methods. `BasePostClient`, also in `upstream/base.py`, adds credentials, error normalization, and the generic `_post()` transport for operations with one JSON request and one JSON response, without implementing artificial streams. `BaseEmbeddingsClient` extends it with the shared embedding output checks. As on the conversational routes, each protocol and provider has its own module: `EmbeddingsClient` and `OpenAIEmbeddingsClient` are in `openai.py`, `VLLMEmbeddingsClient` is in `vllm.py`, and `infinity.py`, `cohere.py`, and `voyageai.py` hold the other clients. Every SDK wrapper borrows the facade's HTTP client; only `Molto.aclose()` closes it.
 
 The native embedding client delegates to `AsyncOpenAI.embeddings.create()` and returns its parsed response directly. In particular, omission of `encoding_format` remains omitted at the method boundary, allowing the SDK to request base64 and decode it to float32 values. Explicit base64 remains a string. Native indices, order, usage, model identity, and provider extensions remain intact. The SDK builds its models without validation, so the client validates each item as an `EmbeddingVector` and requires distinct indices from zero. It does not compare the count or dimensions with the request, because `extra_body` may replace them.
 
@@ -148,6 +150,14 @@ Cohere and VoyageAI clients construct their own wire requests and reuse the SDK'
 Embedding clients normalize recognized failures as `APIException`, like the conversational clients. Embeddings have no adapter because their request and response are already in OpenAI form, so the coordinator itself calls `raise_openai_error()` from `adapters/openai.py`, the projection that the OpenAI adapters use.
 
 This path does not tokenize, truncate, split batches, pool vectors, or emulate asynchronous provider jobs. Multimodal inputs, contextual groups, sparse outputs, quantized vectors, and multiple vectors per input are outside the declared dense text contract. The request models cannot express them, and output validation rejects results that are not one dense vector per item. Molto does not inspect `extra_body` for them. It introduces no conversational IR fields or events.
+
+## Reranking
+
+Rerank routes have their own `RerankEndpoint` and `RerankProvider` types and a `RERANK_CLIENTS` registry, separate from the conversational and embedding ones. OpenAI has no rerank API, so the canonical protocol is Cohere v2 Rerank: `rerank` selects it. `Molto.rerank()` and `Molto.embeddings()` share one private coordinator, `_post_route()`, because every provider difference lives in the clients. It rejects unregistered pairs with `ValueError`, accepts a dictionary or the client's `REQUEST_MODEL`, and projects errors with `raise_openai_error()`.
+
+`BaseRerankRequest` tracks the pinned Cohere SDK's `ClientV2.rerank` body parameters, with string documents only. Molto owns `RerankResponse` instead of aliasing the Cohere SDK, which is not a runtime dependency. The `test` extra pins `cohere==7.3.2` so that the matched rerank tests parse their reference with the SDK. Like the Cohere SDK models, the response models keep unmodeled fields, so native provider extensions survive.
+
+`BaseRerankClient` extends `BasePostClient` with the rerank index check: indices must be distinct, non-negative, and within the documents when Molto can count them. Results keep the upstream order, raw scores, and ties. `RerankClient` in `cohere.py` is the shared Cohere v2 wire implementation. It merges `extra_body` into the native body itself and sends it through `AsyncOpenAI.post()`. `CohereRerankClient` adds `COHERE_API_KEY`, and `VLLMRerankClient` in `vllm.py` requires an explicit destination and names no key. Translated clients, `VoyageAIRerankClient`, `JinaRerankClient` in `jina.py`, and `InfinityRerankClient` in `infinity.py`, implement `response()`: `_check_translatable()` rejects Cohere-only controls, and `_translated_response()` checks indices and maps provider usage to `meta.billed_units.input_tokens`. `InfinityRerankClient` also requires scores sorted from highest to lowest, then applies `top_n` itself, because Infinity has no top-N field. `BasePostClient._post()` returns any JSON value, such as Infinity's bare result array, for the caller to validate.
 
 ## Orchestration facade and coordinators
 
@@ -497,10 +507,10 @@ Closure propagates through the complete translated pipeline: adapter wrappers cl
 
 Tests are playback-only. Normal runs must never record or rewrite cassettes.
 
-Matched cross-protocol fixtures use a scenario-first layout under `tests/cassettes/matched/{scenario}/`. The [full scenario listing](../tests/cassettes/README.md#matched-cassettes) lives in the cassette README; this section only illustrates the layout:
+Matched cross-protocol fixtures use a scenario-first layout under `tests/cassettes/conversational/matched/{scenario}/`. The [full scenario listing](../tests/cassettes/README.md#matched-cassettes) lives in the cassette README; this section only illustrates the layout:
 
 ```text
-tests/cassettes/matched/
+tests/cassettes/conversational/matched/
   simple_text/
     anthropic-messages-stream-00.yaml
     openai-chat_completions-stream-00.yaml
@@ -518,7 +528,7 @@ tests/cassettes/matched/
 The naming pattern is:
 
 ```text
-tests/cassettes/matched/{scenario}/{provider}-{endpoint}-{mode}-{turn}.yaml
+tests/cassettes/conversational/matched/{scenario}/{provider}-{endpoint}-{mode}-{turn}.yaml
 ```
 
 Each fixture is canonical for its own downstream protocol. Matched pairs preserve source-backed values and aligned delta boundaries so translation can be compared deterministically. Responses-only output metadata remains valid native fixture data even when Chat Completions cannot reproduce it. In particular, Chat has no assistant-message `phase` equivalent, so translated event comparison omits that field instead of inferring it from reasoning or text position.

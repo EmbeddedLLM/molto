@@ -1,0 +1,48 @@
+filename: 2026-12-10-01a26038-785e-7930-a2fc-e1095f1ba4a3
+request:
+  body:
+    documents:
+    - Berlin is the capital of Germany.
+    - The Eiffel Tower is in Paris.
+    - Paris is the capital of France.
+    - France borders Spain.
+    model: molto-invalid-rerank-model
+    query: Which city is the capital of France?
+    return_documents: false
+  headers:
+    accept: '*/*'
+    accept-encoding: gzip, deflate
+    authorization: Bearer ***
+    connection: keep-alive
+    content-length: '250'
+    content-type: application/json
+    user-agent: python-httpx/0.28.1
+  method: POST
+  path: /v1/rerank
+  query_params: {}
+request_id: 01a26038-785e-7930-a2fc-e1095f1ba4a3
+response:
+  body:
+    detail: 'Validation error: ''body'' Input tag ''molto-invalid-rerank-model'' found
+      using ''model'' does not match any of the expected tags: ''jina-reranker-v2-base-multilingual'',
+      ''jina-reranker-v1-tiny-en'', ''jina-reranker-v1-turbo-en'', ''jina-reranker-v1-base-en'',
+      ''jina-colbert-v1-en'', ''jina-colbert-v2'', ''jina-reranker-m0'', ''jina-reranker-v3'',
+      ''jina-reranker-v3.5'''
+    errors:
+    - field: body
+      input: null
+      message: 'Input tag ''molto-invalid-rerank-model'' found using ''model'' does
+        not match any of the expected tags: ''jina-reranker-v2-base-multilingual'',
+        ''jina-reranker-v1-tiny-en'', ''jina-reranker-v1-turbo-en'', ''jina-reranker-v1-base-en'',
+        ''jina-colbert-v1-en'', ''jina-colbert-v2'', ''jina-reranker-m0'', ''jina-reranker-v3'',
+        ''jina-reranker-v3.5'''
+      type: union_tag_invalid
+    request_id: c3bba44ec0b73b75a5f1119a410f8453
+  headers:
+    connection: keep-alive
+    content-length: '290'
+    content-type: application/json
+    x-request-id: c3bba44ec0b73b75a5f1119a410f8453
+  status_code: 422
+timestamp: '2026-12-10T13:50:43.294241+00:00'
+upstream_url: https://api.jina.ai/v1/rerank

@@ -1,0 +1,32 @@
+filename: 2026-12-10-01a26045-eb87-7ec3-ae05-d7a8d7319be9
+request:
+  body:
+    documents:
+    - Berlin is the capital of Germany.
+    - The Eiffel Tower is in Paris.
+    - Paris is the capital of France.
+    - France borders Spain.
+    model: rerank-2.5-lite
+    query: Which city is the capital of France?
+  headers:
+    accept: '*/*'
+    accept-encoding: gzip, deflate
+    authorization: Bearer ***
+    connection: keep-alive
+    content-length: '214'
+    content-type: application/json
+    user-agent: python-httpx/0.28.1
+  method: POST
+  path: /v1/rerank
+  query_params: {}
+request_id: 01a26045-eb87-7ec3-ae05-d7a8d7319be9
+response:
+  body:
+    detail: Provided API key is invalid.
+  headers:
+    content-length: '41'
+    content-type: application/json
+    x-request-id: 4900409c21f024c3efac56145367eb6c
+  status_code: 401
+timestamp: '2026-12-10T14:05:24.743363+00:00'
+upstream_url: https://api.voyageai.com/v1/rerank

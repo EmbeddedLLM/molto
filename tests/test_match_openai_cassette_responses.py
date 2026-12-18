@@ -16,7 +16,7 @@ from scripts.match_openai_cassette_responses import (
 )
 from tests.cassette_discovery import matcher_pairs
 
-CASSETTES = Path(__file__).parent / "cassettes" / "matched" / "simple_text"
+CASSETTES = Path(__file__).parent / "cassettes" / "conversational" / "matched" / "simple_text"
 
 
 def _cassettes(turn: int = 0) -> tuple[dict, dict]:

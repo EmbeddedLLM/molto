@@ -37,6 +37,7 @@ async def test_recorded_search_citation_ir_has_nonblank_text():
     path = (
         Path(__file__).parents[1]
         / "cassettes"
+        / "conversational"
         / "native"
         / "web_search_history"
         / "anthropic-messages-stream-00.yaml"

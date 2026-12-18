@@ -45,7 +45,7 @@ from tests.cassette_discovery import (
     select_conversation,
 )
 
-CASSETTE_DIR = Path(__file__).parents[1] / "cassettes"
+CASSETTE_DIR = Path(__file__).parents[1] / "cassettes" / "conversational"
 MATCHED_CASSETTE_DIR = CASSETTE_DIR / "matched"
 Protocol = Literal["responses", "chat/completions", "messages"]
 PROTOCOLS: tuple[Protocol, ...] = ("responses", "chat/completions", "messages")

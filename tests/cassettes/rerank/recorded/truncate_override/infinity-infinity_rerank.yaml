@@ -1,0 +1,183 @@
+filename: 2026-12-16-01a27d73-5786-7dc0-81af-ec38c488d99a
+request:
+  body:
+    model: BAAI/bge-reranker-base
+    query: Which city is the capital of France?
+    texts:
+    - Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+      Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris Paris
+    truncate: true
+  headers:
+    accept: '*/*'
+    accept-encoding: gzip, deflate
+    authorization: Bearer ***
+    connection: keep-alive
+    content-length: '12109'
+    content-type: application/json
+    user-agent: python-httpx/0.29.0
+  method: POST
+  path: /rerank
+  query_params: {}
+request_id: 01a27d73-5786-7dc0-81af-ec38c488d99a
+response:
+  body:
+  - index: 0
+    score: 0.012149476
+  headers:
+    content-length: '33'
+    content-type: application/json
+  status_code: 200
+timestamp: '2026-12-16T06:04:00.774345+00:00'
+upstream_url: http://127.0.0.1:7998/rerank

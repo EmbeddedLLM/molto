@@ -18,12 +18,15 @@ from molto.configs import ENV_CONFIG
 from molto.providers import (
     DEFAULT_EMBEDDING_PROVIDER,
     DEFAULT_LLM_PROVIDER,
+    DEFAULT_RERANK_PROVIDER,
     ChatReasoningField,
     ClientCapabilities,
     EmbeddingEndpoint,
     EmbeddingProvider,
     LLMEndpoint,
     LLMProvider,
+    RerankEndpoint,
+    RerankProvider,
 )
 from molto.types.anthropic_messages import (
     AnthropicMessagesCreateRequest,
@@ -44,8 +47,9 @@ from molto.types.openai_responses import (
     OpenAIResponsesResponse,
     OpenAIResponsesStreamEvent,
 )
-from molto.upstream.base import BaseHTTPClient, BaseLLMClient
-from molto.upstream.registry import EMBEDDING_CLIENTS, LLM_CLIENTS
+from molto.types.rerank import BaseRerankRequest, RerankResponse
+from molto.upstream.base import BaseHTTPClient, BaseLLMClient, BasePostClient
+from molto.upstream.registry import EMBEDDING_CLIENTS, LLM_CLIENTS, RERANK_CLIENTS
 from molto.utils.io import request_to_dict
 from molto.utils.telemetry import (
     MOLTO_STREAM_OUTCOME,
@@ -370,18 +374,90 @@ class Molto:
         Translated results report the provider's input token count as usage. See
         `docs/embeddings/README.md` for supported forms and evidence limits.
         """
-        if endpoint not in DEFAULT_EMBEDDING_PROVIDER:
-            raise ValueError(f"Unsupported embedding endpoint: {endpoint!r}.")
+        return await self._post_route(
+            "embedding",
+            DEFAULT_EMBEDDING_PROVIDER,
+            EMBEDDING_CLIENTS,
+            "embeddings",
+            body,
+            endpoint,
+            provider,
+            api_key,
+            base_url,
+            extra_body,
+            extra_headers,
+        )
+
+    async def rerank(
+        self,
+        body: BaseRerankRequest | dict[str, Any],
+        endpoint: RerankEndpoint = "rerank",
+        provider: RerankProvider | None = None,
+        api_key: str | None = None,
+        base_url: str | None = None,
+        extra_body: Mapping[str, Any] | None = None,
+        extra_headers: Mapping[str, str] | None = None,
+    ) -> RerankResponse:
+        """Rerank documents with a Cohere v2 Rerank request and result.
+
+        `endpoint` selects the wire protocol independently of `provider` and
+        `base_url`. The `rerank` endpoint forwards the body natively.
+        `voyage/rerank`, `jina/rerank`, and `infinity/rerank` validate it as
+        `VoyageRerankRequest`, `JinaRerankRequest`, or `InfinityRerankRequest`,
+        and reject Cohere-only controls that the provider cannot apply.
+        A typed body must be the selected route's own request model, such as
+        `CohereRerankRequest` on `rerank`; `BaseRerankRequest` itself is never accepted,
+        as on the embedding routes.
+        Results keep the upstream order, indices, and raw relevance scores.
+        See `docs/rerank/README.md` for supported forms and evidence limits.
+        """
+        return await self._post_route(
+            "rerank",
+            DEFAULT_RERANK_PROVIDER,
+            RERANK_CLIENTS,
+            "rerank",
+            body,
+            endpoint,
+            provider,
+            api_key,
+            base_url,
+            extra_body,
+            extra_headers,
+        )
+
+    async def _post_route(
+        self,
+        family: str,
+        defaults: Mapping[Any, Any],
+        clients: Mapping[tuple[Any, Any], type[BasePostClient]],
+        native_endpoint: str,
+        body: Any,
+        endpoint: str,
+        provider: str | None,
+        api_key: str | None,
+        base_url: str | None,
+        extra_body: Mapping[str, Any] | None,
+        extra_headers: Mapping[str, str] | None,
+    ) -> Any:
+        """Route one embedding or rerank request through its registered `BasePostClient`.
+
+        Both families share this coordinator, because every provider difference lives in
+        the client. The route is checked before the body, so an invalid body cannot hide
+        an unsupported route. The native endpoint forwards the body unchanged, while a
+        translated endpoint validates it as the client's `REQUEST_MODEL`.
+        """
+        if endpoint not in defaults:
+            raise ValueError(f"Unsupported {family} endpoint: {endpoint!r}.")
         if provider is None:
-            provider = DEFAULT_EMBEDDING_PROVIDER[endpoint]
-        if (provider, endpoint) not in EMBEDDING_CLIENTS:
+            provider = defaults[endpoint]
+        if (provider, endpoint) not in clients:
             raise ValueError(
-                f"Provider {provider!r} does not support embedding endpoint {endpoint!r}."
+                f"Provider {provider!r} does not support {family} endpoint {endpoint!r}."
             )
-        client_type = EMBEDDING_CLIENTS[provider, endpoint]
+        client_type = clients[provider, endpoint]
         if not isinstance(body, dict | client_type.REQUEST_MODEL):
             raise TypeError(f"body must be a dictionary or {client_type.REQUEST_MODEL.__name__}.")
-        if endpoint != "embeddings":
+        if endpoint != native_endpoint:
             body = client_type.REQUEST_MODEL.model_validate(body)
         upstream = client_type(
             self._http_client,
@@ -391,7 +467,7 @@ class Molto:
             extra_headers=_upstream_headers(extra_headers),
         )
         try:
-            if endpoint == "embeddings":
+            if endpoint == native_endpoint:
                 return await upstream.native_response(request_to_dict(body))
             return await upstream.response(body)
         except Exception as error:

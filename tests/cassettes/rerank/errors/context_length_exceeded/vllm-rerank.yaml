@@ -1,0 +1,35 @@
+filename: 2026-12-10-01a26086-86b7-73e0-a28e-5a9f57c64ce6
+request:
+  body:
+    documents:
+    - Paris
+    model: BAAI/bge-reranker-base
+    query: Which city is the capital of France?
+  headers:
+    accept: '*/*'
+    accept-encoding: gzip, deflate
+    authorization: Bearer ***
+    connection: keep-alive
+    content-length: '240097'
+    content-type: application/json
+    user-agent: python-httpx/0.28.1
+  method: POST
+  path: /v2/rerank
+  query_params: {}
+request_id: 01a26086-86b7-73e0-a28e-5a9f57c64ce6
+response:
+  body:
+    error:
+      code: 400
+      message: This model's maximum context length is 512 tokens. However, your prompt
+        contains at least 513 input tokens, which exceeds this limit even without
+        any output tokens. Please reduce the length of the input prompt. (parameter=input_tokens,
+        value=513)
+      param: input_tokens
+      type: BadRequestError
+  headers:
+    content-length: '329'
+    content-type: application/json
+  status_code: 400
+timestamp: '2026-12-10T15:15:58.775342+00:00'
+upstream_url: http://127.0.0.1:8000/v2/rerank

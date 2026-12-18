@@ -37,7 +37,7 @@ from tests.cassette_discovery import (
     route_cases,
 )
 
-CASSETTE_DIR = Path(__file__).parents[1] / "cassettes" / "errors"
+CASSETTE_DIR = Path(__file__).parents[1] / "cassettes" / "conversational" / "errors"
 Protocol = Literal["responses", "chat/completions", "messages"]
 PROTOCOLS: tuple[Protocol, ...] = ("responses", "chat/completions", "messages")
 ROUTES: tuple[tuple[Protocol, Protocol], ...] = tuple(product(PROTOCOLS, PROTOCOLS))
@@ -80,7 +80,7 @@ class ErrorScenario:
     noncanonical_request_url: bool = False
 
 
-# New scenarios: record cassettes under tests/cassettes/errors/<name>/ and append here.
+# New scenarios: record cassettes under tests/cassettes/conversational/errors/<name>/ and append here.
 ERROR_SCENARIOS: tuple[ErrorScenario, ...] = (
     ErrorScenario(
         name="model_not_found",
