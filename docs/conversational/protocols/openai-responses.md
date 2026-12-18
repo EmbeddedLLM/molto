@@ -243,7 +243,7 @@ The Responses client emits one normalized response start, one part lifecycle per
 
 Supported output items include assistant text, reasoning, and client function calls. A reasoning item starts immediately, including when it has an ID and no text or encrypted state.
 
-The client recognizes completed and incomplete response terminals. A completed response containing a function call normalizes as `tool_call`; otherwise it normalizes as `stop`. An incomplete response without a reason normalizes as `unknown`. Other terminal events, including `response.failed`, are rejected with `ValueError`. Unsupported stream event variants are rejected unless they are explicitly classified as transport or redundant lifecycle events.
+The client recognizes completed and incomplete response terminals. A completed response containing a function call normalizes as `tool_call`; otherwise it normalizes as `stop`. An incomplete response without a reason normalizes as `unknown`. Other terminal events, including `response.failed`, are rejected with `ValueError`. A stream that closes before a completed or incomplete terminal also raises `ValueError` after the events already received, so a dropped connection cannot pass for a complete response. Unsupported stream event variants are rejected unless they are explicitly classified as transport or redundant lifecycle events.
 
 ## Semantic mappings
 

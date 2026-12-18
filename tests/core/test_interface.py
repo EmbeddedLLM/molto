@@ -24,7 +24,7 @@ from molto.types.openai_chat_completions import (
     OpenAIChatCompletionsResponse,
 )
 from molto.types.openai_responses import OpenAIResponsesCreateRequest, OpenAIResponsesResponse
-from molto.utils.io import dumps_sse, json_loads, load_sse, read_yaml
+from molto.utils.io import dump_yaml, dumps_sse, json_loads, load_sse, read_yaml
 from molto.utils.test import (
     assert_contains_expected,
     assert_responses_stream_invariants,
@@ -1379,6 +1379,65 @@ async def test_native_incomplete_responses_preserve_text_and_usage(stream: bool)
     assert actual.usage.input_tokens == expected.usage.input_tokens > 0
     assert actual.usage.output_tokens == expected.usage.output_tokens == body["max_output_tokens"]
     assert actual.usage.total_tokens == actual.usage.input_tokens + actual.usage.output_tokens
+
+
+# Upstream client messages; the downstream collectors use different wording, so a
+# case cannot pass on a collector error alone.
+TRUNCATED_UPSTREAM_ERRORS: dict[Protocol, str] = {
+    "messages": "Anthropic stream ended without a message stop event.",
+    "responses": "Responses stream ended without a terminal response event.",
+    "chat/completions": "Chat Completions stream ended without a finish reason.",
+}
+
+
+def _is_terminal_event(event: dict[str, Any], protocol: Protocol) -> bool:
+    if protocol == "messages":
+        return event["type"] == "message_stop"
+    if protocol == "responses":
+        return event["type"] in {"response.completed", "response.incomplete"}
+    return any(choice["finish_reason"] is not None for choice in event["choices"])
+
+
+@pytest.mark.parametrize("stream", [False, True], ids=["non_stream", "stream"])
+@pytest.mark.parametrize(
+    ("downstream", "upstream"),
+    [(downstream, upstream) for downstream, upstream in ROUTES if downstream != upstream],
+)
+async def test_translated_upstream_stream_without_terminal_event_raises(
+    tmp_path: Path, downstream: Protocol, upstream: Protocol, stream: bool
+) -> None:
+    """Ensures a translated upstream stream that closes before its terminal event raises.
+
+    Guards against a dropped connection after the last content but before `message_stop`,
+    `response.completed`, or the Chat finish-reason chunk looking like a complete answer.
+    """
+    recorded_path = _simple_text_cassette(upstream)
+    cassette = deepcopy(_read_cassette(recorded_path))
+    records = _sse_records(cassette, upstream)
+    terminal = next(
+        index
+        for index, record in enumerate(records)
+        if _is_terminal_event(load_sse(record), upstream)
+    )
+    cassette["response"]["sse"] = records[:terminal]
+    truncated_path = Path(dump_yaml(cassette, str(tmp_path / recorded_path.name)))
+    body = deepcopy(_read_cassette(_simple_text_cassette(downstream))["request"]["body"]) | {
+        "stream": stream
+    }
+
+    async with _get_http_client([truncated_path], upstream, translated=True) as http_client:
+        with pytest.raises(ValueError) as error:
+            result = await _coordinator(Molto(http_client=http_client), downstream)(
+                body=body,
+                endpoint=upstream,
+                provider=_provider_from_cassette_path(recorded_path),
+                api_key="test-api-key",
+            )
+            if stream:
+                async for _ in result:
+                    pass
+
+    assert str(error.value) == TRUNCATED_UPSTREAM_ERRORS[upstream]
 
 
 @pytest.mark.parametrize("stream", [False, True], ids=["non_stream", "stream"])

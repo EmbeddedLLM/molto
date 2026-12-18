@@ -639,6 +639,7 @@ class MessagesClient(
         usage: Usage | None = None
         termination_reason: TerminationReason | None = None
         stop_sequence: str | None = None
+        terminated = False
         parts: dict[int, _PartState] = {}
         search_usage: int | None = None
         citations: dict[int, list[WebCitation]] = {}
@@ -907,6 +908,7 @@ class MessagesClient(
                         raise ValueError("Anthropic stream ended before its message started.")
                     if termination_reason is None:
                         raise ValueError("Anthropic stream ended without a stop reason.")
+                    terminated = True
                     yield ResponseEndEvent(
                         id=metadata.id,
                         created_at=metadata.created_at,
@@ -916,6 +918,8 @@ class MessagesClient(
                         stop_sequence=stop_sequence,
                         usage=usage,
                     )
+            if not terminated:
+                raise ValueError("Anthropic stream ended without a message stop event.")
 
     def _handle_error(self, error: Exception) -> NoReturn:
         if isinstance(error, TypeError) and str(error).startswith(
