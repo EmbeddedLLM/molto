@@ -890,6 +890,7 @@ async def test_response_projection_matches_sdk_tool_cassette(scenario) -> None:
     cassette = read_yaml(
         Path(__file__).parents[1]
         / "cassettes"
+        / "conversational"
         / "matched"
         / scenario
         / "anthropic-messages-stream-00.yaml"

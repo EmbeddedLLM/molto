@@ -303,7 +303,7 @@ async def incomplete_responses_event() -> tuple[dict[str, Any], dict[str, Any]]:
     """Parse the recorded incomplete stream through the OpenAI SDK independently."""
     cassette = read_yaml(
         Path(__file__).parents[1]
-        / "cassettes/errors/incomplete_response/openai-responses-stream-00.yaml"
+        / "cassettes/conversational/errors/incomplete_response/openai-responses-stream-00.yaml"
     )
 
     def replay(request: httpx.Request) -> httpx.Response:

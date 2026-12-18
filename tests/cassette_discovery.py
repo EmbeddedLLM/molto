@@ -14,7 +14,7 @@ from molto.providers import (
     ReasoningRepresentation,
 )
 
-CASSETTE_DIR = Path(__file__).parent / "cassettes"
+CASSETTE_DIR = Path(__file__).parent / "cassettes" / "conversational"
 Mode = Literal["stream", "non_stream"]
 PROTOCOLS: tuple[LLMEndpoint, ...] = ("responses", "chat/completions", "messages")
 ENCRYPTED_SCENARIOS = (

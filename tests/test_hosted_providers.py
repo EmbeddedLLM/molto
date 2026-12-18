@@ -132,7 +132,7 @@ def test_bedrock_alias_and_source_precedence(
 
 def cassette(protocol, stream):
     mode = "stream" if stream else "non_stream"
-    path = Path(__file__).parent / "cassettes/matched/simple_text"
+    path = Path(__file__).parent / "cassettes/conversational/matched/simple_text"
     provider = "anthropic" if protocol == "messages" else "openai"
     return read_yaml(path / f"{provider}-{protocol.replace('/', '_')}-{mode}-00.yaml")
 

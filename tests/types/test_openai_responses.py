@@ -497,7 +497,7 @@ def test_compatible_response_preserves_reported_cache_writes(writes):
     """Ensures only the optional cache-write count differs from the pinned SDK schema."""
     path = (
         Path(__file__).parents[1]
-        / "cassettes/upstream_ir/tool_use_reasoning_low/fireworks-responses-non_stream-00.yaml"
+        / "cassettes/conversational/upstream_ir/tool_use_reasoning_low/fireworks-responses-non_stream-00.yaml"
     )
     body = read_yaml(path)["response"]["body"]
     details = body["usage"]["input_tokens_details"]

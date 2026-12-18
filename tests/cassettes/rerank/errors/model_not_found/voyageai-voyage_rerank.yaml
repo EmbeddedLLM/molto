@@ -1,0 +1,34 @@
+filename: 2026-12-10-01a26045-965f-7d61-9956-872b892eb218
+request:
+  body:
+    documents:
+    - Berlin is the capital of Germany.
+    - The Eiffel Tower is in Paris.
+    - Paris is the capital of France.
+    - France borders Spain.
+    model: molto-invalid-rerank-model
+    query: Which city is the capital of France?
+  headers:
+    accept: '*/*'
+    accept-encoding: gzip, deflate
+    authorization: Bearer ***
+    connection: keep-alive
+    content-length: '225'
+    content-type: application/json
+    user-agent: python-httpx/0.28.1
+  method: POST
+  path: /v1/rerank
+  query_params: {}
+request_id: 01a26045-965f-7d61-9956-872b892eb218
+response:
+  body:
+    detail: Model molto-invalid-rerank-model is not supported. Supported models are
+      ['rerank-3', 'rerank-3-lite', 'rerank-lite-1', 'rerank-2-lite', 'rerank-2',
+      'rerank-2.5', 'rerank-2.5-lite'].
+  headers:
+    content-length: '194'
+    content-type: application/json
+    x-request-id: ab808d42c061e7c4593b7110e13f8dea
+  status_code: 400
+timestamp: '2026-12-10T14:05:02.943577+00:00'
+upstream_url: https://api.voyageai.com/v1/rerank

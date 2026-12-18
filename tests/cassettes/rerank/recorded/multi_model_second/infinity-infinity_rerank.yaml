@@ -1,0 +1,38 @@
+filename: 2026-12-16-01a27d78-6139-74e1-9155-37883be53da0
+request:
+  body:
+    model: cross-encoder/ms-marco-MiniLM-L-6-v2
+    query: Which city is the capital of France?
+    texts:
+    - Berlin is the capital of Germany.
+    - The Eiffel Tower is in Paris.
+    - Paris is the capital of France.
+    - France borders Spain.
+  headers:
+    accept: '*/*'
+    accept-encoding: gzip, deflate
+    authorization: Bearer ***
+    connection: keep-alive
+    content-length: '231'
+    content-type: application/json
+    user-agent: python-httpx/0.29.0
+  method: POST
+  path: /rerank
+  query_params: {}
+request_id: 01a27d78-6139-74e1-9155-37883be53da0
+response:
+  body:
+  - index: 2
+    score: 0.99992156
+  - index: 0
+    score: 0.14041123
+  - index: 3
+    score: 0.060853392
+  - index: 1
+    score: 0.024529886
+  headers:
+    content-length: '127'
+    content-type: application/json
+  status_code: 200
+timestamp: '2026-12-16T06:09:30.937623+00:00'
+upstream_url: http://127.0.0.1:7999/rerank

@@ -70,7 +70,7 @@ CANONICAL_CLIENTS = [
 REASONING_CLIENTS = [
     client for client in CANONICAL_CLIENTS if CLIENTS[client][1] != "chat_completions"
 ]
-CASSETTE_DIR = Path(__file__).parents[1] / "cassettes" / "upstream_ir"
+CASSETTE_DIR = Path(__file__).parents[1] / "cassettes" / "conversational" / "upstream_ir"
 
 
 @asynccontextmanager

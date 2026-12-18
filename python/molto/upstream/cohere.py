@@ -1,4 +1,4 @@
-"""Cohere v2 Embed upstream transport, translated from an OpenAI embeddings request."""
+"""Cohere v2 Embed and Rerank upstream transports."""
 
 from typing import Any
 
@@ -8,7 +8,8 @@ from molto.types.embeddings import (
     EmbeddingVector,
 )
 from molto.types.openai_embeddings import OpenAIEmbeddingsResponse
-from molto.upstream.base import BaseEmbeddingsClient
+from molto.types.rerank import CohereRerankRequest, RerankResponse
+from molto.upstream.base import BaseEmbeddingsClient, BaseRerankClient
 
 
 class CohereEmbeddingsClient(BaseEmbeddingsClient):
@@ -55,3 +56,30 @@ class CohereEmbeddingsClient(BaseEmbeddingsClient):
             vectors=vectors,
             input_tokens=result.meta.billed_units.input_tokens,
         )
+
+
+class RerankClient(BaseRerankClient):
+    """The Cohere v2 Rerank wire implementation, shared by Cohere and vLLM."""
+
+    DEFAULT_BASE_URL = "https://api.cohere.com/v2"
+    REQUEST_MODEL = CohereRerankRequest
+    PATH = "/rerank"
+
+    async def native_response(self, body: dict[str, Any]) -> RerankResponse:
+        # Molto merges `extra_body` itself, so the effective documents are known here.
+        # `extra_body` is sent unchanged, as on the other native routes.
+        body = {**body, **(self._extra_body or {})}
+        result = RerankResponse.model_validate(await self._post(body))
+        documents = body.get("documents")
+        # A native body is validated upstream, as on the native embedding route.
+        # Molto counts only an array of documents; JSON encodes a list or tuple as one.
+        # Other native forms, such as vLLM multimodal content, are not counted.
+        count = len(documents) if isinstance(documents, list | tuple) else None
+        self._check_indices(result.results, count)
+        return result
+
+
+class CohereRerankClient(RerankClient):
+    """Cohere's hosted v2 Rerank API."""
+
+    REQUIRED_API_KEY = "COHERE_API_KEY"

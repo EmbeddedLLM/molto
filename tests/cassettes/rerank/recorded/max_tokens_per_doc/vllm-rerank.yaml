@@ -1,0 +1,57 @@
+filename: 2026-12-10-01a26086-8a78-7790-9fdc-57959d04c2a8
+request:
+  body:
+    documents:
+    - Berlin is the capital of Germany.
+    - The Eiffel Tower is in Paris.
+    - Paris is the capital of France.
+    - France borders Spain.
+    max_tokens_per_doc: 4
+    model: BAAI/bge-reranker-base
+    query: Which city is the capital of France?
+  headers:
+    accept: '*/*'
+    accept-encoding: gzip, deflate
+    authorization: Bearer ***
+    connection: keep-alive
+    content-length: '244'
+    content-type: application/json
+    user-agent: python-httpx/0.28.1
+  method: POST
+  path: /v2/rerank
+  query_params: {}
+request_id: 01a26086-8a78-7790-9fdc-57959d04c2a8
+response:
+  body:
+    id: score-a854227fc4a7155d
+    model: BAAI/bge-reranker-base
+    results:
+    - document:
+        multi_modal: null
+        text: Paris is the capital of France.
+      index: 2
+      relevance_score: 0.9999666213989258
+    - document:
+        multi_modal: null
+        text: Berlin is the capital of Germany.
+      index: 0
+      relevance_score: 0.9999608993530273
+    - document:
+        multi_modal: null
+        text: The Eiffel Tower is in Paris.
+      index: 1
+      relevance_score: 0.5526623725891113
+    - document:
+        multi_modal: null
+        text: France borders Spain.
+      index: 3
+      relevance_score: 0.04994598403573036
+    usage:
+      prompt_tokens: 64
+      total_tokens: 64
+  headers:
+    content-length: '602'
+    content-type: application/json
+  status_code: 200
+timestamp: '2026-12-10T15:15:59.736560+00:00'
+upstream_url: http://127.0.0.1:8000/v2/rerank

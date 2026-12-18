@@ -30,6 +30,7 @@ from tests.core.test_web_search import (
 SEARCH = (
     Path(__file__).parents[1]
     / "cassettes"
+    / "conversational"
     / "native"
     / "web_search_history"
     / "anthropic-messages-stream-00.yaml"

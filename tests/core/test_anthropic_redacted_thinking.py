@@ -19,6 +19,7 @@ from tests.core.test_interface import _get_http_client, _read_cassette
 REDACTED = (
     Path(__file__).parents[1]
     / "cassettes"
+    / "conversational"
     / "native"
     / "redacted_thinking"
     / "anthropic-messages-stream-00.yaml"
