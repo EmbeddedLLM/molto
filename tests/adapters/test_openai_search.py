@@ -310,7 +310,7 @@ async def test_responses_citation_delta_matches_final_annotation():
     ]
     assert len(annotations) == 1
     assert annotations[0].annotation_index == 0
-    assert annotations[0].annotation["title"] == ""
+    assert annotations[0].annotation.title == ""
     assert events[-1].response.output[0].content[0].annotations[0].title == ""
 
 

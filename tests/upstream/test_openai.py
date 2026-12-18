@@ -3848,6 +3848,22 @@ async def test_context_stream_error_requires_response():
     assert exc_info.value is error
 
 
+async def test_context_stream_error_exposes_only_the_stripped_request():
+    """Ensures a stream context error keeps the response metadata but not the sent API key."""
+    request = httpx.Request("POST", "https://example.test", headers={"Authorization": "Bearer k"})
+    response = httpx.Response(200, request=request, extensions={"http_version": b"HTTP/2"})
+    error = APIError("Context exceeded", request=request, body={"code": "context_length_exceeded"})
+    async with httpx.AsyncClient(transport=httpx.MockTransport(_unexpected_http)) as http_client:
+        client = OpenAIResponsesClient(http_client)
+        with pytest.raises(ContextLengthExceededError) as exc_info:
+            client._handle_error(error, response=response)
+    normalized = exc_info.value
+    assert normalized.request is normalized.response.request is error.request
+    assert "authorization" not in normalized.request.headers
+    assert normalized.response.status_code == 200
+    assert normalized.response.http_version == "HTTP/2"
+
+
 @pytest.mark.parametrize("status", [200, 201])
 async def test_context_stream_error_recognition_ignores_status(status):
     request = httpx.Request("POST", "https://example.test")

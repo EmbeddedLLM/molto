@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections import deque
 from collections.abc import AsyncIterator
 from contextlib import aclosing
+from copy import copy
 from dataclasses import dataclass
 from typing import Any, Literal, NoReturn
 
@@ -920,6 +921,16 @@ class ResponsesClient(
         elif isinstance(error, APIError):
             # SSE APIError has no response; native_events supplies the stream response.
             if error.code == "context_length_exceeded" and response is not None:
+                # openai 3.x strips credential headers from a copy of the sent request
+                # and stores only that copy on `error.request`.
+                # The stream response still holds the sent request with the API key,
+                # so the normalized error takes a response copy that points at the stripped one.
+                if error.request is not response.request:
+                    stripped = copy(response)
+                    # Copying an httpx response drops its extensions, such as `http_version`.
+                    stripped.extensions = response.extensions.copy()
+                    stripped.request = error.request
+                    response = stripped
                 raise ContextLengthExceededError(
                     error.message,
                     response=response,
