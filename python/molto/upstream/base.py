@@ -246,6 +246,9 @@ class BasePostClient(BaseHTTPClient):
     PATH: str
     # Some providers send no `context_length_exceeded` code for an input over the context limit.
     # A phrase from a recorded error message identifies it, as on Anthropic Messages.
+    # The phrase is matched against the whole body because openai 3.x builds
+    # `error.message` only from an `error.message` or `message` field,
+    # which Voyage AI's `detail` and Infinity's string `error` are not.
     # If the provider changes the wording, the error keeps no normalized cause.
     CONTEXT_LENGTH_PHRASE: ClassVar[str | None] = None
 
@@ -265,7 +268,7 @@ class BasePostClient(BaseHTTPClient):
             error_type = None
             phrase = self.CONTEXT_LENGTH_PHRASE
             if error.code == "context_length_exceeded" or (
-                phrase is not None and phrase in error.message
+                phrase is not None and phrase in str(error.body)
             ):
                 error_type = ContextLengthExceededError
             elif error.code == "model_not_found":

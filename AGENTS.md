@@ -207,7 +207,7 @@ Do not format unrelated files merely to make a repository-wide check pass.
 
 `pyproject.toml` carries two different contracts, and they should not be conflated:
 
-- `dependencies` bounds what a consumer may install. Ranges are appropriate here, but every bound must be justified by a test result. Record a verified window (`anthropic>=0.119.0,<0.124`, `openai>=2.45.0,<3.2`), not an unverified floor: `openai>=2.45.0` alone would advertise releases that fail.
+- `dependencies` bounds what a consumer may install. Ranges are appropriate here, but every bound must be justified by a test result. Record a verified window (`anthropic>=0.119.0,<0.124`, `openai>=3.67.0,<3.75`), not an unverified floor: `openai>=3.67.0` alone would advertise releases that fail.
 - `test` pins what this repository is developed and verified against. `.github/workflows/ci.yml` installs `.[test]`, so every CI run exercises exactly those versions and contributor environments can match it.
 - Routine SDK bumps go through `test` only: change the `==` lines and run the suite. Widen the ranges only when a version you want sits outside them, and re-derive the bound at the same time.
 
