@@ -1,5 +1,12 @@
 # Reranking API
 
+## TL;DR
+
+- **Canonical contract:** `await Molto.rerank(body, endpoint=..., provider=...)` accepts a Cohere v2 Rerank request (`model`, `query`, string `documents`, optional `top_n`) and returns Molto's `RerankResponse` without requiring the Cohere SDK.
+- **Supported routes:** native `rerank` for Cohere and vLLM; translated `voyage/rerank` (VoyageAI), `jina/rerank` (Jina AI), and `infinity/rerank` (Infinity). Self-hosted vLLM and Infinity require an explicit `base_url`.
+- **Scope:** single non-streaming request. Molto preserves each provider's result order and raw relevance scores without normalizing scores, chunking documents, or breaking ties.
+- **Translated constraints:** Cohere-only fields (`max_tokens_per_doc`, `relevant_spans`, `priority`) raise `UnsupportedInput` on translated routes; structured documents are rejected on typed requests.
+
 `await Molto.rerank(...)` accepts a Cohere v2 Rerank request and returns a Cohere v2-shaped `RerankResponse`. Because OpenAI has no rerank API, Cohere v2 Rerank serves as Molto's canonical contract without requiring the Cohere SDK as a dependency. Molto does not stream, split batches, chunk documents, normalize scores, or break ties: each call sends one upstream request through the OpenAI SDK transport (which may retry transient failures under its default retry policy).
 
 This guide covers all five implemented routes: native Cohere v2 Rerank for Cohere and vLLM, and translated `voyage/rerank`, `jina/rerank`, and `infinity/rerank` routes for VoyageAI, Jina AI, and Infinity. Cohere, VoyageAI, and Jina AI are verified against live recordings (`rerank-v3.5`, `rerank-2.5-lite`, and `jina-reranker-v2-base-multilingual`), while Infinity and vLLM are verified against recordings from local Infinity 3.0.0 (CPU) and vLLM 0.33.0 (GPU) servers running `BAAI/bge-reranker-base`.

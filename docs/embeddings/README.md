@@ -1,5 +1,12 @@
 # Embeddings API
 
+## TL;DR
+
+- **Canonical contract:** `await Molto.embeddings(body, endpoint=..., provider=...)` accepts an OpenAI embeddings request and returns a parsed OpenAI SDK `CreateEmbeddingResponse`.
+- **Supported routes:** native `embeddings` for OpenAI, Infinity, and vLLM (`base_url` is required for self-hosted Infinity and vLLM); translated `cohere/embed` for Cohere and `voyage/embeddings` for VoyageAI.
+- **Scope:** single non-streaming request returning one dense vector per input. Molto never splits batches, truncates over-length inputs, or handles multimodal/contextual embeddings.
+- **Translated constraints:** Cohere requires `input_type` (`CohereEmbeddingsCreateRequest`), and both Cohere and VoyageAI reject token-ID inputs and `user`.
+
 `await Molto.embeddings(...)` accepts an OpenAI-shaped embedding request and returns an OpenAI SDK `CreateEmbeddingResponse`. It supports dense text embeddings through five explicit provider integrations. It does not stream, split batches, tokenize, truncate, pool vectors, or submit asynchronous jobs. An ordinary asynchronous Python call returns one upstream HTTP response. Every route uses the OpenAI SDK transport, which may retry a failed request; see [Limits, errors, and lifecycle](#limits-errors-and-lifecycle).
 
 The implementation and offline coverage extend beyond the available live evidence. OpenAI, Cohere, and VoyageAI have successful live recordings. Matched OpenAI, Cohere, and VoyageAI recordings, aligned to the OpenAI result, also verify each translated request and result. Infinity and vLLM have pinned schema references and SDK parity tests that build engine-shaped responses in code. A reviewer ran both locally with `all-MiniLM-L6-v2`, but those runs are not recorded, so they are **not cassette-backed evidence**. These gaps remain part of [issue #93](https://github.com/EmbeddedLLM/molto/issues/93).

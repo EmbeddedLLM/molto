@@ -1,5 +1,12 @@
 # Conversational APIs
 
+## TL;DR
+
+- **Pick your downstream protocol with the method** (`Molto.responses()`, `Molto.chat_completions()`, or `Molto.messages()`) and your upstream protocol with `endpoint` (`responses`, `chat/completions`, or `messages`).
+- **Same protocol = native passthrough:** request dicts (including unknown fields and explicit nulls) pass through unchanged, returning native SDK events or responses.
+- **Different protocols = translated through IR:** strict input validation (unsupported fields raise `UnsupportedInput`) and lenient output handling. Streaming and non-streaming both work; translated non-streaming collects the projected stream.
+- **Key requirement:** targeting `endpoint="messages"` always requires an output-token limit (`max_output_tokens` from Responses, `max_completion_tokens` from Chat, or `max_tokens` from Messages).
+
 Molto translates between OpenAI Responses, OpenAI Chat Completions, and Anthropic Messages without giving up native SDK compatibility. An application speaks one protocol through a `Molto` method while targeting any of the three protocols with `endpoint`.
 
 - **Any-to-any translation** crosses a provider-neutral intermediate representation (IR).

@@ -1,22 +1,25 @@
 # OpenAI Chat Completions
 
-This guide describes OpenAI Chat Completions as a native protocol and as either side of a Molto translation. For routing, parity classes, shared termination and service-tier policy, and the distinction between wire messages, model-visible turns, and streaming parts, start with the [conversational overview](../README.md).
+Use `Molto.chat_completions()` when your application speaks the OpenAI Chat Completions protocol. Molto returns OpenAI SDK `ChatCompletionChunk` values for a streaming request and an OpenAI SDK `ChatCompletion` for a non-streaming request, whether the provider exposes Chat Completions, Responses, or Anthropic Messages.
+
+This guide describes the Chat Completions wire contract and both directions of translation. For routing, shared parity rules, and provider capability policy, start with the [conversational overview](../README.md).
 
 ## At a glance
 
-| Concern             | Value                                |
-| ------------------- | ------------------------------------ |
-| Application method  | `Molto.chat_completions()`           |
-| Upstream endpoint   | `endpoint="chat/completions"`        |
-| Default provider    | `openai`                             |
-| Request model       | `OpenAIChatCompletionsCreateRequest` |
-| Stream item         | OpenAI SDK `ChatCompletionChunk`     |
-| Non-stream response | OpenAI SDK `ChatCompletion`          |
-| Request modes       | Streaming and non-streaming          |
+| Setting                   | Value                                |
+| ------------------------- | ------------------------------------ |
+| Application method        | `Molto.chat_completions()`           |
+| Native upstream endpoint  | `endpoint="chat/completions"`        |
+| Default upstream provider | `openai`                             |
+| Translation request model | `OpenAIChatCompletionsCreateRequest` |
+| Stream items returned     | OpenAI SDK `ChatCompletionChunk`     |
+| Non-stream response       | OpenAI SDK `ChatCompletion`          |
+| Supported modes           | Streaming and non-streaming          |
+| Other upstream endpoints  | `responses`, `messages`              |
 
-The method returns Chat Completions chunks for a streaming request and an OpenAI SDK `ChatCompletion` for a non-streaming request. The `endpoint` argument independently chooses whether the provider receives Chat Completions, Responses, or Anthropic Messages wire data.
+`endpoint` selects the upstream wire protocol, `provider` selects the serving implementation and its registered clients, and `base_url` selects only the HTTP destination. Molto never infers provider behavior from a URL.
 
-## When to use this protocol
+## When to use Chat Completions
 
 Use `chat_completions()` when the application already uses the OpenAI Chat Completions message, chunk, and response contracts, or when it depends on native Chat features that should remain intact on a same-protocol route. Select another upstream endpoint when the application must keep that contract but the serving provider exposes Responses or Messages instead.
 

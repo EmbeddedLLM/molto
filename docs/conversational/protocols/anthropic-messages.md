@@ -1,23 +1,25 @@
 # Anthropic Messages
 
-Anthropic Messages is both a public protocol that applications can use with Molto and an upstream protocol that Molto can target. This guide describes the Messages-specific wire contract and both translation directions. For routing, the normalized representation, shared parity classes, termination policy, and provider-renderer behavior, start with the [conversational overview](../README.md).
+Use `Molto.messages()` when your application speaks the Anthropic Messages protocol. Molto returns Anthropic SDK `RawMessageStreamEvent` objects for a streaming request and an Anthropic SDK `Message` for a non-streaming request, whether the provider exposes Anthropic Messages, OpenAI Responses, or OpenAI Chat Completions.
+
+This guide describes the Messages wire contract and both directions of translation. For routing, shared parity rules, and provider capability policy, start with the [conversational overview](../README.md).
 
 ## At a glance
 
-| Concern             | Anthropic Messages in Molto                   |
-| ------------------- | --------------------------------------------- |
-| Public method       | `Molto.messages()`                            |
-| Upstream endpoint   | `endpoint="messages"`                         |
-| Default provider    | `anthropic`                                   |
-| Request model       | `AnthropicMessagesCreateRequest`              |
-| Stream result       | Anthropic SDK `RawMessageStreamEvent` objects |
-| Non-stream response | Anthropic SDK `Message`                       |
-| Native transport    | `AsyncAnthropic.messages.create()`            |
-| Supported modes     | Streaming and non-streaming                   |
+| Setting                   | Value                                         |
+| ------------------------- | --------------------------------------------- |
+| Application method        | `Molto.messages()`                            |
+| Native upstream endpoint  | `endpoint="messages"`                         |
+| Default upstream provider | `anthropic`                                   |
+| Translation request model | `AnthropicMessagesCreateRequest`              |
+| Stream items returned     | Anthropic SDK `RawMessageStreamEvent` objects |
+| Non-stream response       | Anthropic SDK `Message`                       |
+| Supported modes           | Streaming and non-streaming                   |
+| Other upstream endpoints  | `responses`, `chat/completions`               |
 
-The method always accepts an Anthropic Messages request. It returns Anthropic Messages events for a streaming request and an Anthropic SDK `Message` for a non-streaming request. `endpoint` selects the upstream wire protocol independently of `provider` and `base_url`.
+`endpoint` selects the upstream wire protocol, `provider` selects the serving implementation and its registered clients, and `base_url` selects only the HTTP destination. Molto never infers provider behavior from a URL.
 
-## When to use this protocol
+## When to use Messages
 
 Use `Molto.messages()` when the application already speaks Anthropic Messages or depends on Anthropic SDK event and response types. The upstream can still be an Anthropic Messages, OpenAI Responses, or OpenAI Chat Completions endpoint.
 

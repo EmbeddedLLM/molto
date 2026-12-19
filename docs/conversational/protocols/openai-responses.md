@@ -14,7 +14,7 @@ This guide describes the Responses wire contract and both directions of translat
 | Translation request model | `OpenAIResponsesCreateRequest`          |
 | Stream items returned     | OpenAI SDK `ResponseStreamEvent` models |
 | Non-stream response       | OpenAI SDK `Response`                   |
-| Implemented modes         | Streaming and non-streaming             |
+| Supported modes           | Streaming and non-streaming             |
 | Other upstream endpoints  | `chat/completions`, `messages`          |
 
 `endpoint` selects the upstream wire protocol, `provider` selects the serving implementation and its registered clients, and `base_url` selects only the HTTP destination. Molto never infers provider behavior from a URL.
