@@ -4,6 +4,14 @@ On translated routes, Molto normalizes both reasoning controls (effort, summarie
 
 ## Effort and thinking budgets
 
+### TL;DR
+
+- **Use your downstream protocol's native control:** `reasoning.effort` (Responses), `reasoning_effort` (Chat Completions), or `thinking` and `output_config.effort` (Messages). Same-protocol calls pass through untouched.
+- **Portable effort scale:** `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, and `max`.
+- **Targeting Anthropic Messages:** Molto selects adaptive thinking (`output_config.effort`) or manual extended thinking (`budget_tokens`) from the Claude model ID, ignoring vendor or Bedrock prefixes. Adaptive models map `minimal` to `low`, and `xhigh` to `xhigh` (or `max` when unsupported). Manual-budget models map effort to fixed token budgets (`1,024` to `32,768`), and `budget_tokens` must be strictly less than `max_tokens` or Molto rejects the call before transport.
+- **Targeting OpenAI Responses or Chat Completions:** Molto forwards the normalized effort as-is without per-model clamping. A Messages `budget_tokens` value rounds up to the next effort tier (`> 32,768` becomes `max`); `output_config.effort` takes precedence if both are set. If the target OpenAI model does not support that tier, OpenAI rejects the request at runtime.
+- **Constraints:** Messages `thinking.display` must be `"summarized"` (or omitted), and `summary="concise"` is supported only when targeting Responses.
+
 Normalized requests represent reasoning controls with `Reasoning.effort` (`none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, or omitted) and optional `Reasoning.summary` (`auto`, `concise`, `detailed`, or omitted).
 
 ### Incoming normalization (protocol to IR)
