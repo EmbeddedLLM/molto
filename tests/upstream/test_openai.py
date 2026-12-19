@@ -3849,9 +3849,20 @@ async def test_context_stream_error_requires_response():
 
 
 async def test_context_stream_error_exposes_only_the_stripped_request():
-    """Ensures a stream context error keeps the response metadata but not the sent API key."""
-    request = httpx.Request("POST", "https://example.test", headers={"Authorization": "Bearer k"})
-    response = httpx.Response(200, request=request, extensions={"http_version": b"HTTP/2"})
+    """Ensures a stream context error keeps the response metadata but no sent API key.
+
+    A client that follows redirects keeps the keyed request on every redirect hop,
+    so the hops and their `next_request` must be stripped too.
+    """
+    headers = {"Authorization": "Bearer k"}
+    request = httpx.Request("POST", "https://example.test/v1/responses", headers=headers)
+    redirect = httpx.Response(
+        307, request=httpx.Request("POST", "https://example.test/responses", headers=headers)
+    )
+    redirect.next_request = request
+    response = httpx.Response(
+        200, request=request, history=[redirect], extensions={"http_version": b"HTTP/2"}
+    )
     error = APIError("Context exceeded", request=request, body={"code": "context_length_exceeded"})
     async with httpx.AsyncClient(transport=httpx.MockTransport(_unexpected_http)) as http_client:
         client = OpenAIResponsesClient(http_client)
@@ -3859,9 +3870,12 @@ async def test_context_stream_error_exposes_only_the_stripped_request():
             client._handle_error(error, response=response)
     normalized = exc_info.value
     assert normalized.request is normalized.response.request is error.request
-    assert "authorization" not in normalized.request.headers
     assert normalized.response.status_code == 200
     assert normalized.response.http_version == "HTTP/2"
+    [hop] = normalized.response.history
+    assert hop.status_code == 307
+    for sent in (normalized.request, hop.request, hop.next_request):
+        assert "authorization" not in sent.headers
 
 
 @pytest.mark.parametrize("status", [200, 201])
