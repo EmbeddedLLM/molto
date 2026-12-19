@@ -14,7 +14,7 @@ Native routes leave request validation to the SDK and provider. Invalid argument
 
 ## Recognition rules
 
-Recognition uses error codes and SDK classes (`isinstance`, including subclasses), without checking HTTP status codes. Specific OpenAI error codes take precedence over broader SDK class fallbacks. Anthropic's generic error types do not distinguish context overflow or missing models, so those categories retain their message checks and precede broader SDK class fallbacks. Cohere and VoyageAI embedding errors, and VoyageAI, vLLM, and Infinity rerank errors, have no `context_length_exceeded` code. For these providers, an `openai.APIStatusError` of any status is a context overflow when its message contains a phrase from the provider's recorded message. Local missing-credential errors also require message checks because their SDK classes are generic.
+Recognition uses error codes and SDK classes (`isinstance`, including subclasses), without checking HTTP status codes. Specific OpenAI error codes take precedence over broader SDK class fallbacks. Anthropic's generic error types do not distinguish context overflow or missing models, so those categories retain their message checks and precede broader SDK class fallbacks. Cohere and VoyageAI embedding errors, and VoyageAI, vLLM, and Infinity rerank errors, have no `context_length_exceeded` code. For these providers, an `openai.APIStatusError` of any status is a context overflow when its error body contains a phrase from the provider's recorded message. The body is searched instead of the SDK message, because openai 3.x builds the message only from an `error.message` or top-level `message` field, while Voyage AI sends `detail` and Infinity sends a string `error`. Local missing-credential errors also require message checks because their SDK classes are generic.
 
 | Normalized exception | Upstream protocol | Upstream SDK exception | Recognition rule |
 | --- | --- | --- | --- |
@@ -24,10 +24,10 @@ Recognition uses error codes and SDK classes (`isinstance`, including subclasses
 | `ContextLengthExceededError` | OpenAI Responses and Chat Completions | `openai.APIStatusError` | `code == "context_length_exceeded"` |
 | `ContextLengthExceededError` | OpenAI Responses | `openai.APIError` excluding `APIStatusError` | `code == "context_length_exceeded"`, with the stream response supplied for preservation |
 | `ContextLengthExceededError` | Anthropic Messages | `anthropic.BadRequestError` | SDK error message containing `prompt is too long:` |
-| `ContextLengthExceededError` | Cohere v2 Embed | `openai.APIStatusError` | SDK error message containing `too long` |
-| `ContextLengthExceededError` | VoyageAI Embeddings and Rerank | `openai.APIStatusError` | SDK error message containing `does not fit` |
-| `ContextLengthExceededError` | vLLM Rerank | `openai.APIStatusError` | SDK error message containing `maximum context length` |
-| `ContextLengthExceededError` | Infinity Rerank | `openai.APIStatusError` | SDK error message containing `must have less than` |
+| `ContextLengthExceededError` | Cohere v2 Embed | `openai.APIStatusError` | error body containing `too long` |
+| `ContextLengthExceededError` | VoyageAI Embeddings and Rerank | `openai.APIStatusError` | error body containing `does not fit` |
+| `ContextLengthExceededError` | vLLM Rerank | `openai.APIStatusError` | error body containing `maximum context length` |
+| `ContextLengthExceededError` | Infinity Rerank | `openai.APIStatusError` | error body containing `must have less than` |
 | `ModelNotFoundError` | OpenAI Responses and Chat Completions | `openai.APIStatusError` | `code == "model_not_found"` |
 | `ModelNotFoundError` | Anthropic Messages | `anthropic.NotFoundError` | error message containing `model:` |
 | `ResourceNotFoundError` | all | protocol `NotFoundError` | SDK class |
@@ -51,9 +51,9 @@ The normalized category carries portable meaning; the outward class reflects sta
 
 A Responses request can succeed with HTTP `200` and then fail during stream iteration. In the recorded context-length case, the SDK raises plain `openai.APIError` on the SSE `error` event with `code="context_length_exceeded"`, before yielding `response.failed`. Watching only for `response.failed` misses this failure.
 
-Molto exposes the downstream SDK's plain `APIError`, preserving request, message, and body. Its `ContextLengthExceededError` cause retains the real HTTP `200` response at `error.__cause__.response`; the outward error has no `status_code` or `response`. No failure status is synthesized. Catch errors while opening and consuming streams, and use the normalized category to decide whether to shorten context.
+Molto exposes the downstream SDK's plain `APIError`, preserving request, message, and body. Its `ContextLengthExceededError` cause retains the HTTP `200` stream response at `error.__cause__.response`; the outward error has no `status_code` or `response`. The openai SDK removes credential headers such as `Authorization` from the request it stores on `APIError.request`. When that request differs from the one the stream response holds, the cause carries a copy of the stream response that keeps its status, headers, and extensions but points at the stripped request, so the error never exposes the API key. No failure status is synthesized. Catch errors while opening and consuming streams, and use the normalized category to decide whether to shorten context.
 
-To retain the real response, `native_events()` passes `stream.response` to `_handle_error()` even though the SDK's plain `APIError` has no response.
+To retain the stream response, `native_events()` passes `stream.response` to `_handle_error()` even though the SDK's plain `APIError` has no response.
 
 ## Missing SDK credentials
 

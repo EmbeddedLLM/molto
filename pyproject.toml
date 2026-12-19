@@ -76,8 +76,10 @@ classifiers = [
     "Operating System :: OS Independent",
 ]
 # The anthropic and openai windows are the version ranges that the offline replay suite passes on.
-# The openai floor is a hard import requirement, not a preference;
-# the ceilings are releases where tests start failing.
+# The openai floor is a hard import requirement, not a preference:
+# 3.66.0 lacks the Responses request types Molto imports.
+# The anthropic ceiling is a release where tests start failing; the openai ceiling stops
+# just above 3.74.1, the newest release the suite passes on.
 # Re-derive from the suite before widening either bound; see AGENTS.md, "Dependency Versions".
 # opentelemetry-api: the full suite passes on 1.36.0 with the matching SDK and httpx
 # instrumentor; 1.28.0 (pydantic-ai-slim's floor) fails only tests of the test-only
@@ -86,7 +88,8 @@ classifiers = [
 # re-derive it with the suite when a new release appears.
 # httpx: Molto imports it directly and shares one client with every provider SDK,
 # but openai 3.x depends on httpx2 instead, so httpx must be declared here.
-# The suite passes on 0.27.0 (pydantic-ai-slim's floor) through 0.29.0, the newest release.
+# The suite passes on 0.27.0 (pydantic-ai-slim's floor) through 0.29.0, the newest release,
+# and the <0.30 ceiling stops just above it.
 # The test extra pins the exact versions the suite is developed against.
 dependencies = [
     "anthropic>=0.119.0,<0.124",
