@@ -1,4 +1,4 @@
-# Embeddings
+# Embeddings API
 
 `await Molto.embeddings(...)` accepts an OpenAI-shaped embedding request and returns an OpenAI SDK `CreateEmbeddingResponse`. It supports dense text embeddings through five explicit provider integrations. It does not stream, split batches, tokenize, truncate, pool vectors, or submit asynchronous jobs. An ordinary asynchronous Python call returns one upstream HTTP response. Every route uses the OpenAI SDK transport, which may retry a failed request; see [Limits, errors, and lifecycle](#limits-errors-and-lifecycle).
 

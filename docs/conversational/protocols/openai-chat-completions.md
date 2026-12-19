@@ -156,19 +156,20 @@ An upstream Chat client converts another downstream protocol's normalized reques
 
 ### Upstream request construction
 
-| Normalized input            | Chat request                                                                                  |
-| --------------------------- | --------------------------------------------------------------------------------------------- |
-| Instruction                 | `developer` message at the same sequence position                                             |
-| User input                  | One `user` message with an explicit ordered content-part array                                |
-| Portable image              | `image_url` part, preserving URL or data URL and optional detail                              |
-| Assistant history message   | One or more assistant messages retaining separate reasoning parts, ordered text, and call IDs |
-| Adjacent assistant messages | Separate assistant messages                                                                   |
-| Function call               | Assistant `tool_calls[]` entry                                                                |
-| Successful text tool result | `tool` message with the original `tool_call_id`                                               |
-| Output-token limit          | `max_completion_tokens`                                                                       |
-| Streaming usage             | `stream_options.include_usage=true`                                                           |
-| Prompt cache                | `prompt_cache_key`, `prompt_cache_options`, `prompt_cache_retention`                          |
-| Content cache breakpoint    | `prompt_cache_breakpoint` on supported text/image parts                                       |
+| Normalized input            | Chat request                                                                                                       |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Instruction                 | `developer` message at the same sequence position                                                                  |
+| User input                  | One `user` message with an explicit ordered content-part array                                                     |
+| Portable image              | `image_url` part, preserving URL or data URL and optional detail                                                   |
+| Assistant history message   | One or more assistant messages retaining separate reasoning parts, ordered text, and call IDs                      |
+| Adjacent assistant messages | Separate assistant messages                                                                                        |
+| Function call               | Assistant `tool_calls[]` entry                                                                                     |
+| Successful text tool result | `tool` message with the original `tool_call_id`                                                                    |
+| Output-token limit          | `max_completion_tokens`                                                                                            |
+| Reasoning effort            | `reasoning_effort` forwarded as-is; see [Effort and thinking budgets](../reasoning.md#effort-and-thinking-budgets) |
+| Streaming usage             | `stream_options.include_usage=true`                                                                                |
+| Prompt cache                | `prompt_cache_key`, `prompt_cache_options`, `prompt_cache_retention`                                               |
+| Content cache breakpoint    | `prompt_cache_breakpoint` on supported text/image parts                                                            |
 
 The client rejects normalized settings that Chat cannot represent: hosted search declarations, selections, and search history; `max_tool_calls`; a `concise` reasoning summary; and tool-result names, such as the optional `name` on a Responses `function_call_output`.
 

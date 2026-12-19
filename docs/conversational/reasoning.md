@@ -1,6 +1,58 @@
-# Reasoning and signatures
+# Reasoning
 
-On translated routes, Molto stores raw reasoning in `Thinking.content`, a summary in `Thinking.summary`, and opaque continuation state in `Thinking.signature` as three independent fields. Text deltas append to their corresponding field, whereas a signature delta replaces the previous value for its attachment. Because opaque continuation state is provider-issued, always return it to the provider that produced it.
+On translated routes, Molto normalizes both reasoning controls (effort, summaries, and thinking budgets) and reasoning output/history (`Thinking.content` for raw reasoning, `Thinking.summary` for summaries, and `Thinking.signature` for opaque continuation state). Text deltas append to their corresponding field, whereas a signature delta replaces the previous value for its attachment. Because opaque continuation state is provider-issued, always return it to the provider that produced it. Native same-protocol requests bypass reasoning translation.
+
+## Effort and thinking budgets
+
+Normalized requests represent reasoning controls with `Reasoning.effort` (`none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, or omitted) and optional `Reasoning.summary` (`auto`, `concise`, `detailed`, or omitted).
+
+### Incoming normalization (protocol to IR)
+
+| Source protocol | Request fields | Normalized representation |
+| --- | --- | --- |
+| Responses | `reasoning.effort`, `reasoning.summary` | Preserved directly. |
+| Chat Completions | `reasoning_effort` | Preserved as `effort`; sets `summary="detailed"` unless `reasoning_effort="none"`, which disables reasoning without a summary. |
+| Messages | `thinking`, `output_config.effort` | `thinking.type="disabled"` becomes `effort="none"`. `thinking.type="adaptive"` or `"enabled"` sets `summary="detailed"` and requires `display="summarized"` (or omitted; other `display` values raise `UnsupportedInput`). |
+
+When a Messages request enables adaptive or manual thinking:
+
+- If `output_config.effort` is set, Molto preserves it directly as normalized `effort`, taking precedence over `thinking.budget_tokens` or the adaptive default.
+- Otherwise, `thinking.type="adaptive"` defaults to `effort="high"`.
+- Otherwise, `thinking.type="enabled"` normalizes `thinking.budget_tokens` by rounding **up** to the smallest effort preset that is at least the requested budget, rather than the nearest preset:
+
+| Messages `budget_tokens` | Normalized effort |
+| ------------------------ | ----------------- |
+| `<= 1,024`               | `minimal`         |
+| `1,025` to `2,048`       | `low`             |
+| `2,049` to `10,000`      | `medium`          |
+| `10,001` to `16,384`     | `high`            |
+| `16,385` to `32,768`     | `xhigh`           |
+| `> 32,768`               | `max`             |
+
+### Outgoing projection (IR to protocol)
+
+- **OpenAI Responses:** Forwards normalized `reasoning` (`effort` and `summary`) as-is.
+- **OpenAI Chat Completions:** Forwards normalized `effort` as `reasoning_effort` as-is. Accepts `summary` values `None`, `"auto"`, and `"detailed"`; rejects `"concise"` with `UnsupportedInput`.
+- **Anthropic Messages:** Accepts `summary` values `None`, `"auto"`, and `"detailed"`; rejects `"concise"` with `UnsupportedInput`. Selects adaptive thinking or manual extended thinking (`budget_tokens`) from the target model ID:
+  - Any prefix before `claude-` (vendor names, route names, or Bedrock inference profiles) is ignored for capability lookup while keeping the original model ID on the wire.
+  - Known Claude model IDs use the installed Anthropic model profile.
+  - `claude-mythos-preview` and any `claude-{fable,haiku,mythos,opus,sonnet}-<major>=5+` model ID are force-treated as adaptive and `xhigh`-capable even when the pinned model table has no entry yet.
+  - Non-Claude model IDs on Messages-compatible endpoints default to adaptive thinking and `xhigh` support.
+
+| Normalized effort                | Messages adaptive `output_config.effort` | Messages manual `budget_tokens` |
+| -------------------------------- | ---------------------------------------- | ------------------------------- |
+| `none`                           | `thinking.type="disabled"`               | `thinking.type="disabled"`      |
+| `minimal`                        | `low`                                    | `1,024`                         |
+| `low`                            | `low`                                    | `2,048`                         |
+| `medium`                         | `medium`                                 | `10,000`                        |
+| `high`                           | `high`                                   | `16,384`                        |
+| Omitted (with reasoning history) | `high`                                   | `10,000`                        |
+| `xhigh`                          | `xhigh` when supported, otherwise `max`  | `32,768`                        |
+| `max`                            | `max`                                    | `32,768`                        |
+
+Adaptive Messages requests always emit `thinking={"type": "adaptive", "display": "summarized"}` with an explicit `output_config.effort`. Manual Messages requests emit `thinking={"type": "enabled", "budget_tokens": <N>, "display": "summarized"}` and require `budget_tokens` to be strictly less than `max_tokens` (derived from `max_output_tokens` on Responses or `max_completion_tokens` on Chat); Molto rejects invalid budgets before transport with `UnsupportedInput`. When a Messages request omits reasoning configuration but carries reasoning history, Molto enables thinking using `high` effort for adaptive models or the default `10,000`-token manual budget.
+
+On OpenAI Responses and Chat Completions upstreams, Molto does not clamp effort values per model or convert effort to token budgets. If a target OpenAI model does not support a forwarded effort level (such as `max` or `xhigh`), the provider rejects the request at runtime.
 
 ## Protocol mapping
 
@@ -27,8 +79,6 @@ OpenRouter, and Bedrock Responses and Chat, serve closed and open-weight models 
 The selected client and the model determine the classification. A base URL does not select it.
 
 A Responses summary projected into Chat or Messages loses its wire label. If it returns as history through a raw classification, the next Responses request carries that text as `reasoning_text`. This applies to Fireworks and to open-weight models on OpenRouter. Molto preserves the text without inferring how the provider will use it.
-
-Native same-protocol requests bypass reasoning translation.
 
 ## Chat fields and signatures
 

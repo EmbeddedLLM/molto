@@ -1,4 +1,4 @@
-# Reranking
+# Reranking API
 
 `await Molto.rerank(...)` accepts a Cohere v2 Rerank request and returns a Cohere v2-shaped `RerankResponse`. Because OpenAI has no rerank API, Cohere v2 Rerank serves as Molto's canonical contract without requiring the Cohere SDK as a dependency. Molto does not stream, split batches, chunk documents, normalize scores, or break ties: each call sends one upstream request through the OpenAI SDK transport (which may retry transient failures under its default retry policy).
 

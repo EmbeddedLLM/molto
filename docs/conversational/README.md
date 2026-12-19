@@ -161,7 +161,7 @@ Protocol guides distinguish these current implementation gaps from information t
 
 ## Feature guides
 
-- [Reasoning and signatures](reasoning.md): field selection, classification, signature attachments, opaque continuation state, and SDK stream collection.
+- [Reasoning](reasoning.md): effort and thinking-budget mapping, field selection, classification, signature attachments, opaque continuation state, and SDK stream collection.
 - [Prompt caching](prompt-caching.md): request-wide options, content breakpoints, lifetime approximations, and prefix constraints.
 - [Hosted web search](web-search.md): tool selection, URL attribution, citation policies, failures, pauses, and Anthropic continuation metadata.
 - [Observability](observability.md): one OpenTelemetry span per call, using only `opentelemetry-api`; its attributes, events, error recording, and content policy.
