@@ -9,23 +9,23 @@ Molto exposes three API families through the `Molto` client:
 | API family | Methods | Execution model | Guide |
 | --- | --- | --- | --- |
 | Conversational APIs | `Molto.responses()`, `Molto.chat_completions()`, `Molto.messages()` | Any-to-any translation across three protocols, or native passthrough; streaming and non-streaming | [Conversational APIs](conversational/README.md) |
-| Embeddings API | `Molto.embeddings()` | OpenAI-shaped dense embeddings with native OpenAI-compatible transport and Cohere/VoyageAI translation; single non-streaming request | [Embeddings](embeddings/README.md) |
-| Reranking API | `Molto.rerank()` | Cohere v2-shaped document reranking with native Cohere/vLLM transport and VoyageAI/Jina AI/Infinity translation; single non-streaming request | [Reranking](rerank/README.md) |
+| Embeddings API | `Molto.embeddings()` | OpenAI-shaped dense embeddings with native OpenAI-compatible transport and Cohere/VoyageAI translation; single non-streaming request | [Embeddings API](embeddings/README.md) |
+| Reranking API | `Molto.rerank()` | Cohere v2-shaped document reranking with native Cohere/vLLM transport and VoyageAI/Jina AI/Infinity translation; single non-streaming request | [Reranking API](rerank/README.md) |
 
 ### Conversational guides
 
 - [Conversational overview](conversational/README.md): protocol selection, cross-protocol contract, translation flow, current feature support, and shared policies (service tiers, termination, usage).
 - Protocol contracts: [OpenAI Responses](conversational/protocols/openai-responses.md), [OpenAI Chat Completions](conversational/protocols/openai-chat-completions.md), [Anthropic Messages](conversational/protocols/anthropic-messages.md), and [Cross-protocol comparison](conversational/protocols/comparison.md) (boundaries, formats, role placement, and model renderers).
-- Feature guides: [Reasoning and signatures](conversational/reasoning.md), [Prompt caching](conversational/prompt-caching.md), and [Hosted web search](conversational/web-search.md), and [Observability](conversational/observability.md) (one OpenTelemetry span per call; the application configures export).
+- Feature guides: [Reasoning](conversational/reasoning.md), [Prompt caching](conversational/prompt-caching.md), [Hosted web search](conversational/web-search.md), and [Observability](conversational/observability.md) (one OpenTelemetry span per call; the application configures export).
 - Providers: [Hosted providers](conversational/providers.md) (Together AI, Fireworks, OpenRouter, Bedrock, and Gemini).
 
 ### Embeddings guide
 
-- [Embeddings](embeddings/README.md): public contract, five-provider support matrix (OpenAI, Cohere, VoyageAI, Infinity, and vLLM), encodings, task and truncation controls, modality limits, and replay sources.
+- [Embeddings API](embeddings/README.md): public contract, five-provider support matrix (OpenAI, Cohere, VoyageAI, Infinity, and vLLM), encodings, task and truncation controls, modality limits, and replay sources.
 
 ### Reranking guide
 
-- [Reranking](rerank/README.md): Cohere v2 public contract, five-provider support matrix (Cohere, VoyageAI, Jina AI, Infinity, and vLLM), translation rules, response fidelity, and replay sources.
+- [Reranking API](rerank/README.md): Cohere v2 public contract, five-provider support matrix (Cohere, VoyageAI, Jina AI, Infinity, and vLLM), translation rules, response fidelity, and replay sources.
 
 ## Shared routing and lifecycle
 

@@ -1,5 +1,12 @@
 # Prompt caching
 
+## TL;DR
+
+- **Same-protocol calls** pass all native cache settings and lifetimes through unchanged.
+- **OpenAI -> Messages:** `prompt_cache_key` is silently dropped (and alone does not enable caching); `prompt_cache_retention` is rejected with `UnsupportedInput`. OpenAI's `30m` minimum lifetime maps to Anthropic `1h` (2x cache-write pricing instead of 1.25x for `5m`).
+- **Messages -> OpenAI:** all explicit request and block lifetimes (`5m`, `30m`, `1h`) collapse to a single request-wide `prompt_cache_options.ttl: "30m"`, preserving mode and marker positions.
+- **Marker constraints:** Messages requires `1h` markers to precede `5m` markers and rejects mid-conversation instructions whenever any cache marker is present.
+
 Prompt caching can reduce cost and latency when input prefixes are reused, without altering model-visible content or conversation history (a one-off request can still pay the cache-write premium). Because Anthropic computes cache identity implicitly, Messages silently drops caller-defined cache keys without enabling caching or discarding the remaining options.
 
 ## Field mapping

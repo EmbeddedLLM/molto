@@ -1,5 +1,12 @@
 # Conversational APIs
 
+## TL;DR
+
+- **Pick your downstream protocol with the method** (`Molto.responses()`, `Molto.chat_completions()`, or `Molto.messages()`) and your upstream protocol with `endpoint` (`responses`, `chat/completions`, or `messages`).
+- **Same protocol = native passthrough:** request dicts (including unknown fields and explicit nulls) pass through unchanged, returning native SDK events or responses.
+- **Different protocols = translated through IR:** strict input validation (unsupported fields raise `UnsupportedInput`) and lenient output handling. Streaming and non-streaming both work; translated non-streaming collects the projected stream.
+- **Key requirement:** targeting `endpoint="messages"` always requires an output-token limit (`max_output_tokens` from Responses, `max_completion_tokens` from Chat, or `max_tokens` from Messages).
+
 Molto translates between OpenAI Responses, OpenAI Chat Completions, and Anthropic Messages without giving up native SDK compatibility. An application speaks one protocol through a `Molto` method while targeting any of the three protocols with `endpoint`.
 
 - **Any-to-any translation** crosses a provider-neutral intermediate representation (IR).
@@ -161,7 +168,7 @@ Protocol guides distinguish these current implementation gaps from information t
 
 ## Feature guides
 
-- [Reasoning and signatures](reasoning.md): field selection, classification, signature attachments, opaque continuation state, and SDK stream collection.
+- [Reasoning](reasoning.md): effort and thinking-budget mapping, field selection, classification, signature attachments, opaque continuation state, and SDK stream collection.
 - [Prompt caching](prompt-caching.md): request-wide options, content breakpoints, lifetime approximations, and prefix constraints.
 - [Hosted web search](web-search.md): tool selection, URL attribution, citation policies, failures, pauses, and Anthropic continuation metadata.
 - [Observability](observability.md): one OpenTelemetry span per call, using only `opentelemetry-api`; its attributes, events, error recording, and content policy.

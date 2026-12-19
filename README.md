@@ -67,7 +67,7 @@ asyncio.run(main())
 
 Use the same protocol for both the method and `endpoint` to get native SDK passthrough, and read `MoltoStream.response_headers` when you need successful upstream HTTP headers (for example, in a proxy server). See the [conversational APIs guide](docs/conversational/README.md) for protocol guides, cross-protocol guarantees, and provider support.
 
-### Embeddings
+### Embeddings API
 
 `Molto.embeddings()` accepts an OpenAI embeddings body and returns the parsed OpenAI SDK response. With `OPENAI_API_KEY` configured:
 
@@ -82,7 +82,7 @@ async with Molto() as molto:
 
 The [embedding guide and support matrix](docs/embeddings/README.md) covers OpenAI, Cohere, VoyageAI, Infinity, and vLLM, including native task options and evidence limitations. OpenAI, Cohere, and VoyageAI have successful live recordings; Infinity and vLLM require further live verification. Embeddings use one ordinary asynchronous request, without streaming or automatic batching.
 
-### Reranking
+### Reranking API
 
 `Molto.rerank()` accepts a Cohere v2 Rerank body and returns Molto's `RerankResponse` in the Cohere v2 shape. With `COHERE_API_KEY` configured:
 

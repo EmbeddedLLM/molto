@@ -1,22 +1,25 @@
 # OpenAI Chat Completions
 
-This guide describes OpenAI Chat Completions as a native protocol and as either side of a Molto translation. For routing, parity classes, shared termination and service-tier policy, and the distinction between wire messages, model-visible turns, and streaming parts, start with the [conversational overview](../README.md).
+Use `Molto.chat_completions()` when your application speaks the OpenAI Chat Completions protocol. Molto returns OpenAI SDK `ChatCompletionChunk` values for a streaming request and an OpenAI SDK `ChatCompletion` for a non-streaming request, whether the provider exposes Chat Completions, Responses, or Anthropic Messages.
+
+This guide describes the Chat Completions wire contract and both directions of translation. For routing, shared parity rules, and provider capability policy, start with the [conversational overview](../README.md).
 
 ## At a glance
 
-| Concern             | Value                                |
-| ------------------- | ------------------------------------ |
-| Application method  | `Molto.chat_completions()`           |
-| Upstream endpoint   | `endpoint="chat/completions"`        |
-| Default provider    | `openai`                             |
-| Request model       | `OpenAIChatCompletionsCreateRequest` |
-| Stream item         | OpenAI SDK `ChatCompletionChunk`     |
-| Non-stream response | OpenAI SDK `ChatCompletion`          |
-| Request modes       | Streaming and non-streaming          |
+| Setting                   | Value                                |
+| ------------------------- | ------------------------------------ |
+| Application method        | `Molto.chat_completions()`           |
+| Native upstream endpoint  | `endpoint="chat/completions"`        |
+| Default upstream provider | `openai`                             |
+| Translation request model | `OpenAIChatCompletionsCreateRequest` |
+| Stream items returned     | OpenAI SDK `ChatCompletionChunk`     |
+| Non-stream response       | OpenAI SDK `ChatCompletion`          |
+| Supported modes           | Streaming and non-streaming          |
+| Other upstream endpoints  | `responses`, `messages`              |
 
-The method returns Chat Completions chunks for a streaming request and an OpenAI SDK `ChatCompletion` for a non-streaming request. The `endpoint` argument independently chooses whether the provider receives Chat Completions, Responses, or Anthropic Messages wire data.
+`endpoint` selects the upstream wire protocol, `provider` selects the serving implementation and its registered clients, and `base_url` selects only the HTTP destination. Molto never infers provider behavior from a URL.
 
-## When to use this protocol
+## When to use Chat Completions
 
 Use `chat_completions()` when the application already uses the OpenAI Chat Completions message, chunk, and response contracts, or when it depends on native Chat features that should remain intact on a same-protocol route. Select another upstream endpoint when the application must keep that contract but the serving provider exposes Responses or Messages instead.
 
@@ -156,19 +159,20 @@ An upstream Chat client converts another downstream protocol's normalized reques
 
 ### Upstream request construction
 
-| Normalized input            | Chat request                                                                                  |
-| --------------------------- | --------------------------------------------------------------------------------------------- |
-| Instruction                 | `developer` message at the same sequence position                                             |
-| User input                  | One `user` message with an explicit ordered content-part array                                |
-| Portable image              | `image_url` part, preserving URL or data URL and optional detail                              |
-| Assistant history message   | One or more assistant messages retaining separate reasoning parts, ordered text, and call IDs |
-| Adjacent assistant messages | Separate assistant messages                                                                   |
-| Function call               | Assistant `tool_calls[]` entry                                                                |
-| Successful text tool result | `tool` message with the original `tool_call_id`                                               |
-| Output-token limit          | `max_completion_tokens`                                                                       |
-| Streaming usage             | `stream_options.include_usage=true`                                                           |
-| Prompt cache                | `prompt_cache_key`, `prompt_cache_options`, `prompt_cache_retention`                          |
-| Content cache breakpoint    | `prompt_cache_breakpoint` on supported text/image parts                                       |
+| Normalized input            | Chat request                                                                                                       |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Instruction                 | `developer` message at the same sequence position                                                                  |
+| User input                  | One `user` message with an explicit ordered content-part array                                                     |
+| Portable image              | `image_url` part, preserving URL or data URL and optional detail                                                   |
+| Assistant history message   | One or more assistant messages retaining separate reasoning parts, ordered text, and call IDs                      |
+| Adjacent assistant messages | Separate assistant messages                                                                                        |
+| Function call               | Assistant `tool_calls[]` entry                                                                                     |
+| Successful text tool result | `tool` message with the original `tool_call_id`                                                                    |
+| Output-token limit          | `max_completion_tokens`                                                                                            |
+| Reasoning effort            | `reasoning_effort` forwarded as-is; see [Effort and thinking budgets](../reasoning.md#effort-and-thinking-budgets) |
+| Streaming usage             | `stream_options.include_usage=true`                                                                                |
+| Prompt cache                | `prompt_cache_key`, `prompt_cache_options`, `prompt_cache_retention`                                               |
+| Content cache breakpoint    | `prompt_cache_breakpoint` on supported text/image parts                                                            |
 
 The client rejects normalized settings that Chat cannot represent: hosted search declarations, selections, and search history; `max_tool_calls`; a `concise` reasoning summary; and tool-result names, such as the optional `name` on a Responses `function_call_output`.
 
