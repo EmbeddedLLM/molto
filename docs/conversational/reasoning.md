@@ -18,7 +18,7 @@ Normalized requests represent reasoning controls with `Reasoning.effort` (`none`
 
 | Source protocol | Request fields | Normalized representation |
 | --- | --- | --- |
-| Responses | `reasoning.effort`, `reasoning.summary` | Preserved directly. |
+| Responses | `reasoning.effort`, `reasoning.summary` | Preserved directly. Other populated `reasoning` members, such as `mode`, `context`, and `experimental`, raise `UnsupportedInput`. |
 | Chat Completions | `reasoning_effort` | Preserved as `effort`; sets `summary="detailed"` unless `reasoning_effort="none"`, which disables reasoning without a summary. |
 | Messages | `thinking`, `output_config.effort` | `thinking.type="disabled"` becomes `effort="none"`. `thinking.type="adaptive"` or `"enabled"` sets `summary="detailed"` and requires `display="summarized"` (or omitted; other `display` values raise `UnsupportedInput`). |
 
