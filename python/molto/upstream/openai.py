@@ -12,6 +12,7 @@ from httpx import Response
 from openai import APIError, APIStatusError, AsyncStream, OpenAIError
 from openai import AuthenticationError as OpenAIAuthenticationError
 from openai import NotFoundError as OpenAINotFoundError
+from openai._exceptions import _error_response
 from openai.types.responses import ResponseStreamEvent
 from pydantic import BaseModel, ValidationError
 
@@ -920,9 +921,15 @@ class ResponsesClient(
         elif isinstance(error, APIError):
             # SSE APIError has no response; native_events supplies the stream response.
             if error.code == "context_length_exceeded" and response is not None:
+                # openai 3.x strips credential headers from a copy of the sent request
+                # and stores only that copy on `error.request`.
+                # The stream response still holds the sent request with the API key,
+                # including on any followed redirect, so the normalized error must not keep it.
+                # The SDK's private `_error_response` builds the stripped response copy
+                # that its own status errors carry; the verified openai window guarantees it.
                 raise ContextLengthExceededError(
                     error.message,
-                    response=response,
+                    response=_error_response(response, error.request),
                     body=error.body,
                 ) from error
         raise error

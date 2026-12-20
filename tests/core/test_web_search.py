@@ -1268,7 +1268,7 @@ async def test_multi_query_projection_matches_sdk(stream: bool, sources, status:
     assert sum(len(block.citations or []) for block in result.content if block.type == "text") == 1
     assert (
         result.usage.server_tool_use.web_search_requests
-        == reference.tool_usage["web_search"]["num_requests"]
+        == reference.tool_usage.web_search.num_requests
         == 1
     )
 
@@ -1761,7 +1761,7 @@ async def test_synthetic_observed_search_usage(stream: bool, count, token_usage:
     if not token_usage or count in ("missing", None):
         assert result.usage.server_tool_use is None
     else:
-        assert reference.tool_usage["web_search"]["num_requests"] == count
+        assert reference.tool_usage.web_search.num_requests == count
         assert result.usage.server_tool_use.web_search_requests == count
         assert result.usage.server_tool_use.web_fetch_requests == 0
 

@@ -33,7 +33,7 @@ Malformed filenames, duplicate numeric identities, missing turns or required cou
 
 `embeddings/recorded/{scenario}/` and `embeddings/errors/{scenario}/` contain independent native HTTP captures, one file per provider named `{provider}-{endpoint}.yaml` as in `matched/`. As in the conversational `errors/`, a scenario whose request is meant to fail sits under `errors/`. They were recorded on 2026-12-09 by `scripts/record_embedding_cassettes.py --sets recorded`, outside pytest, through `scripts/recorder_proxy.py`, so they have the format of the conversational cassettes. The script defines every request.
 
-- OpenAI requests use `OpenAI.embeddings.create()` from openai 2.53.0, because the native route must match the SDK. The parity tests take the SDK arguments from each recorded request body. The SDK requests base64 when `encoding_format` is omitted, so `tests/core/test_embeddings.py` names `default_dimensions` as the recording made without it.
+- OpenAI requests were recorded with `OpenAI.embeddings.create()` from openai 2.53.0, because the native route must match the SDK. The parity tests take the SDK arguments from each recorded request body. The SDK requests base64 when `encoding_format` is omitted, so `tests/core/test_embeddings.py` names `default_dimensions` as the recording made without it.
 - Cohere and VoyageAI requests post the exact wire body that Molto's translated route sends, with httpx. The Voyage SDK always requests base64, so it cannot send a float request.
 
 Retries are disabled. Tests replay each `response.body` as JSON with its `content-type`, and compare exact request bodies. No vector values are matched across independently generated models.

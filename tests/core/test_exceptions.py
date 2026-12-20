@@ -308,6 +308,8 @@ async def test_error_scenario(scenario: ErrorScenario, case: RouteCase, turn: in
         assert not hasattr(error, "response")
         assert not hasattr(original_error, "status_code")
         assert error.request is normalized_error.response.request is original_error.request
+        # The stream response still holds the sent request; the error must not expose its key.
+        assert "authorization" not in error.request.headers
     else:
         assert error.status_code == sdk_error.status_code == expected_response["status_code"]
         assert error.response is normalized_error.response is original_error.response
