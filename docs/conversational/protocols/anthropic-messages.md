@@ -1,23 +1,25 @@
 # Anthropic Messages
 
-Anthropic Messages is both a public protocol that applications can use with Molto and an upstream protocol that Molto can target. This guide describes the Messages-specific wire contract and both translation directions. For routing, the normalized representation, shared parity classes, termination policy, and provider-renderer behavior, start with the [conversational overview](../README.md).
+Use `Molto.messages()` when your application speaks the Anthropic Messages protocol. Molto returns Anthropic SDK `RawMessageStreamEvent` objects for a streaming request and an Anthropic SDK `Message` for a non-streaming request, whether the provider exposes Anthropic Messages, OpenAI Responses, or OpenAI Chat Completions.
+
+This guide describes the Messages wire contract and both directions of translation. For routing, shared parity rules, and provider capability policy, start with the [conversational overview](../README.md).
 
 ## At a glance
 
-| Concern             | Anthropic Messages in Molto                   |
-| ------------------- | --------------------------------------------- |
-| Public method       | `Molto.messages()`                            |
-| Upstream endpoint   | `endpoint="messages"`                         |
-| Default provider    | `anthropic`                                   |
-| Request model       | `AnthropicMessagesCreateRequest`              |
-| Stream result       | Anthropic SDK `RawMessageStreamEvent` objects |
-| Non-stream response | Anthropic SDK `Message`                       |
-| Native transport    | `AsyncAnthropic.messages.create()`            |
-| Supported modes     | Streaming and non-streaming                   |
+| Setting                   | Value                                         |
+| ------------------------- | --------------------------------------------- |
+| Application method        | `Molto.messages()`                            |
+| Native upstream endpoint  | `endpoint="messages"`                         |
+| Default upstream provider | `anthropic`                                   |
+| Translation request model | `AnthropicMessagesCreateRequest`              |
+| Stream items returned     | Anthropic SDK `RawMessageStreamEvent` objects |
+| Non-stream response       | Anthropic SDK `Message`                       |
+| Supported modes           | Streaming and non-streaming                   |
+| Other upstream endpoints  | `responses`, `chat/completions`               |
 
-The method always accepts an Anthropic Messages request. It returns Anthropic Messages events for a streaming request and an Anthropic SDK `Message` for a non-streaming request. `endpoint` selects the upstream wire protocol independently of `provider` and `base_url`.
+`endpoint` selects the upstream wire protocol, `provider` selects the serving implementation and its registered clients, and `base_url` selects only the HTTP destination. Molto never infers provider behavior from a URL.
 
-## When to use this protocol
+## When to use Messages
 
 Use `Molto.messages()` when the application already speaks Anthropic Messages or depends on Anthropic SDK event and response types. The upstream can still be an Anthropic Messages, OpenAI Responses, or OpenAI Chat Completions endpoint.
 
@@ -269,24 +271,7 @@ User text and tool-result text are always projected in explicit content-block li
 
 ### Thinking modes and effort
 
-Reasoning effort is the portable control. For known Claude model IDs, Molto uses the installed Anthropic model profile to select adaptive thinking or manual extended thinking. Non-Claude model IDs on Messages-compatible endpoints default to adaptive thinking, as covered by the cross-protocol fixtures. In addition, current and future adaptive Claude families are force-treated as adaptive and `xhigh`-capable even when the pinned model table has no entry yet: `claude-mythos-preview` and any `claude-{fable,haiku,mythos,opus,sonnet}-<major>=5+` model ID.
-
-Any prefix before `claude-` is ignored only for this capability lookup, including vendor names, route names, and Bedrock inference profiles. The original model ID is preserved in the request.
-
-When a Messages request enables adaptive or manual thinking, Molto requests `reasoning.summary="detailed"`. The selected client separately classifies text in assistant history.
-
-| Normalized effort | Adaptive `output_config.effort`         | Manual `budget_tokens` |
-| ----------------- | --------------------------------------- | ---------------------- |
-| `none`            | Thinking disabled                       | Thinking disabled      |
-| `minimal`         | `low`                                   | 1,024                  |
-| `low`             | `low`                                   | 2,048                  |
-| `medium`          | `medium`                                | 10,000                 |
-| `high`            | `high`                                  | 16,384                 |
-| Omitted           | `high`                                  | 10,000                 |
-| `xhigh`           | `xhigh` when supported, otherwise `max` | 32,768                 |
-| `max`             | `max`                                   | 32,768                 |
-
-Adaptive requests always use summarized display and an explicit effort. A manual `budget_tokens` value must be less than `max_tokens`; Molto rejects the request before transport when the budget is invalid. Reasoning history enables thinking when the current request omits reasoning configuration, using high effort for adaptive models or the default 10,000-token manual budget.
+Reasoning effort is the portable control. Incoming Messages requests normalize `thinking` (`disabled`, `adaptive`, or manual `enabled` with `budget_tokens`) and `output_config.effort` into portable reasoning effort and `reasoning.summary="detailed"`. Outgoing Messages requests select adaptive thinking (`output_config.effort`) or manual extended thinking (`budget_tokens`) from the target model ID (stripping any prefix before `claude-` for capability lookup while keeping the wire model ID unchanged) and enforce `budget_tokens < max_tokens` before transport. See [Effort and thinking budgets](../reasoning.md#effort-and-thinking-budgets) for the complete effort-to-budget tables, round-up thresholds, `xhigh` fallback, and capability rules.
 
 The shared request builder uses raw content when available and otherwise uses the summary. It includes a supplied signature and accepts unsigned history. Official Anthropic continuation may require the original Anthropic-issued signature.
 

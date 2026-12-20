@@ -14,7 +14,7 @@ This guide describes the Responses wire contract and both directions of translat
 | Translation request model | `OpenAIResponsesCreateRequest`          |
 | Stream items returned     | OpenAI SDK `ResponseStreamEvent` models |
 | Non-stream response       | OpenAI SDK `Response`                   |
-| Implemented modes         | Streaming and non-streaming             |
+| Supported modes           | Streaming and non-streaming             |
 | Other upstream endpoints  | `chat/completions`, `messages`          |
 
 `endpoint` selects the upstream wire protocol, `provider` selects the serving implementation and its registered clients, and `base_url` selects only the HTTP destination. Molto never infers provider behavior from a URL.
@@ -233,7 +233,7 @@ Only successful tool results are portable to OpenAI protocols. Function `call_id
 
 If a normalized request came from Messages, Molto sets `stream_options.include_obfuscation=false` because Messages has no obfuscation setting; omitting the field could select a provider default that is not equivalent to Anthropic's stream. More generally, only explicitly normalized request fields are emitted.
 
-Reasoning effort is a portable control. A normalized reasoning effort is carried into the Responses `reasoning` object as-is. When a normalized request originated from Messages, `output_config.effort` is preserved directly; adaptive thinking defaults to high effort, while an `enabled` manual `budget_tokens` is normalized by rounding up to the smallest effort preset that is at least the budget (`max` above 32,768) rather than the nearest one. Responses-only features such as conversation references, previous-response state, hosted tools other than basic web search, and background execution require an explicit mapping or rejection before they can be translated from another protocol.
+Reasoning effort is a portable control. A normalized reasoning effort is carried into the Responses `reasoning` object as-is without per-model clamping; see [Effort and thinking budgets](../reasoning.md#effort-and-thinking-budgets) for how Chat Completions and Messages requests (including `budget_tokens` and `output_config.effort`) map to normalized effort. Responses-only features such as conversation references, previous-response state, hosted tools other than basic web search, and background execution require an explicit mapping or rejection before they can be translated from another protocol.
 
 Reconstructed reasoning history omits the output lifecycle `status` field. The live OpenAI API rejects that field on reasoning input, even though the SDK schema permits it. Raw content, summary text, item IDs, and encrypted state are preserved. The translated history builder uses an empty `content` array when no raw text was supplied. Native passthrough still forwards the caller's request for provider validation.
 
