@@ -52,22 +52,30 @@ jobs:
           echo "$uv_python"
           "$uv_python" -VV
 
+      - name: Build the source distribution and wheel
+        run: |
+          # By default, uv builds the wheel from the source distribution.
+          uv build
+          printf 'MOLTO_WHEEL=%s\n' dist/molto-*.whl >> "$GITHUB_ENV"
+
       # Runs before the test extras are installed, because they can transitively
       # provide an undeclared runtime dependency (fastapi[standard] pulls in PyYAML).
       - name: Check import with core dependencies only
         run: |
-          uv pip install --system -e .
+          uv pip install --system "$MOLTO_WHEEL"
           python -c "import molto"
 
-      - name: Install package and test dependencies
-        run: uv pip install --system -e ".[test]"
+      - name: Install test dependencies from the wheel
+        run: uv pip install --system "${MOLTO_WHEEL}[test]"
 
       - name: Inspect pip packages
         run: uv pip list --system
 
       - name: Run tests
         run: |
-          python -m pytest --cov=python/molto --cov-report=term-missing \
+          # Use the installed directory so XML filenames stay relative to python/molto/ in PR comments.
+          molto_dir="$(python -c 'import molto; print(molto.__path__[0])')"
+          python -m pytest --cov="$molto_dir" --cov-report=term-missing \
             --cov-report=xml:coverage.xml --junitxml=junit/pytest.xml
 
       - name: Pytest coverage comment
