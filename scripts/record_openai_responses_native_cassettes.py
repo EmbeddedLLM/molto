@@ -89,13 +89,18 @@ SINGLE_TURN: dict[str, dict[str, Any]] = {
 SCENARIOS = [*SINGLE_TURN, "persistent_reasoning"]
 
 
-def persistent_follow_up(first: dict[str, Any], response: Response) -> dict[str, Any]:
-    """Append the first turn's actual SDK output, then the caller's next question."""
-    output_types = {item.type for item in response.output}
-    if response.status != "completed" or not PERSISTENT_ITEMS <= output_types:
+def persistent_follow_up(first: dict[str, Any], response: Response | None) -> dict[str, Any]:
+    """Append the first turn's actual SDK output, then the caller's next question.
+
+    `response` is None when the first turn raised. `record_provider` reports that error
+    and still calls the second turn, which must then stop instead of sending.
+    """
+    status = response.status if response else None
+    output_types = {item.type for item in response.output} if response else set()
+    if status != "completed" or not PERSISTENT_ITEMS <= output_types:
         # SystemExit is not caught by `record_provider`, so the run stops cleanly.
         raise SystemExit(
-            f"The first persistent turn ended with status {response.status!r} and items "
+            f"The first persistent turn ended with status {status!r} and items "
             f"{sorted(output_types)}, so the second turn was not sent. "
             "Review and discard its cassette, then record the scenario again."
         )
@@ -126,7 +131,7 @@ def send(key: str, base: str, body: dict[str, Any], mode: str) -> Response:
     return final
 
 
-def cassette(scenario: str, mode: str, turn: int) -> Path:
+def cassette_path(scenario: str, mode: str, turn: int) -> Path:
     return Path(scenario, f"openai-responses-{mode}-{turn:02}.yaml")
 
 
@@ -139,13 +144,12 @@ def persistent_calls(key: str, mode: str) -> dict[Path, Callable[[str], object]]
         responses.append(send(key, base, first, mode))
 
     def second_turn(base: str) -> Response:
-        if not responses:
-            raise SystemExit("The first persistent turn failed, so the second turn was not sent.")
-        return send(key, base, persistent_follow_up(first, responses[0]), mode)
+        response = responses[0] if responses else None
+        return send(key, base, persistent_follow_up(first, response), mode)
 
     return {
-        cassette("persistent_reasoning", mode, 0): first_turn,
-        cassette("persistent_reasoning", mode, 1): second_turn,
+        cassette_path("persistent_reasoning", mode, 0): first_turn,
+        cassette_path("persistent_reasoning", mode, 1): second_turn,
     }
 
 
@@ -156,8 +160,8 @@ def calls(key: str, scenarios: list[str]) -> dict[Path, Callable[[str], object]]
         for mode in MODES:
             if scenario in SINGLE_TURN:
                 body = SINGLE_TURN[scenario]
-                planned[cassette(scenario, mode, 0)] = lambda base, body=body, mode=mode: send(
-                    key, base, body, mode
+                planned[cassette_path(scenario, mode, 0)] = lambda base, body=body, mode=mode: (
+                    send(key, base, body, mode)
                 )
             else:
                 planned |= persistent_calls(key, mode)

@@ -26,24 +26,24 @@ PERSISTENT_OUTPUT = [
 ]
 
 
-def _record(monkeypatch, first_response: Response) -> list[dict]:
-    """Run every planned call against a fake `send` and return the bodies it received."""
+def _fake_send(monkeypatch, response: Response) -> list[dict]:
+    """Replace `send` with a fake that returns `response`, and return the bodies it receives."""
     sent = []
 
     def fake_send(key, base, body, mode):
         sent.append(body)
-        return first_response
+        return response
 
     monkeypatch.setattr(driver, "send", fake_send)
-    for call in driver.calls("key", driver.SCENARIOS).values():
-        call("http://proxy.invalid")
     return sent
 
 
 def test_every_request_is_a_valid_responses_body(monkeypatch):
     """Ensures each body, including the persistent history turn, validates as a Responses request."""
     response = Response.model_construct(status="completed", output=PERSISTENT_OUTPUT)
-    sent = _record(monkeypatch, response)
+    sent = _fake_send(monkeypatch, response)
+    for call in driver.calls("key", driver.SCENARIOS).values():
+        call("http://proxy.invalid")
     assert len(sent) == 8
     sdk_params = TypeAdapter(ResponseCreateParamsNonStreaming)
     for body in sent:
@@ -53,20 +53,27 @@ def test_every_request_is_a_valid_responses_body(monkeypatch):
     assert history_types == [None, "reasoning_deadline", "clock_call", "clock_call_output", None]
 
 
-def test_second_persistent_turn_needs_the_new_items(monkeypatch):
-    """Ensures no second turn is sent when the first turn lacks the history under test."""
+def test_persistent_turns_are_planned_in_sending_order():
+    """Ensures each mode's first persistent turn is sent before the second turn that needs it."""
+    assert list(driver.calls("key", ["persistent_reasoning"])) == [
+        Path("persistent_reasoning", f"openai-responses-{mode}-{turn:02}.yaml")
+        for mode in driver.MODES
+        for turn in (0, 1)
+    ]
+
+
+@pytest.mark.parametrize("first_turn_returns", [True, False])
+def test_second_persistent_turn_needs_the_new_items(monkeypatch, first_turn_returns):
+    """Ensures no second turn is sent when the first turn lacks the history under test.
+
+    The first turn may return without the items, or raise, which `record_provider`
+    reports before it still calls the second turn.
+    """
     response = Response.model_construct(status="completed", output=PERSISTENT_OUTPUT[:1])
-    planned = driver.calls("key", ["persistent_reasoning"])
-    first, second = list(planned.values())[:2]
-    sent = []
-    monkeypatch.setattr(
-        driver, "send", lambda key, base, body, mode: sent.append(body) or response
-    )
-    first("http://proxy.invalid")
+    sent = _fake_send(monkeypatch, response)
+    first, second = list(driver.calls("key", ["persistent_reasoning"]).values())[:2]
+    if first_turn_returns:
+        first("http://proxy.invalid")
     with pytest.raises(SystemExit, match="second turn was not sent"):
         second("http://proxy.invalid")
-    assert len(sent) == 1
-    assert list(planned)[:2] == [
-        Path("persistent_reasoning", "openai-responses-non_stream-00.yaml"),
-        Path("persistent_reasoning", "openai-responses-non_stream-01.yaml"),
-    ]
+    assert len(sent) == int(first_turn_returns)
