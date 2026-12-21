@@ -43,11 +43,11 @@ def json_loads(data: str | bytes) -> JSONOutput:
         data (str | bytes): JSON text. Bytes must be UTF-8.
 
     Returns:
-        data (JSONOutput): The parsed value. An integer of up to 4300 digits keeps every digit.
+        data (JSONOutput): The parsed value. An integer beyond 64 bits keeps every digit.
 
     Raises:
-        ValueError: If the text is not valid JSON, nests deeper than `from_json` allows,
-            or contains a number outside the float range or an integer of more than 4300 digits.
+        ValueError: If the text is not valid JSON, nests deeper or holds a longer integer
+            than `from_json` allows, or contains a number outside the float range.
     """
     if isinstance(data, str):
         # `from_json` raises `TypeError` for a `str` that contains a lone surrogate.
@@ -71,14 +71,11 @@ def json_loads(data: str | bytes) -> JSONOutput:
     return value
 
 
-def json_dumps(data: JSONInput, **kwargs) -> str:
+def json_dumps(data: JSONInput) -> str:
     """Serializes data to compact JSON text.
 
     Args:
         data (JSONInput): The data. Non-finite floats are written as `null`.
-        **kwargs: Other keyword arguments to pass into `json.dumps`, such as `indent`.
-            `separators` and `ensure_ascii` are already set, and `default` is never called,
-            because `to_jsonable_python` converts the data or raises first.
 
     Returns:
         text (str): The JSON text, with non-ASCII characters left unescaped.
@@ -88,7 +85,6 @@ def json_dumps(data: JSONInput, **kwargs) -> str:
         to_jsonable_python(data, inf_nan_mode="null"),
         separators=(",", ":"),
         ensure_ascii=False,
-        **kwargs,
     )
 
 
