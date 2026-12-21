@@ -75,7 +75,7 @@ Translated Responses function tools default omitted or `null` `strict` to `true`
 
 Bedrock Messages has independent native text/tool and signed-thinking recordings for the model below, plus offline transport and translation coverage using the existing matched Messages/OpenAI fixtures. Matched tests compare native Anthropic SDK output and translated OpenAI SDK output, and check the runtime/Mantle URLs, credential isolation, and request bodies. Live provider evidence comes from the Bedrock-owned recordings; matched fixtures alone do not establish server acceptance.
 
-Provider conversations share `tests/upstream/test_multi_turn.py`. Cassettes use the existing scenario-first layout, for example `tests/cassettes/upstream_ir/tool_use/togetherai-responses-stream-00.yaml`. Each provider uses its own recordings. Canonical OpenAI/Anthropic fixtures are not reused as evidence of hosted-provider behavior.
+Provider conversations share `tests/upstream/test_multi_turn.py`. Cassettes use the existing scenario-first layout, for example `tests/cassettes/conversational/upstream_ir/tool_use/togetherai-responses-stream-00.yaml`. Each provider uses its own recordings. Canonical OpenAI/Anthropic fixtures are not reused as evidence of hosted-provider behavior.
 
 The suite checks native SDK parity, actual-output history, normalized lifecycle and semantics, exact expected subsequent requests, and focused public translation or rejection cases. Independent SDK responses supply the comparison values. Expected normalized request copies account for documented wire representations, downstream strictness defaults, parsed tool-argument JSON, and omitted optional metadata; recorded fixtures are not rewritten to match Molto output.
 

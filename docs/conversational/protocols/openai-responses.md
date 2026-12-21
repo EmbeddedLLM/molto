@@ -14,7 +14,7 @@ This guide describes the Responses wire contract and both directions of translat
 | Translation request model | `OpenAIResponsesCreateRequest`          |
 | Stream items returned     | OpenAI SDK `ResponseStreamEvent` models |
 | Non-stream response       | OpenAI SDK `Response`                   |
-| Implemented modes         | Streaming and non-streaming             |
+| Supported modes           | Streaming and non-streaming             |
 | Other upstream endpoints  | `chat/completions`, `messages`          |
 
 `endpoint` selects the upstream wire protocol, `provider` selects the serving implementation and its registered clients, and `base_url` selects only the HTTP destination. Molto never infers provider behavior from a URL.
@@ -121,7 +121,7 @@ Neither native result path crosses the normalized representation. The stream ret
 
 Native passthrough forwards `include` and `store` unchanged. Their behavior-neutral treatment described below applies only when Responses is translated to Chat Completions or Messages.
 
-Unknown top-level body properties reach the SDK through `extra_body`; explicit caller `extra_body` overrides take precedence. Molto's own `extra_content.anthropic` search extension is forwarded unchanged, like any other property, and the provider decides whether to accept it. See the [shared input policy](../README.md#cross-protocol-contract) for model serialization and null handling.
+Unknown top-level body properties reach the SDK through `extra_body`; explicit caller `extra_body` overrides take precedence. Molto's own `extra_content.anthropic` extensions for search and [redacted reasoning](#redacted-reasoning) are forwarded unchanged, like any other property, and the provider decides whether to accept them. See the [shared input policy](../README.md#cross-protocol-contract) for model serialization and null handling.
 
 Native Responses transport yields the parsed SDK event. Missing or null `input_tokens_details.cache_write_tokens` remains unknown. An explicit zero remains zero.
 
@@ -154,6 +154,7 @@ The implemented normalized path accepts:
 - client-defined function tools, tool choice, parallel-call control, calls, successful results, and streamed JSON argument deltas.
 - `prompt_cache_key`, `prompt_cache_options`, `prompt_cache_retention`, and supported content-part `prompt_cache_breakpoint` markers.
 - model, streaming mode, output-token limit, reasoning effort, temperature, `top_p`, and `include_obfuscation` when the upstream protocol has an equivalent stream option.
+- within `reasoning`, only `effort` and `summary`. Other populated members, such as `mode`, `context`, and `experimental`, are rejected.
 - the behavior-neutral compatibility settings `include=["reasoning.encrypted_content"]`, `include=["web_search_call.action.sources"]`, and `store=false`, which are accepted and omitted from the translated upstream request.
 
 One user message remains one user message, and its ordered text and image parts remain ordered. Consecutive user messages are not merged by Molto, although an upstream provider or model renderer may combine them into one model-visible turn.
@@ -233,7 +234,7 @@ Only successful tool results are portable to OpenAI protocols. Function `call_id
 
 If a normalized request came from Messages, Molto sets `stream_options.include_obfuscation=false` because Messages has no obfuscation setting; omitting the field could select a provider default that is not equivalent to Anthropic's stream. More generally, only explicitly normalized request fields are emitted.
 
-Reasoning effort is a portable control. A normalized reasoning effort is carried into the Responses `reasoning` object as-is. When a normalized request originated from Messages, `output_config.effort` is preserved directly; adaptive thinking defaults to high effort, while an `enabled` manual `budget_tokens` is normalized by rounding up to the smallest effort preset that is at least the budget (`max` above 32,768) rather than the nearest one. Responses-only features such as conversation references, previous-response state, hosted tools other than basic web search, and background execution require an explicit mapping or rejection before they can be translated from another protocol.
+Reasoning effort is a portable control. A normalized reasoning effort is carried into the Responses `reasoning` object as-is without per-model clamping; see [Effort and thinking budgets](../reasoning.md#effort-and-thinking-budgets) for how Chat Completions and Messages requests (including `budget_tokens` and `output_config.effort`) map to normalized effort. Responses-only features such as conversation references, previous-response state, hosted tools other than basic web search, and background execution require an explicit mapping or rejection before they can be translated from another protocol.
 
 Reconstructed reasoning history omits the output lifecycle `status` field. The live OpenAI API rejects that field on reasoning input, even though the SDK schema permits it. Raw content, summary text, item IDs, and encrypted state are preserved. The translated history builder uses an empty `content` array when no raw text was supplied. Native passthrough still forwards the caller's request for provider validation.
 
@@ -243,7 +244,7 @@ The Responses client emits one normalized response start, one part lifecycle per
 
 Supported output items include assistant text, reasoning, and client function calls. A reasoning item starts immediately, including when it has an ID and no text or encrypted state.
 
-The client recognizes completed and incomplete response terminals. A completed response containing a function call normalizes as `tool_call`; otherwise it normalizes as `stop`. An incomplete response without a reason normalizes as `unknown`. Other terminal events, including `response.failed`, are rejected with `ValueError`. Unsupported stream event variants are rejected unless they are explicitly classified as transport or redundant lifecycle events.
+The client recognizes completed and incomplete response terminals. A completed response containing a function call normalizes as `tool_call`; otherwise it normalizes as `stop`. An incomplete response without a reason normalizes as `unknown`. Other terminal events, including `response.failed`, are rejected with `ValueError`. A stream that closes before a completed or incomplete terminal also raises `ValueError` after the events already received, so a dropped connection cannot pass for a complete response. Unsupported stream event variants are rejected unless they are explicitly classified as transport or redundant lifecycle events.
 
 ## Semantic mappings
 
@@ -283,6 +284,39 @@ Responses can expose three encrypted snapshots for one reasoning item:
 `signature_delta` is a complete replacement snapshot, not text to append. Molto preserves the added and done snapshots to keep streaming incremental. A translated terminal Responses item reuses the done snapshot rather than buffering the stream to reproduce separately observed terminal ciphertext. Exact terminal encrypted parity is therefore intentionally unavailable.
 
 These values are opaque, provider-issued continuation state. Mapping Responses `encrypted_content` to a Messages signature is valid only under the documented same-provider contract used by the OpenAI-owned matched fixtures. Molto currently does not track the issuer and will mechanically project the value across a Responses-to-Messages route. Callers must not reuse that translated state across providers: an OpenAI-issued value is not valid against Anthropic, and an Anthropic-issued signature is not valid OpenAI encrypted content.
+
+### Redacted reasoning
+
+`Molto.responses(endpoint="messages")` translates each `redacted_thinking` block that the Messages upstream returns to one reasoning item:
+
+```json
+{
+  "id": "<generated item ID>",
+  "type": "reasoning",
+  "status": "completed",
+  "content": [],
+  "summary": [],
+  "encrypted_content": "<original redacted_thinking data>",
+  "extra_content": {
+    "anthropic": {
+      "type": "redacted_thinking"
+    }
+  }
+}
+```
+
+The item has no text lifecycle. `response.output_item.added`, `response.output_item.done`, and the terminal response carry the same `encrypted_content` and marker. Non-streaming responses use that same projection. Several redacted blocks produce several items, in the original order.
+
+Responses has no standard field that separates redacted reasoning from other encrypted reasoning. The `extra_content.anthropic` marker is a Molto extension that records the original Messages block type. It follows the same rules as the [search-history extension](../web-search.md#preserving-anthropic-search-history):
+
+- Replay the complete output items in `body.input`. Do not change `encrypted_content`. Anthropic validates the value and rejects a changed one with HTTP `400`.
+- On the next request, Molto sends `{"type": "redacted_thinking", "data": ...}` in the original position and does not forward `extra_content` itself.
+- Keep the upstream destination and provider fixed. Molto does not restrict the route: translated Messages restores the block for any provider, native Responses forwards the item unchanged, and the provider decides whether to accept it. A translated Chat Completions route raises `UnsupportedInput` before transport, with or without an `extra_content_namespace`.
+- On translated routes, unknown marker keys and values fail request validation. A marked item that also has summary or raw reasoning text, or that has no `encrypted_content`, is rejected.
+
+If a client drops the marker but keeps `encrypted_content`, Molto cannot identify the item as redacted. It then sends a `thinking` block with empty text and that value as the `signature`. Molto cannot reject the unmarked item before transport, because signature-only reasoning from other issuers has the same shape on a translated Messages route, such as OpenAI encrypted reasoning and Gemini thought signatures. Anthropic does not document that it accepts this form, and a provider error for this request does not mention the marker, so clients must keep the marker.
+
+An [independent continuation recording](../../../tests/cassettes/README.md#anthropic-redacted-thinking-recordings) confirms HTTP `200` with `end_turn` after replaying three redacted blocks through this extension.
 
 ### Text, images, and message boundaries
 
@@ -398,7 +432,7 @@ The following are implementation gaps, not general claims that the source data c
 
 - multiple Chat Completions choices; the current translated client reads only `choices[0]`;
 - signed reasoning projection into Chat without a configured `extra_content_namespace`;
-- refusals as content, hosted tools other than basic search, failed client-function result semantics, redacted thinking, structured output, non-web annotations, moderation, and image or other multimodal output;
+- refusals as content, hosted tools other than basic search, failed client-function result semantics, structured output, non-web annotations, moderation, and image or other multimodal output;
 - log probability transport across the normalized representation;
 - Chat audio and accepted or rejected prediction-token details;
 - Responses conversation references, previous-response state, background execution, and other Responses-only server state;

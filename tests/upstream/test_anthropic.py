@@ -428,8 +428,12 @@ async def test_client_starts_non_empty_thinking_block_immediately(
 async def test_client_defers_completely_empty_thinking_block_start(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # Only a completely empty thinking block is deferred; with no further events
-    # it produces nothing at all.
+    """Ensures a completely empty thinking block emits no part before a truncated stream raises.
+
+    Only a completely empty thinking block is deferred, so a stream that ends after its start
+    produces nothing before it is rejected for missing `message_stop`.
+    """
+
     async def stub_native_events(
         native_request: AnthropicMessagesCreateRequest,
     ) -> AsyncIterator[AnthropicMessagesStreamEvent]:
@@ -452,7 +456,7 @@ async def test_client_defers_completely_empty_thinking_block_start(
                 stream=True,
             )
         )
-        with pytest.raises(StopAsyncIteration):
+        with pytest.raises(ValueError, match="without a message stop event"):
             await anext(stream)
 
 
@@ -585,6 +589,56 @@ async def test_client_preserves_signature_only_thinking_block(
     ]
 
 
+async def test_client_keeps_redacted_thinking_in_order_between_thinking_blocks(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Ensures redacted blocks keep their position among readable thinking and text.
+
+    Anthropic can mix both block types in one response, but no recording contains that case.
+    """
+    redacted = Thinking(content="", summary="", signature="opaque-data", redacted=True)
+    native_events = [
+        _MESSAGE_START,
+        {
+            "type": "content_block_start",
+            "index": 0,
+            "content_block": {"type": "thinking", "thinking": "", "signature": ""},
+        },
+        {
+            "type": "content_block_delta",
+            "index": 0,
+            "delta": {"type": "thinking_delta", "thinking": "Plan"},
+        },
+        {
+            "type": "content_block_delta",
+            "index": 0,
+            "delta": {"type": "signature_delta", "signature": "state"},
+        },
+        {"type": "content_block_stop", "index": 0},
+        {
+            "type": "content_block_start",
+            "index": 1,
+            "content_block": {"type": "redacted_thinking", "data": "opaque-data"},
+        },
+        {"type": "content_block_stop", "index": 1},
+        {"type": "content_block_start", "index": 2, "content_block": {"type": "text", "text": ""}},
+        {"type": "content_block_delta", "index": 2, "delta": {"type": "text_delta", "text": "Hi"}},
+        {"type": "content_block_stop", "index": 2},
+        *_MESSAGE_END_EVENTS,
+    ]
+
+    events = await _collect_client_events(monkeypatch, native_events, AnthropicMessagesClient)
+
+    assert [event for event in events if isinstance(event, (PartStartEvent, PartEndEvent))] == [
+        PartStartEvent(index=0, part=Thinking(content="", summary="")),
+        PartEndEvent(index=0, part=Thinking(content="", summary="Plan", signature="state")),
+        PartStartEvent(index=1, part=redacted),
+        PartEndEvent(index=1, part=redacted),
+        PartStartEvent(index=2, part=TextOutput(content="")),
+        PartEndEvent(index=2, part=TextOutput(content="Hi")),
+    ]
+
+
 async def test_client_preserves_unsigned_summary_completion(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -602,11 +656,12 @@ async def test_client_preserves_unsigned_summary_completion(
             "delta": {"type": "thinking_delta", "thinking": "Summary"},
         },
         {"type": "content_block_stop", "index": 0},
+        *_MESSAGE_END_EVENTS,
     ]
 
     events = await _collect_client_events(monkeypatch, native_events, AnthropicMessagesClient)
 
-    assert events[1:] == [
+    assert events[1:-1] == [
         PartStartEvent(index=0, part=Thinking(content="", summary="")),
         PartDeltaEvent(index=0, delta=ThinkingDelta(summary_delta="Summary")),
         PartEndEvent(index=0, part=Thinking(content="", summary="Summary")),
@@ -1104,6 +1159,33 @@ def test_client_enables_adaptive_thinking_for_reasoning_history():
     assert body["output_config"] == {"effort": "high"}
 
 
+def test_client_restores_redacted_thinking_history_in_order():
+    """Ensures redacted reasoning history returns to Anthropic as `redacted_thinking` blocks."""
+    body = AnthropicMessagesClient._native_request(
+        NormalizedRequest(
+            input=[
+                UserInput(content=[TextInput(content="Hello")]),
+                AssistantInput(
+                    content=[
+                        Thinking(content="", summary="Plan", signature="state"),
+                        Thinking(content="", summary="", signature="opaque-data", redacted=True),
+                        TextOutput(content="Answer"),
+                    ]
+                ),
+            ],
+            max_output_tokens=2048,
+            model="compatible-model",
+            stream=True,
+        )
+    ).model_dump()
+
+    assert body["messages"][1]["content"] == [
+        {"type": "thinking", "thinking": "Plan", "signature": "state"},
+        {"type": "redacted_thinking", "data": "opaque-data"},
+        {"type": "text", "text": "Answer"},
+    ]
+
+
 def test_client_uses_summary_when_reasoning_history_omits_raw_content():
     """Ensures nested signed summaries preserve text and signature in thinking blocks."""
     body = AnthropicMessagesClient._native_request(
@@ -1272,8 +1354,8 @@ async def test_client_forwards_same_provider_opaque_reasoning_state(
         native_request: AnthropicMessagesCreateRequest,
     ) -> AsyncIterator[AnthropicMessagesStreamEvent]:
         captured_requests.append(native_request)
-        if False:
-            yield
+        for event in [_MESSAGE_START, *_MESSAGE_END_EVENTS]:
+            yield AnthropicMessagesStreamEventAdapter.validate_python(event)
 
     async with httpx.AsyncClient() as http_client:
         client = VLLMMessagesClient(http_client)
@@ -1297,7 +1379,7 @@ async def test_client_forwards_same_provider_opaque_reasoning_state(
             )
         ]
 
-    assert events == []
+    assert [type(event) for event in events] == [ResponseStartEvent, ResponseEndEvent]
     content = captured_requests[0].model_dump()["messages"][0]["content"]
     assert "signature" not in content[0]
 

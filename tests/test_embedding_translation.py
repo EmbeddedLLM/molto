@@ -20,11 +20,17 @@ from molto.types.exceptions import (
 )
 from molto.types.exceptions import AuthenticationError as NormalizedAuthenticationError
 
-RECORDED = Path(__file__).parent / "cassettes" / "embeddings" / "recorded"
+CASSETTES = Path(__file__).parent / "cassettes" / "embeddings"
 
 
 def _recording(provider, scenario):
-    return yaml.safe_load((RECORDED / provider / f"{scenario}.yaml").read_text())
+    """Load a faithful capture from `recorded/` or `errors/`, whichever holds it."""
+    (path,) = [
+        path
+        for kind in ("recorded", "errors")
+        for path in CASSETTES.glob(f"{kind}/{scenario}/{provider}-*.yaml")
+    ]
+    return yaml.safe_load(path.read_text())
 
 
 def _replay(recording, seen):
@@ -46,10 +52,10 @@ def _replay(recording, seen):
     ("scenario", "encoding"),
     [
         (scenario, encoding)
-        for scenario in ["single-query", "batch-document", "classification", "clustering"]
+        for scenario in ["single_query", "batch_document", "classification", "clustering"]
         for encoding in [None, "float"]
     ]
-    + [("batch-base64", "base64")],
+    + [("batch_base64", "base64")],
 )
 async def test_cohere_recorded_public_translation(scenario, encoding):
     """Ensures Cohere's native v2 schema preserves task, vectors, order, dimensions, and usage."""
@@ -58,7 +64,7 @@ async def test_cohere_recorded_public_translation(scenario, encoding):
     actual_encoding = wire["embedding_types"][0]
     body = {
         "model": wire["model"],
-        "input": wire["texts"][0] if scenario == "single-query" else wire["texts"],
+        "input": wire["texts"][0] if scenario == "single_query" else wire["texts"],
         "dimensions": wire["output_dimension"],
         "input_type": wire["input_type"],
         "truncate": wire["truncate"],
@@ -85,10 +91,10 @@ async def test_cohere_recorded_public_translation(scenario, encoding):
     ("scenario", "encoding"),
     [
         (scenario, encoding)
-        for scenario in ["single-default", "single-query", "batch-document"]
+        for scenario in ["single_default", "single_query", "batch_document"]
         for encoding in [None, "float"]
     ]
-    + [("batch-base64", "base64")],
+    + [("batch_base64", "base64")],
 )
 async def test_voyage_recorded_public_translation(scenario, encoding):
     """Ensures Voyage's live native schema preserves task, vectors, order, dimensions, and usage.
@@ -126,12 +132,12 @@ async def test_voyage_recorded_public_translation(scenario, encoding):
 @pytest.mark.parametrize(
     ("provider", "scenario", "error_type", "cause_type"),
     [
-        ("cohere", "invalid-model", NotFoundError, ResourceNotFoundError),
-        ("cohere", "invalid-key", AuthenticationError, NormalizedAuthenticationError),
-        ("cohere", "context-length", BadRequestError, ContextLengthExceededError),
-        ("voyageai", "invalid-model", BadRequestError, None),
-        ("voyageai", "invalid-key", AuthenticationError, NormalizedAuthenticationError),
-        ("voyageai", "context-length", BadRequestError, ContextLengthExceededError),
+        ("cohere", "model_not_found", NotFoundError, ResourceNotFoundError),
+        ("cohere", "invalid_api_key", AuthenticationError, NormalizedAuthenticationError),
+        ("cohere", "context_length_exceeded", BadRequestError, ContextLengthExceededError),
+        ("voyageai", "model_not_found", BadRequestError, None),
+        ("voyageai", "invalid_api_key", AuthenticationError, NormalizedAuthenticationError),
+        ("voyageai", "context_length_exceeded", BadRequestError, ContextLengthExceededError),
     ],
 )
 async def test_recorded_native_errors(provider, scenario, error_type, cause_type):
@@ -169,7 +175,7 @@ async def test_recorded_native_errors(provider, scenario, error_type, cause_type
 
 @pytest.mark.parametrize(
     ("scenario", "encoding"),
-    [("batch-document", None), ("batch-document", "float"), ("batch-base64", "base64")],
+    [("batch_document", None), ("batch_document", "float"), ("batch_base64", "base64")],
 )
 async def test_voyage_translation_keeps_reordered_vectors(scenario, encoding):
     """Ensures each Voyage vector keeps its own index when the response is out of order.
@@ -321,7 +327,7 @@ async def test_typed_request_must_match_its_route(endpoint, body):
 async def test_typed_translated_request_reaches_the_provider(provider):
     """Ensures a typed translated request sends its task fields exactly as a dictionary does."""
     cohere = provider == "cohere"
-    cassette = _recording(provider, "single-query")
+    cassette = _recording(provider, "single_query")
     wire = cassette["request"]["body"]
     if cohere:
         body = CohereEmbeddingsCreateRequest(
@@ -351,7 +357,7 @@ async def test_typed_translated_request_reaches_the_provider(provider):
 async def test_native_extra_body_overrides_are_applied_before_output_projection(provider):
     """Ensures upstream overrides control model, inputs, dimensions, encoding, and task together."""
     cohere = provider == "cohere"
-    fixture = _recording(provider, "batch-base64")
+    fixture = _recording(provider, "batch_base64")
     wire = fixture["request"]["body"]
 
     def respond(request):
@@ -387,7 +393,7 @@ async def test_cohere_malformed_output_rejects_without_coercion(corruption):
     Every case raises a `ValueError`, such as a Pydantic `ValidationError`,
     and never a `KeyError`, `TypeError`, or `AttributeError` from parsing.
     """
-    fixture = _recording("cohere", "batch-document")
+    fixture = _recording("cohere", "batch_document")
     native = fixture["response"]["body"]
     if corruption == "missing":
         native["embeddings"]["float"].pop()
@@ -429,7 +435,7 @@ async def test_voyage_malformed_output_rejects_without_coercion(corruption):
     Every case raises a `ValueError`, such as a Pydantic `ValidationError`,
     and never a `KeyError`, `TypeError`, or `AttributeError` from parsing.
     """
-    fixture = _recording("voyageai", "batch-document")
+    fixture = _recording("voyageai", "batch_document")
     native = fixture["response"]["body"]
     if corruption == "no_index":
         del native["data"][0]["index"]
@@ -455,7 +461,7 @@ async def test_voyage_malformed_output_rejects_without_coercion(corruption):
 
 async def test_cohere_ignores_unmodeled_embedding_fields():
     """Ensures unfamiliar fields and null representations do not count as another vector type."""
-    fixture = _recording("cohere", "single-query")
+    fixture = _recording("cohere", "single_query")
     native = fixture["response"]["body"]
     native["embeddings"]["provider_revision"] = "synthetic-extension"
     native["embeddings"]["int8"] = None

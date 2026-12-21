@@ -88,12 +88,15 @@ nav:
           - Anthropic Messages: conversational/protocols/anthropic-messages.md
           - Cross-protocol Comparison: conversational/protocols/comparison.md
       - Features:
-          - Reasoning and Signatures: conversational/reasoning.md
+          - Reasoning: conversational/reasoning.md
           - Prompt Caching: conversational/prompt-caching.md
           - Hosted Web Search: conversational/web-search.md
+          - Observability: conversational/observability.md
       - Hosted Providers: conversational/providers.md
-  - Embeddings:
+  - Embeddings API:
       - Overview: embeddings/README.md
+  - Reranking API:
+      - Overview: rerank/README.md
   - Errors: errors.md
   - Roadmap:
       - Codex Server: roadmap/codex-server.md

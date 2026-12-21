@@ -1,23 +1,25 @@
 # Anthropic Messages
 
-Anthropic Messages is both a public protocol that applications can use with Molto and an upstream protocol that Molto can target. This guide describes the Messages-specific wire contract and both translation directions. For routing, the normalized representation, shared parity classes, termination policy, and provider-renderer behavior, start with the [conversational overview](../README.md).
+Use `Molto.messages()` when your application speaks the Anthropic Messages protocol. Molto returns Anthropic SDK `RawMessageStreamEvent` objects for a streaming request and an Anthropic SDK `Message` for a non-streaming request, whether the provider exposes Anthropic Messages, OpenAI Responses, or OpenAI Chat Completions.
+
+This guide describes the Messages wire contract and both directions of translation. For routing, shared parity rules, and provider capability policy, start with the [conversational overview](../README.md).
 
 ## At a glance
 
-| Concern             | Anthropic Messages in Molto                   |
-| ------------------- | --------------------------------------------- |
-| Public method       | `Molto.messages()`                            |
-| Upstream endpoint   | `endpoint="messages"`                         |
-| Default provider    | `anthropic`                                   |
-| Request model       | `AnthropicMessagesCreateRequest`              |
-| Stream result       | Anthropic SDK `RawMessageStreamEvent` objects |
-| Non-stream response | Anthropic SDK `Message`                       |
-| Native transport    | `AsyncAnthropic.messages.create()`            |
-| Supported modes     | Streaming and non-streaming                   |
+| Setting                   | Value                                         |
+| ------------------------- | --------------------------------------------- |
+| Application method        | `Molto.messages()`                            |
+| Native upstream endpoint  | `endpoint="messages"`                         |
+| Default upstream provider | `anthropic`                                   |
+| Translation request model | `AnthropicMessagesCreateRequest`              |
+| Stream items returned     | Anthropic SDK `RawMessageStreamEvent` objects |
+| Non-stream response       | Anthropic SDK `Message`                       |
+| Supported modes           | Streaming and non-streaming                   |
+| Other upstream endpoints  | `responses`, `chat/completions`               |
 
-The method always accepts an Anthropic Messages request. It returns Anthropic Messages events for a streaming request and an Anthropic SDK `Message` for a non-streaming request. `endpoint` selects the upstream wire protocol independently of `provider` and `base_url`.
+`endpoint` selects the upstream wire protocol, `provider` selects the serving implementation and its registered clients, and `base_url` selects only the HTTP destination. Molto never infers provider behavior from a URL.
 
-## When to use this protocol
+## When to use Messages
 
 Use `Molto.messages()` when the application already speaks Anthropic Messages or depends on Anthropic SDK event and response types. The upstream can still be an Anthropic Messages, OpenAI Responses, or OpenAI Chat Completions endpoint.
 
@@ -237,6 +239,8 @@ Messages `thinking` text uses the selected client's classification during normal
 
 A thinking block that starts with text or a signature begins immediately so the observed snapshot cannot be lost. A completely empty thinking start is deferred until a non-empty thinking or signature delta establishes content. If the block stays empty, Molto omits it and assigns dense normalized indexes to the remaining blocks. Native `ping` events are ignored on this semantic path.
 
+A stream that closes before `message_stop` raises `ValueError` after the events already received, so a dropped connection cannot pass for a complete response. The Responses and Chat Completions clients apply the same rule to their terminal events.
+
 Only the six handled raw events are inspected here; any other `RawMessageStreamEvent` variant is silently ignored rather than rejected. This matches the fact that `ping` is transport-only, but it diverges from `python/CONVENTIONS.md`'s "reject unsupported event types explicitly" rule and from the Responses client, which raises for unknown stream events. The silent-ignore is a documented current behavior, not a deliberate contract to rely on.
 
 Only directly invoked `tool_use` output is normalized. A server-owned caller is rejected because normalized function-call history has no equivalent caller metadata.
@@ -267,24 +271,7 @@ User text and tool-result text are always projected in explicit content-block li
 
 ### Thinking modes and effort
 
-Reasoning effort is the portable control. For known Claude model IDs, Molto uses the installed Anthropic model profile to select adaptive thinking or manual extended thinking. Non-Claude model IDs on Messages-compatible endpoints default to adaptive thinking, as covered by the cross-protocol fixtures. In addition, current and future adaptive Claude families are force-treated as adaptive and `xhigh`-capable even when the pinned model table has no entry yet: `claude-mythos-preview` and any `claude-{fable,haiku,mythos,opus,sonnet}-<major>=5+` model ID.
-
-Any prefix before `claude-` is ignored only for this capability lookup, including vendor names, route names, and Bedrock inference profiles. The original model ID is preserved in the request.
-
-When a Messages request enables adaptive or manual thinking, Molto requests `reasoning.summary="detailed"`. The selected client separately classifies text in assistant history.
-
-| Normalized effort | Adaptive `output_config.effort`         | Manual `budget_tokens` |
-| ----------------- | --------------------------------------- | ---------------------- |
-| `none`            | Thinking disabled                       | Thinking disabled      |
-| `minimal`         | `low`                                   | 1,024                  |
-| `low`             | `low`                                   | 2,048                  |
-| `medium`          | `medium`                                | 10,000                 |
-| `high`            | `high`                                  | 16,384                 |
-| Omitted           | `high`                                  | 10,000                 |
-| `xhigh`           | `xhigh` when supported, otherwise `max` | 32,768                 |
-| `max`             | `max`                                   | 32,768                 |
-
-Adaptive requests always use summarized display and an explicit effort. A manual `budget_tokens` value must be less than `max_tokens`; Molto rejects the request before transport when the budget is invalid. Reasoning history enables thinking when the current request omits reasoning configuration, using high effort for adaptive models or the default 10,000-token manual budget.
+Reasoning effort is the portable control. Incoming Messages requests normalize `thinking` (`disabled`, `adaptive`, or manual `enabled` with `budget_tokens`) and `output_config.effort` into portable reasoning effort and `reasoning.summary="detailed"`. Outgoing Messages requests select adaptive thinking (`output_config.effort`) or manual extended thinking (`budget_tokens`) from the target model ID (stripping any prefix before `claude-` for capability lookup while keeping the wire model ID unchanged) and enforce `budget_tokens < max_tokens` before transport. See [Effort and thinking budgets](../reasoning.md#effort-and-thinking-budgets) for the complete effort-to-budget tables, round-up thresholds, `xhigh` fallback, and capability rules.
 
 The shared request builder uses raw content when available and otherwise uses the summary. It includes a supplied signature and accepts unsigned history. Official Anthropic continuation may require the original Anthropic-issued signature.
 
@@ -305,6 +292,22 @@ OpenAI Responses exposes three encrypted snapshots where Messages has only two s
 Molto does not buffer the whole stream to reproduce the third ciphertext. This mapping is valid only under an explicit same-provider contract in which the provider defines both fields as the same opaque continuation state. The matched fixtures make that assumption because OpenAI serves both endpoints. Molto currently does not track or enforce the issuer and will mechanically project the value. Callers must not reuse translated continuation state across providers: an Anthropic-issued signature is not valid OpenAI `encrypted_content`, and an OpenAI-issued value is not valid for continuation against Anthropic merely because the wire fields look similar.
 
 An empty thinking block with an empty signature replays to Responses as a reasoning item with empty `summary` and `content`, and without an ID or `encrypted_content`. OpenAI accepts this history. See [empty reasoning items in history](openai-responses.md#empty-reasoning-items-in-history).
+
+### Redacted thinking
+
+Anthropic can withhold part of the model's thinking in a `redacted_thinking` block. The block has only an opaque `data` value and arrives complete at its start, with no deltas. One response can contain several of these blocks, mixed with `thinking` blocks. Anthropic requires each block to return unchanged in later turns.
+
+With a Responses downstream, each `redacted_thinking` block becomes one `reasoning` item in its original position. The item has an empty `summary`, the `data` value in `encrypted_content`, and the marker `extra_content.anthropic.type = "redacted_thinking"`. When the caller replays the item, Molto sends the original `redacted_thinking` block to Anthropic. See [Redacted reasoning](openai-responses.md#redacted-reasoning) for the item shape and the replay rules.
+
+With a Chat Completions downstream, the blocks travel as ordered entries in `extra_content.<namespace>.thought_parts` on the assistant message. When the caller replays the message, Molto sends the original blocks to Anthropic in the order of that list. A `redacted_thinking` block after text or a tool call has no position in a Chat message, so that output raises `ValueError`. See [Redacted thinking](openai-chat-completions.md#redacted-thinking) for the message shape and the replay rules.
+
+These translated routes reject redacted thinking:
+
+- A Chat Completions downstream without an `extra_content_namespace` raises `ValueError`. Chat has no standard field for the blocks, so the namespace selects where they go.
+- A Messages request with `redacted_thinking` history that targets a Responses or Chat Completions upstream raises `UnsupportedInput` before transport. The payload is Anthropic state, and no other provider can read it.
+- Responses history that targets a Chat Completions upstream, and Chat Completions history that targets a Responses upstream, raise `UnsupportedInput` before transport for the same reason.
+
+Native Messages passthrough preserves the blocks unchanged.
 
 ### Termination and service tier
 
@@ -376,7 +379,7 @@ Cross-protocol Messages support includes streaming and non-streaming requests fo
 
 A route targeting Messages must supply a downstream output-token limit because Messages requires `max_tokens`. Applications must keep opaque state with its issuing provider. The [reasoning guide](../reasoning.md) covers signed Chat extensions, attachment order, and unsigned continuation.
 
-The normalized path does not currently implement image output, non-web citations, refusals as content blocks, redacted thinking, hosted tools other than basic web search, structured output, or multiple candidates. Request fields accepted by the local Messages wrapper are not cross-protocol features unless the adapter and client map them explicitly.
+The normalized path does not currently implement image output, non-web citations, refusals as content blocks, hosted tools other than basic web search, structured output, or multiple candidates. Request fields accepted by the local Messages wrapper are not cross-protocol features unless the adapter and client map them explicitly.
 
 Model support for mid-conversation system instructions is not locally validated. Without cache markers, translated requests targeting Messages hoist those instructions even when the source protocol could retain their original positions. With any markers present, Molto rejects mid-conversation instructions to preserve cache prefixes. These are current Molto limitations, distinct from Anthropic's inherent same-role merging and prefill semantics.
 

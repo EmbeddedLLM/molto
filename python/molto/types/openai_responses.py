@@ -24,10 +24,14 @@ from openai.types.responses import (
 from openai.types.responses.easy_input_message_param import EasyInputMessageParam
 from openai.types.responses.function_tool_param import FunctionToolParam
 from openai.types.responses.response_create_params import (
+    AccessPrograms,
+    BackgroundOptions,
     ContextManagement,
     Conversation,
+    Image,
     Moderation,
     PromptCacheOptions,
+    StorageRouting,
     StreamOptions,
     ToolChoice,
 )
@@ -50,6 +54,9 @@ from openai.types.responses.response_input_text_param import (
     PromptCacheBreakpoint,
     ResponseInputTextParam,
 )
+from openai.types.responses.response_media_user_message_param import (
+    ResponseMediaUserMessageParam as SDKResponseMediaUserMessageParam,
+)
 from openai.types.responses.response_output_message_param import ResponseOutputMessageParam
 from openai.types.responses.response_output_refusal_param import ResponseOutputRefusalParam
 from openai.types.responses.response_output_text_param import (
@@ -67,6 +74,9 @@ from openai.types.responses.response_reasoning_item_param import (
 )
 from openai.types.responses.response_text_config_param import ResponseTextConfigParam
 from openai.types.responses.response_usage import InputTokensDetails, ResponseUsage
+from openai.types.responses.response_user_input_content_param import (
+    ResponseUserInputContentParam,
+)
 from openai.types.responses.tool_param import ToolParam
 from openai.types.shared.metadata import Metadata
 from openai.types.shared.reasoning import Reasoning
@@ -75,6 +85,16 @@ from pydantic import BaseModel, Discriminator, Field, TypeAdapter, field_validat
 from typing_extensions import Required, TypedDict
 
 from molto.types.base import ExcludeNoneModel
+
+
+class AnthropicReasoningMetadataParam(TypedDict):
+    """Original Messages block type needed for Anthropic continuation."""
+
+    type: Literal["redacted_thinking"]
+
+
+class ResponseReasoningExtraContentParam(TypedDict):
+    anthropic: AnthropicReasoningMetadataParam
 
 
 class ResponseReasoningItemOptionalIDParam(ExcludeNoneModel):
@@ -104,6 +124,10 @@ class ResponseReasoningItemOptionalIDParam(ExcludeNoneModel):
     format: Annotated[
         str | None,
         Field(description="Provider-specific reasoning format required for native continuation."),
+    ] = None
+    extra_content: Annotated[
+        ResponseReasoningExtraContentParam | None,
+        Field(description="Original provider state alongside the native reasoning fields."),
     ] = None
 
 
@@ -225,16 +249,29 @@ class ResponseInputMessageParam(SDKResponseInputMessageParam):
     content: Required[list[OpenAIResponsesInputContentParam]]
 
 
+class ResponseMediaUserMessageParam(SDKResponseMediaUserMessageParam):
+    """The SDK media user message with its content validated as a list.
+
+    Pydantic validates the SDK's `Iterable` content lazily, so an invalid part
+    would not fail validation and would be dropped from the dumped request.
+    """
+
+    content: Required[list[ResponseUserInputContentParam]]
+
+
 # The request model retains SDK input variants, including `file_id` images and
 # `input_file` parts. Native passthrough does not require this validation.
-# Only five items are replaced: the two message wrappers re-point their content
-# lists at the detail-optional image, and compatible providers also omit IDs
-# from reasoning and output-history items. Output history also accepts cache
-# markers supported by the live API and Anthropic citation state; search history
+# Only six items are replaced: the two message wrappers re-point their content
+# lists at the detail-optional image, the media user message validates its content
+# as a list instead of a lazy `Iterable`, and compatible providers also omit IDs
+# from reasoning and output-history items. Reasoning items also accept the
+# `extra_content.anthropic` marker for redacted thinking. Output history also accepts
+# cache markers supported by the live API and Anthropic citation state; search history
 # retains Anthropic source state. Translatability is enforced by the adapter.
 _REPLACED_SDK_INPUT_ITEMS = {
     EasyInputMessageParam,
     SDKResponseInputMessageParam,
+    SDKResponseMediaUserMessageParam,
     ResponseReasoningItemParam,
     ResponseOutputMessageParam,
     ResponseFunctionWebSearchParam,
@@ -247,6 +284,7 @@ OpenAIResponsesInputItemParam: TypeAlias = Union[
     ResponseOutputMessageOptionalIDParam,
     ResponseEasyInputMessageParam,
     ResponseInputMessageParam,
+    ResponseMediaUserMessageParam,
     ResponseFunctionWebSearchHistoryParam,
     *_RETAINED_SDK_INPUT_ITEMS,  # pyright: ignore[reportInvalidTypeForm]
 ]
@@ -272,9 +310,17 @@ class OpenAIResponsesCreateRequest(ExcludeNoneModel):
     optional parameters remain omitted from the payload.
     """
 
+    access_programs: Annotated[
+        AccessPrograms | None,
+        Field(description="Domain-specific access programs to use for this request."),
+    ] = None
     background: Annotated[
         bool | None,
         Field(description="Whether to run the model response in the background."),
+    ] = None
+    background_options: Annotated[
+        BackgroundOptions | None,
+        Field(description="Options for background execution on HTTP requests."),
     ] = None
     context_management: Annotated[
         list[ContextManagement] | None,
@@ -283,6 +329,10 @@ class OpenAIResponsesCreateRequest(ExcludeNoneModel):
     conversation: Annotated[
         Conversation | None,
         Field(description="The conversation that this response belongs to."),
+    ] = None
+    image: Annotated[
+        Image | None,
+        Field(description="Request level image options."),
     ] = None
     include: Annotated[
         list[ResponseIncludable] | None,
@@ -354,6 +404,10 @@ class OpenAIResponsesCreateRequest(ExcludeNoneModel):
     service_tier: Annotated[
         Literal["auto", "default", "flex", "scale", "priority", "fast"] | None,
         Field(description="The processing service tier for the request."),
+    ] = None
+    storage_routing: Annotated[
+        StorageRouting | None,
+        Field(description="Routing for customer-hosted PSP storage."),
     ] = None
     store: Annotated[
         bool | None,

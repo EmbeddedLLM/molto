@@ -55,14 +55,16 @@ The public `events()` wrapper owns error interception; do not override it. Clien
 
 Embedding clients inherit `BaseHTTPClient`, sharing transport and client ownership without artificial event methods. Keep translated request models, response models, and vectors in the separate embedding types. Native OpenAI embeddings return the SDK result directly. Cohere and VoyageAI clients build the same SDK response from validated vectors, without an intermediate model or unmapped provider fields. Preserve the SDK's omitted-encoding behavior and keep each provider's task fields on its own request model. Translated usage is the provider's input token count; a response without it fails validation. See the [embedding contract](../docs/embeddings/README.md).
 
+Rerank clients inherit `BaseRerankClient`, which shares the single-request transport of `BasePostClient` with the embedding clients. Cohere v2 Rerank is the public contract, and Molto owns its request and response models instead of depending on the Cohere SDK. Keep each route's request model a direct subclass of `BaseRerankRequest`, never of another route's model, so a typed body for another route raises `TypeError`. Register each `(provider, endpoint)` pair with a distinct client, as for embeddings. `VLLMRerankClient` subclasses the shared `RerankClient`, never `CohereRerankClient`, so it cannot inherit `COHERE_API_KEY`. A translated client rejects Cohere-only controls with `_check_translatable()` and builds its result with `_translated_response()`, which checks indices and sets only the fields the provider reported. Keep upstream order, raw scores, and ties; never normalize scores or break ties. Set `CONTEXT_LENGTH_PHRASE` only from a recorded provider message. See the [rerank contract](../docs/rerank/README.md).
+
 ## Error translation
 
 Follow the [error contract and recognition rules](../docs/errors.md):
 
 - Raise normalized errors from the original SDK exception in the upstream client's `_handle_error()`. Re-raise unknown errors unchanged.
-- Recognize upstream categories by error codes and SDK classes, without checking HTTP status. Retain message checks where generic SDK classes and error types cannot distinguish the category.
+- Recognize upstream categories by error codes and SDK classes, without checking HTTP status. Retain message checks where generic SDK classes and error types cannot distinguish the category. Match provider phrases on OpenAI-compatible routes against the error body, because the openai SDK message omits non-standard error fields.
 - Project HTTP errors by preserved status, retaining the upstream request, response, message, and body. On native routes, construct a fresh SDK exception; reusing the original cause would create a circular cause chain.
-- For recognized stream errors, pass the actual stream response to `_handle_error()` and retain it on the normalized cause. Project plain SDK `APIError`, not an HTTP status error.
+- For recognized stream errors, pass the actual stream response to `_handle_error()` and retain it on the normalized cause. When the SDK's credential-stripped `error.request` differs from the response's request, retain the SDK's `_error_response(response, error.request)` copy instead, which also strips followed redirect hops. Project plain SDK `APIError`, not an HTTP status error.
 - Only missing credentials may synthesize HTTP metadata: the upstream client supplies the intended request using SDK URL-joining behavior; the adapter supplies a `401` response. Keep the normalized response and body `None`. Other normalized errors without a response pass through unchanged.
 - Document new recognition rules and cover every applicable route with [cassette-backed SDK parity](../tests/cassettes/README.md#error-cassettes). Assert the outward class, message/body, full cause chain, and real transport metadata. For local credentials, compare real SDK failures and intended URLs, asserting the deliberate discrepancy and zero HTTP calls.
 
@@ -141,6 +143,8 @@ Keep raw content, summary text, and opaque reasoning state independent. Use `thi
 
 For complete Chat and Messages history parts, use raw content when present and otherwise use the summary. Stream only the first nonempty representation per part. Preserve signature replacement and attachment boundaries independently. See [Reasoning and signatures](../docs/conversational/reasoning.md).
 
+Redacted reasoning is a signature-only part with `Thinking.redacted` set. Emit its `extra_content.anthropic` marker on Responses output whenever the flag is set. In the Chat projection, emit each redacted block once as an indexed `redacted_thinking` entry of the `thought_parts` list under the `extra_content_namespace`, and keep it out of the signature state. When the message also has its own reasoning, emit one `thinking` entry at the position of that reasoning. Raise `ValueError` for an order that a Chat message cannot hold, instead of moving a block. Reject redacted reasoning there without a namespace. Reject it in the Chat and Responses request builders, because the payload is Anthropic state.
+
 Map prompt-cache intent according to the [shared cache policy](../docs/conversational/prompt-caching.md). Keep positional markers in `CacheBreakpoint` on supported content parts, and use `NormalizedRequest.iter_cache_breakpoints()` for shared traversal. OpenAI marker presence resolves omitted mode and lifetime to implicit and `30m`; Messages maps that lifetime to `1h` for blocks and automatic caching. Explicit mode preserves markers while omitting automatic caching. Anthropic block-only input selects explicit mode. OpenAI projects every explicit request or block lifetime as one request-wide `30m` TTL, preserving mode and marker positions. This rounds `5m` up but weakens the requested `1h` minimum and collapses mixed lifetimes. Leave an omitted lifetime unspecified unless another explicit lifetime supplies the shared TTL; do not synthesize retention to approximate a minimum lifetime. Document retention and pricing differences.
 
 Preserve the prefix ending at each marker. Keep marked system blocks separate; reject hoisting mid-conversation instructions when markers exist and marked Chat tool returns affected by image relocation. Validate Messages cache controls after projection: matching final explicit/automatic lifetimes and one-hour markers before five-minute markers. Forward all supported markers and leave breakpoint-count limits to the upstream. Reject Anthropic markers on outer tool-result, tool-use, thinking, and tool-definition objects without corresponding OpenAI parts. Responses assistant history must use `output_text` content, preserving markers and optional output-item IDs. OpenAI rejects assistant `input_text` content even though the SDK easy input-message schema permits it. Messages silently drops caller-defined keys without enabling caching, processes remaining options independently, and rejects retention policies.
@@ -198,15 +202,15 @@ If recorded fields fail validation against the pinned SDK, follow the [SDK schem
 Matched cross-protocol cassettes use:
 
 ```text
-tests/cassettes/matched/{scenario}/{provider}-{endpoint}-{mode}-{turn}.yaml
+tests/cassettes/conversational/matched/{scenario}/{provider}-{endpoint}-{mode}-{turn}.yaml
 ```
 
 Examples:
 
 ```text
-tests/cassettes/matched/simple_text/openai-responses-stream-00.yaml
-tests/cassettes/matched/simple_text/openai-chat_completions-stream-00.yaml
-tests/cassettes/matched/reasoning_raw/vllm-messages-stream-00.yaml
+tests/cassettes/conversational/matched/simple_text/openai-responses-stream-00.yaml
+tests/cassettes/conversational/matched/simple_text/openai-chat_completions-stream-00.yaml
+tests/cassettes/conversational/matched/reasoning_raw/vllm-messages-stream-00.yaml
 ```
 
 Matched cassettes represent semantically equivalent requests expressed in each protocol's native schema, not identical request bodies. When a behavior-changing setting has protocol-specific field names, include its equivalent in every matched request, even if some protocols make it optional. Retain fields required by a protocol; do not remove them merely because a counterpart protocol makes the equivalent optional. For example, match Anthropic `max_tokens` with Responses `max_output_tokens` and Chat Completions `max_completion_tokens`.
