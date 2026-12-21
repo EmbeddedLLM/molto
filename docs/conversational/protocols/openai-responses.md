@@ -156,6 +156,7 @@ The implemented normalized path accepts:
 - client-defined function tools, tool choice, parallel-call control, calls, successful results, and streamed JSON argument deltas.
 - `prompt_cache_key`, `prompt_cache_options`, `prompt_cache_retention`, and supported content-part `prompt_cache_breakpoint` markers.
 - model, streaming mode, output-token limit, reasoning effort, temperature, `top_p`, and `include_obfuscation` when the upstream protocol has an equivalent stream option.
+- within `reasoning`, only `effort` and `summary`. Other populated members, such as `mode`, `context`, and `experimental`, are rejected.
 - the behavior-neutral compatibility settings `include=["reasoning.encrypted_content"]`, `include=["web_search_call.action.sources"]`, and `store=false`, which are accepted and omitted from the translated upstream request.
 
 One user message remains one user message, and its ordered text and image parts remain ordered. Consecutive user messages are not merged by Molto, although an upstream provider or model renderer may combine them into one model-visible turn.
