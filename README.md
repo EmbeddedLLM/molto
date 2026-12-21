@@ -143,6 +143,20 @@ python -m pytest --cov=python/molto --cov-report=term-missing \
   --cov-report=xml:coverage.xml --junitxml=junit/pytest.xml
 ```
 
+## Release wheels
+
+Molto is distributed as wheels attached to [GitHub releases](https://github.com/EmbeddedLLM/molto/releases), not through PyPI. The `publish_wheel` job of the [CI workflow](.github/workflows/ci.yml) publishes one release for every push to `main`, after the offline replay suite passes for the pushed commit on every Python version. A commit that a newer merge supersedes still gets its own release, because a push to `main` does not cancel the CI run of an earlier push.
+
+The version is `<YYYYMMDD>.<N>`. The date is the UTC date on which the job reserves the version, and `N` starts at 1 and increases with each version reserved on that date. `N` follows the order of reservation, not the order of commits: when the CI runs of two pushes overlap, the later push can reserve the lower counter. The release tag is `wheel-<version>` and the wheel is `molto-<version>-py3-none-any.whl`. The job stamps the version only into its own checkout, so the committed `python/molto/version.py` keeps the version of an unreleased source checkout.
+
+Before publishing, the job installs the wheel into a clean environment and checks that `import molto` works and that the installed version is the release version. The release notes give the commit, the SHA-256 of the wheel, and a requirement line that pins the wheel by URL and hash:
+
+```text
+molto @ https://github.com/EmbeddedLLM/molto/releases/download/wheel-20261221.1/molto-20261221.1-py3-none-any.whl#sha256=<64 hex digits>
+```
+
+A published tag, release, or wheel is never replaced or deleted, because consumers pin the wheel by hash. When the job fails after it reserved a version, the tag stays without a published release, and a rerun reserves a new version, so that counter is skipped.
+
 ## OpenAI schema monitoring
 
 The [OpenAI OpenAPI compatibility workflow](.github/workflows/weekly-provider-tests.yml) runs weekly on Tuesdays at 09:00 UTC from the default branch. It compares a pinned OpenAPI snapshot against upstream `main` for Chat Completions and Responses. It needs no API credentials and makes no model requests.

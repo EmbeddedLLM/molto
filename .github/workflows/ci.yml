@@ -13,7 +13,11 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  # A pull request run cancels its predecessor.
+  # A push to main has its own group, so a newer merge never cancels its run:
+  # each push publishes its own wheel, and the publish_wheel job must not stop
+  # between reserving its release tag and uploading the wheel.
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 
 jobs:
@@ -89,3 +93,101 @@ jobs:
             git status --short -- tests/cassettes
             exit 1
           fi
+
+  # Publishes a wheel to a GitHub release for each push to main,
+  # after the offline replay suite passed for the pushed commit on every Python version.
+  publish_wheel:
+    name: Publish wheel
+    needs: offline_replay
+    if: github.event_name == 'push'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6.0.2
+        with:
+          # The steps below run the build backend and the dependencies of Molto,
+          # which must not find the write token of this job on disk.
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v9.0.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: pyproject.toml
+
+      - name: Set up Python
+        uses: actions/setup-python@v6.2.0
+        with:
+          python-version: "3.12"
+
+      - name: Reserve wheel version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The version is <YYYYMMDD>.<N>: the UTC date and a counter that starts at 1 each day.
+          # GitHub creates a tag atomically, so the run that creates wheel-<version> owns that version
+          # and concurrent runs never share one. The tag stays when a later step fails,
+          # so a version is never reused for a different build.
+          today="$(date --utc +%Y%m%d)"
+          counter=1
+          until gh api --silent --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+            -f "ref=refs/tags/wheel-$today.$counter" -f "sha=$GITHUB_SHA"; do
+            # Try the next counter only when this tag exists.
+            # After any other failure the lookup fails too, which stops the job.
+            gh api --silent "repos/$GITHUB_REPOSITORY/git/ref/tags/wheel-$today.$counter"
+            counter=$((counter + 1))
+          done
+          echo "Reserved wheel version $today.$counter"
+          echo "WHEEL_VERSION=$today.$counter" >> "$GITHUB_ENV"
+
+      - name: Build wheel
+        run: |
+          # Stamps the reserved version into this checkout only.
+          # The committed version.py keeps the version of an unreleased source checkout.
+          sed -i "s/^__version__ = .*/__version__ = \"$WHEEL_VERSION\"/" python/molto/version.py
+          uv build --wheel
+
+      - name: Check wheel in a clean environment
+        run: |
+          python -m venv "$RUNNER_TEMP/wheel-check"
+          uv pip install --python "$RUNNER_TEMP/wheel-check" "dist/molto-$WHEEL_VERSION-py3-none-any.whl"
+          "$RUNNER_TEMP/wheel-check/bin/python" - <<'PY'
+          import importlib.metadata
+          import os
+
+          import molto
+          from molto.version import __version__
+
+          installed = importlib.metadata.version("molto")
+          assert installed == __version__ == os.environ["WHEEL_VERSION"], (installed, __version__)
+          print(f"{molto.__name__} {installed} imports from the wheel")
+          PY
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          wheel="molto-$WHEEL_VERSION-py3-none-any.whl"
+          sha256="$(sha256sum "dist/$wheel")"
+          sha256="${sha256%% *}"
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/wheel-$WHEEL_VERSION/$wheel"
+          # Consumers pin the wheel by URL and hash, so a published tag, release, or asset
+          # is never replaced or deleted. The command fails when the tag already has a release,
+          # and --verify-tag makes it fail when the tag is missing,
+          # instead of creating the tag at the head of main.
+          gh release create "wheel-$WHEEL_VERSION" "dist/$wheel" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Molto $WHEEL_VERSION" --notes-file - <<EOF
+          Built from commit $GITHUB_SHA.
+
+          SHA-256: \`$sha256\`
+
+          Requirement line:
+
+          \`\`\`text
+          molto @ ${url}#sha256=${sha256}
+          \`\`\`
+          EOF
