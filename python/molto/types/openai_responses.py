@@ -77,6 +77,7 @@ from openai.types.responses.response_usage import InputTokensDetails, ResponseUs
 from openai.types.responses.response_user_input_content_param import (
     ResponseUserInputContentParam,
 )
+from openai.types.responses.service_tier import ServiceTier
 from openai.types.responses.tool_param import ToolParam
 from openai.types.shared.metadata import Metadata
 from openai.types.shared.reasoning import Reasoning
@@ -402,7 +403,7 @@ class OpenAIResponsesCreateRequest(ExcludeNoneModel):
         Field(description="A stable identifier for a user or application user."),
     ] = None
     service_tier: Annotated[
-        Literal["auto", "default", "flex", "scale", "priority", "fast"] | None,
+        ServiceTier,
         Field(description="The processing service tier for the request."),
     ] = None
     storage_routing: Annotated[
