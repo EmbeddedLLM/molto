@@ -281,6 +281,12 @@ _TIMESTAMP = "2026-12-21T00:00:00Z"
     ("additions", "history", "match"),
     [
         ({"service_tier": "ultrafast"}, [], r"request fields.*\['service_tier'\]"),
+        ({"reasoning": {"mode": "pro"}}, [], r"reasoning\.mode"),
+        (
+            {"reasoning": {"experimental": {"persistent": {"deadline": "24h"}}}},
+            [],
+            r"reasoning\.experimental",
+        ),
         ({"tools": [{"type": "clock"}]}, [], "Unsupported Responses tool type: clock"),
         (
             {},
@@ -319,6 +325,8 @@ _TIMESTAMP = "2026-12-21T00:00:00Z"
     ],
     ids=[
         "ultrafast",
+        "pro_mode",
+        "persistent_reasoning",
         "clock_tool",
         "clock_call",
         "clock_call_output",
@@ -329,10 +337,13 @@ _TIMESTAMP = "2026-12-21T00:00:00Z"
 async def test_translated_responses_reject_native_only_features(
     upstream: Protocol, additions: dict[str, Any], history: list[dict[str, Any]], match: str
 ) -> None:
-    """Ensures Ultrafast and persistent reasoning inputs fail before transport on translation.
+    """Ensures Ultrafast, Pro mode, and persistent reasoning inputs fail before transport.
 
+    Covers `service_tier`, `reasoning.mode`, `reasoning.experimental`, the `clock` tool,
+    and the `clock_call`, `clock_call_output`, `reasoning_deadline`, and `current_time_reminder` items.
     Neither Chat Completions nor Anthropic Messages has an equivalent field,
-    so translating them would silently drop the caller's tier, clock tool, or persistent reasoning state.
+    so translating them would silently drop the caller's tier, reasoning mode,
+    clock tool, or persistent reasoning state.
     """
     path = _matched_cassette_path("simple_text", "responses", "stream-00.yaml")
     body = deepcopy(_read_cassette(path)["request"]["body"]) | additions

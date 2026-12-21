@@ -403,7 +403,7 @@ class OpenAIResponsesCreateRequest(ExcludeNoneModel):
         Field(description="A stable identifier for a user or application user."),
     ] = None
     service_tier: Annotated[
-        ServiceTier,
+        ServiceTier | None,
         Field(description="The processing service tier for the request."),
     ] = None
     storage_routing: Annotated[
