@@ -351,7 +351,7 @@ Relevant test entry points and canonicalization helpers:
 - `tests/test_match_openai_cassette_events.py`, `tests/test_match_anthropic_cassette_events.py`, `tests/test_match_openai_cassette_responses.py`, and `tests/test_match_anthropic_cassette_responses.py` verify the matcher scripts against committed cassettes; and
 - `tests/utils/test_test_utils.py` covers the canonicalization helpers themselves.
 
-When a matcher changes an SSE payload discriminator, update the corresponding `event:` header as part of the same change. Keep JSON key order and whitespace stable unless the changed value requires reserialization; this keeps fixture diffs focused on intentional semantic alignment.
+When a matcher changes an SSE payload discriminator, update the corresponding `event:` header as part of the same change. Keep JSON key order and whitespace stable unless the changed value requires reserialization; this keeps fixture diffs focused on intentional semantic alignment. The event matchers reserialize a changed event with `molto.utils.io.json_dumps`, which writes compact JSON and spells floats as Python's `json` module does. A reserialized event therefore respells a small float without changing its value: a log probability recorded as `0.000046` becomes `4.6e-05`.
 
 ## Hosted reasoning continuation evidence
 

@@ -1,10 +1,12 @@
+import json
+import math
 from collections.abc import Iterable
 from typing import Any
 
-import orjson
 from anthropic import BaseModel as AnthropicModel
 from openai import BaseModel as OpenAIModel
 from pydantic import BaseModel
+from pydantic_core import from_json, to_jsonable_python
 
 from molto.types.base import ExcludeNoneModel
 from molto.utils.types import JSONInput, JSONOutput
@@ -34,12 +36,60 @@ def request_to_dict(body: ExcludeNoneModel | dict[str, Any]) -> dict[str, Any]:
     return convert(body)
 
 
-def json_loads(data: str) -> JSONOutput:
-    return orjson.loads(data)
+def json_loads(data: str | bytes) -> JSONOutput:
+    """Parses JSON text.
+
+    Args:
+        data (str | bytes): JSON text. Bytes must be UTF-8.
+
+    Returns:
+        data (JSONOutput): The parsed value. An integer of up to 4300 digits keeps every digit.
+
+    Raises:
+        ValueError: If the text is not valid JSON, nests deeper than `from_json` allows,
+            or contains a number outside the float range or an integer of more than 4300 digits.
+    """
+    if isinstance(data, str):
+        # `from_json` raises `TypeError` for a `str` that contains a lone surrogate.
+        # Encoding first raises `UnicodeEncodeError` instead, which is a `ValueError`,
+        # so callers see one exception type for every text that cannot be parsed.
+        data = data.encode()
+    value = from_json(data, allow_inf_nan=False, cache_strings=False)
+    # `allow_inf_nan=False` rejects only the `NaN` and `Infinity` tokens,
+    # so a number that overflows a float, such as `1e400`, still parses to `inf`.
+    # `json_dumps` and Molto's request models both serialize `inf` as `null`.
+    # Without this check, a translated request would replace such a tool argument with `null`.
+    pending = [value]
+    while pending:
+        item = pending.pop()
+        if isinstance(item, float) and not math.isfinite(item):
+            raise ValueError("JSON number is outside the float range.")
+        if isinstance(item, dict):
+            pending.extend(item.values())
+        elif isinstance(item, list):
+            pending.extend(item)
+    return value
 
 
 def json_dumps(data: JSONInput, **kwargs) -> str:
-    return orjson.dumps(data, **kwargs).decode("utf-8")
+    """Serializes data to compact JSON text.
+
+    Args:
+        data (JSONInput): The data. Non-finite floats are written as `null`.
+        **kwargs: Other keyword arguments to pass into `json.dumps`, such as `indent`.
+            `separators` and `ensure_ascii` are already set, and `default` is never called,
+            because `to_jsonable_python` converts the data or raises first.
+
+    Returns:
+        text (str): The JSON text, with non-ASCII characters left unescaped.
+    """
+    # `json.dumps` alone would write non-finite floats as `NaN` and `Infinity`, which are not JSON.
+    return json.dumps(
+        to_jsonable_python(data, inf_nan_mode="null"),
+        separators=(",", ":"),
+        ensure_ascii=False,
+        **kwargs,
+    )
 
 
 def read_json(path: str) -> JSONOutput:
@@ -52,7 +102,7 @@ def read_json(path: str) -> JSONOutput:
         data (JSONOutput): The data.
     """
     with open(path, "r", encoding="utf-8") as f:
-        return orjson.loads(f.read())
+        return json_loads(f.read())
 
 
 def read_yaml(path: str) -> JSONOutput:

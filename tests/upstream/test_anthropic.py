@@ -1673,6 +1673,26 @@ def test_client_projects_function_tools_and_tool_history_without_caller():
     }
 
 
+@pytest.mark.parametrize("arguments", ['{"value": 1e400}', '{"value": [-1e400]}'])
+def test_client_rejects_tool_arguments_outside_the_float_range(arguments):
+    """Ensures an overflowing number in tool arguments is rejected before transport.
+
+    It would otherwise parse to `inf`, which the request model serializes as `null`.
+    """
+    request = NormalizedRequest(
+        input=[
+            AssistantInput(
+                content=[ToolCall(tool_name="lookup", args=arguments, tool_call_id="call_1")]
+            )
+        ],
+        max_output_tokens=2048,
+        model="model",
+    )
+
+    with pytest.raises(ValueError, match="outside the float range"):
+        AnthropicMessagesClient._native_request(request)
+
+
 @pytest.mark.parametrize("tool_choice", ["required", FunctionToolChoice(name="First")])
 def test_client_rejects_required_tool_choice_without_tools(tool_choice):
     """Ensures required tool selection cannot be sent without tool definitions."""

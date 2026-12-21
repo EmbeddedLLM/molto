@@ -54,10 +54,14 @@ jobs:
 
       # Runs before the test extras are installed, because they can transitively
       # provide an undeclared runtime dependency (fastapi[standard] pulls in PyYAML).
+      # The last command fails if orjson is installed or importable.
+      # Molto dropped orjson because of CERT/CC VU#691395, and a core dependency
+      # that brings it back would stop consumers that ban it from installing Molto.
       - name: Check import with core dependencies only
         run: |
           uv pip install --system -e .
           python -c "import molto"
+          python -I -c "from importlib import metadata, util; assert 'orjson' not in {d.name.lower() for d in metadata.distributions()} and util.find_spec('orjson') is None, 'orjson present'"
 
       - name: Install package and test dependencies
         run: uv pip install --system -e ".[test]"

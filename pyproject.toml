@@ -90,6 +90,13 @@ classifiers = [
 # but openai 3.x depends on httpx2 instead, so httpx must be declared here.
 # The suite passes on 0.27.0 (pydantic-ai-slim's floor) through 0.29.0, the newest release,
 # and the <0.30 ceiling stops just above it.
+# pydantic-core: Molto imports it directly to parse and convert JSON (utils/io.py),
+# so it is declared here instead of relying on pydantic to install it.
+# Each pydantic release requires exactly one pydantic-core release,
+# so this window also limits which pydantic releases can be installed.
+# The floor, 2.41.5, is the release that pydantic 2.12.5 requires.
+# The suite passes on 2.41.5, 2.46.5 (pydantic 2.13.5), and 2.50.5 (pydantic 2.14.4),
+# the newest release, and the <2.51 ceiling stops just above it.
 # The test extra pins the exact versions the suite is developed against.
 dependencies = [
     "anthropic>=0.119.0,<0.124",
@@ -97,8 +104,8 @@ dependencies = [
     "loguru~=0.7",
     "openai>=3.67.0,<3.75",
     "opentelemetry-api>=1.36.0,<1.46",
-    "orjson~=3.11",
     "pydantic-ai-slim[retries]~=1.104.0",
+    "pydantic-core>=2.41.5,<2.51",
     "pydantic-settings~=2.13.1",
     "pydantic>=2.12.5",
     "uuid-utils~=0.14.1",
