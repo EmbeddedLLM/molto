@@ -42,13 +42,16 @@ def test_every_request_is_a_valid_responses_body(monkeypatch):
     """Ensures each body, including the persistent history turn, validates as a Responses request."""
     response = Response.model_construct(status="completed", output=PERSISTENT_OUTPUT)
     sent = _fake_send(monkeypatch, response)
-    for call in driver.calls("key", driver.SCENARIOS).values():
+    planned = driver.calls("key", driver.SCENARIOS)
+    for call in planned.values():
         call("http://proxy.invalid")
-    assert len(sent) == 8
+    # One request per planned cassette, including both persistent turns in each mode.
+    assert len(sent) == len(planned)
     sdk_params = TypeAdapter(ResponseCreateParamsNonStreaming)
     for body in sent:
         OpenAIResponsesCreateRequest.model_validate(body)
         sdk_params.validate_python(body)
+    # User messages carry no `type`, so the first prompt and the follow-up are `None`.
     history_types = [item.get("type") for item in sent[-1]["input"]]
     assert history_types == [None, "reasoning_deadline", "clock_call", "clock_call_output", None]
 

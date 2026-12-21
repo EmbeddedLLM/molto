@@ -44,6 +44,7 @@ _REQUEST_MODELS = {
     "messages": AnthropicMessagesCreateRequest,
 }
 _TRANSLATED_ROUTES = tuple(permutations(PROTOCOLS, 2))
+_TIMESTAMP = "2026-12-21T00:00:00Z"
 
 
 def _first_message(body: dict[str, Any], protocol: Protocol) -> dict[str, Any]:
@@ -271,9 +272,6 @@ async def test_translated_requests_reject_unknown_top_level_fields(
                 body=body, endpoint=upstream, api_key="test-api-key"
             )
     assert not requests
-
-
-_TIMESTAMP = "2026-12-21T00:00:00Z"
 
 
 @pytest.mark.parametrize("upstream", ["chat/completions", "messages"])

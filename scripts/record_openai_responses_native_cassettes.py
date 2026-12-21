@@ -47,10 +47,17 @@ TARGET = "https://api.openai.com"
 TIMEOUT = 600
 MODES = ("non_stream", "stream")
 
-# The guide says Ultrafast for GPT-6 Astra and GPT-6.1 Sol "is available to all API users".
+# Model and request choices follow these OpenAI guides:
+# - Ultrafast: https://developers.openai.com/api/docs/guides/ultrafast-mode
+# - Reasoning: https://developers.openai.com/api/docs/guides/reasoning
+# - Persistent reasoning: https://developers.openai.com/api/docs/guides/persistent-reasoning
+
+# The Ultrafast guide says Ultrafast for GPT-6 Astra and GPT-6.1 Sol
+# "is available to all API users".
 # GPT-6.1 Sol is chosen because the reasoning guide documents its default effort (`medium`).
 ULTRAFAST_MODEL = "gpt-6.1-sol"
-# The reasoning guide's Pro mode example uses this model with `effort: "medium"`.
+# The Pro mode example in the reasoning guide's "Reasoning mode" section
+# uses this model with `effort: "medium"`.
 PRO_MODEL = "gpt-6.2-sol"
 # The persistent reasoning guide names only this model.
 PERSISTENT_MODEL = "gpt-6.3-astra"
@@ -59,9 +66,9 @@ PERSISTENT_SETTINGS: dict[str, Any] = {
     "model": PERSISTENT_MODEL,
     # Persistent reasoning requires `reasoning.effort` to be omitted or null.
     "reasoning": {"experimental": {"persistent": {"deadline": "24h"}}},
-    # The guide asks continuations to repeat the original `reasoning` and `tools`.
+    # The persistent reasoning guide asks continuations to repeat the original `reasoning` and `tools`.
     "tools": [{"type": "clock"}],
-    # The guide's stateless continuation, which appends the output to the input,
+    # Its stateless continuation, which appends the output to the input,
     # requires `store: false` and encrypted reasoning from the first request.
     "store": False,
     "include": ["reasoning.encrypted_content"],
