@@ -186,7 +186,7 @@ Service-tier labels are not portable across providers: native passthrough preser
 | OpenAI Chat Completions | `default`                           |
 | Anthropic Messages      | `standard` in `message_start.usage` |
 
-Request `service_tier` is not forwarded across protocols. Anthropic request values and response values also use different vocabularies and must not be treated as direct aliases.
+Request `service_tier` is not forwarded across protocols: translated routes reject it with `UnsupportedInput`, including the Responses-only `ultrafast` tier. Anthropic request values and response values also use different vocabularies and must not be treated as direct aliases.
 
 ### Termination
 

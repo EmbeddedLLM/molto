@@ -121,6 +121,8 @@ Neither native result path crosses the normalized representation. The stream ret
 
 Native passthrough forwards `include` and `store` unchanged. Their behavior-neutral treatment described below applies only when Responses is translated to Chat Completions or Messages.
 
+Native passthrough also forwards Ultrafast (`service_tier: "ultrafast"`), Pro mode (`reasoning.mode: "pro"`), and persistent reasoning (`reasoning.experimental.persistent`, the hosted `clock` tool, and the `reasoning_deadline`, `current_time_reminder`, `clock_call`, and `clock_call_output` items), with [recorded parity coverage](../../../tests/cassettes/README.md#native-only-feature-recordings) for each. `OpenAIResponsesCreateRequest.service_tier` uses the SDK `ServiceTier` type, so typed requests also accept `ultrafast`. Translated routes reject any `service_tier`, the `clock` tool, and these four item types with `UnsupportedInput` before sending a request.
+
 Unknown top-level body properties reach the SDK through `extra_body`; explicit caller `extra_body` overrides take precedence. Molto's own `extra_content.anthropic` extensions for search and [redacted reasoning](#redacted-reasoning) are forwarded unchanged, like any other property, and the provider decides whether to accept them. See the [shared input policy](../README.md#cross-protocol-contract) for model serialization and null handling.
 
 Native Responses transport yields the parsed SDK event. Missing or null `input_tokens_details.cache_write_tokens` remains unknown. An explicit zero remains zero.
@@ -359,7 +361,7 @@ For strict validation of a complete response body, `molto.types.openai_responses
 
 Chat maps prompt, completion, cache, and reasoning counts directly to these meanings. Messages input totals combine uncached input, cache creation, and cache reads before projection. Source-only audio, prediction, cache TTL, inference geography, and server-tool usage are not synthesized.
 
-All translated Responses results report `service_tier="default"`. The source tier can remain normalized metadata, but tier vocabularies are not treated as portable. Native Responses passthrough preserves the provider value. Request service tier is not forwarded across protocols.
+All translated Responses results report `service_tier="default"`. The source tier can remain normalized metadata, but tier vocabularies are not treated as portable. Native Responses passthrough preserves the provider value. Translated routes reject any request `service_tier`, including `ultrafast`, with `UnsupportedInput` instead of forwarding it.
 
 Termination projection is:
 
