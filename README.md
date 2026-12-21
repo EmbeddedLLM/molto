@@ -139,7 +139,8 @@ CI runs the offline replay suite on multiple Python versions and posts a coverag
 After installing `.[test]`, generate the same reports locally with:
 
 ```bash
-python -m pytest --cov=python/molto --cov-report=term-missing \
+molto_dir="$(python -c 'import molto; print(molto.__path__[0])')"
+python -m pytest --cov="$molto_dir" --cov-report=term-missing \
   --cov-report=xml:coverage.xml --junitxml=junit/pytest.xml
 ```
 

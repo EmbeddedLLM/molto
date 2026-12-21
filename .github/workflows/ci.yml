@@ -56,18 +56,20 @@ jobs:
       # provide an undeclared runtime dependency (fastapi[standard] pulls in PyYAML).
       - name: Check import with core dependencies only
         run: |
-          uv pip install --system -e .
+          uv pip install --system .
           python -c "import molto"
 
       - name: Install package and test dependencies
-        run: uv pip install --system -e ".[test]"
+        run: uv pip install --system ".[test]"
 
       - name: Inspect pip packages
         run: uv pip list --system
 
       - name: Run tests
         run: |
-          python -m pytest --cov=python/molto --cov-report=term-missing \
+          # Use the installed directory so XML filenames stay relative to python/molto/ in PR comments.
+          molto_dir="$(python -c 'import molto; print(molto.__path__[0])')"
+          python -m pytest --cov="$molto_dir" --cov-report=term-missing \
             --cov-report=xml:coverage.xml --junitxml=junit/pytest.xml
 
       - name: Pytest coverage comment
