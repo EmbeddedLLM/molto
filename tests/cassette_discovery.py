@@ -55,6 +55,9 @@ NATIVE_SCENARIO_PROTOCOLS: dict[str, tuple[LLMEndpoint, ...]] = {
     "web_search_tool_options": ("responses",),
     "web_search_api_source": ("responses",),
     "conversation_id": ("responses",),
+    "service_tier_ultrafast": ("responses",),
+    "reasoning_mode_pro": ("responses",),
+    "persistent_reasoning": ("responses",),
     # Focused tests replay these as the Messages upstream of translated routes.
     "redacted_thinking": ("messages",),
     "redacted_thinking_search": ("messages",),

@@ -311,8 +311,20 @@ _TIMESTAMP = "2026-12-21T00:00:00Z"
             ],
             "Unsupported Responses input type: reasoning_deadline",
         ),
+        (
+            {},
+            [{"type": "current_time_reminder", "id": "ctr_1", "current_time": _TIMESTAMP}],
+            "Unsupported Responses input type: current_time_reminder",
+        ),
     ],
-    ids=["ultrafast", "clock_tool", "clock_call", "clock_call_output", "reasoning_deadline"],
+    ids=[
+        "ultrafast",
+        "clock_tool",
+        "clock_call",
+        "clock_call_output",
+        "reasoning_deadline",
+        "current_time_reminder",
+    ],
 )
 async def test_translated_responses_reject_native_only_features(
     upstream: Protocol, additions: dict[str, Any], history: list[dict[str, Any]], match: str
@@ -320,7 +332,7 @@ async def test_translated_responses_reject_native_only_features(
     """Ensures Ultrafast and persistent reasoning inputs fail before transport on translation.
 
     Neither Chat Completions nor Anthropic Messages has an equivalent field,
-    so translating them would silently drop the caller's tier, clock tool, or deadline state.
+    so translating them would silently drop the caller's tier, clock tool, or persistent reasoning state.
     """
     path = _matched_cassette_path("simple_text", "responses", "stream-00.yaml")
     body = deepcopy(_read_cassette(path)["request"]["body"]) | additions

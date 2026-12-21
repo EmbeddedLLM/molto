@@ -1096,6 +1096,58 @@ async def test_native_responses_required_tool_choice_returns_a_function_call(mod
     assert isinstance(json_loads(call.arguments), dict)
 
 
+@pytest.mark.parametrize("mode", ["stream", "non_stream"])
+async def test_native_responses_ultrafast_service_tier_is_echoed(mode: Mode) -> None:
+    """Ensures a native Responses Ultrafast request is forwarded and served on that tier."""
+    body, response = await _native_result("service_tier_ultrafast", "responses", mode)
+    assert response.service_tier == body["service_tier"] == "ultrafast"
+    assert response.status == "completed"
+
+
+@pytest.mark.parametrize("mode", ["stream", "non_stream"])
+async def test_native_responses_pro_mode_is_echoed(mode: Mode) -> None:
+    """Ensures a native Responses Pro mode request is forwarded and echoed with its effort."""
+    body, response = await _native_result("reasoning_mode_pro", "responses", mode)
+    assert response.reasoning.mode == body["reasoning"]["mode"] == "pro"
+    assert response.reasoning.effort == body["reasoning"]["effort"]
+    assert response.status == "completed"
+
+
+@pytest.mark.parametrize("mode", ["stream", "non_stream"])
+def test_native_responses_persistent_reasoning_replays_its_items_as_history(mode: Mode) -> None:
+    """Ensures the recorded persistent reasoning items are accepted back as history.
+
+    Each turn returns a deadline, time reminders, and a hosted clock call and its output.
+    The first turn also returns encrypted reasoning; the streamed second turn returned none.
+    The second turn sends the first turn's input and output back unchanged,
+    and OpenAI accepted it. The generic native runners replay both turns
+    through Molto with exact request-body and SDK parity checks.
+    """
+    conversation = select_conversation(
+        NATIVE_CONVERSATIONS, "persistent_reasoning", "responses", mode
+    )
+    first_path, second_path = conversation.paths
+    first, second = (_read_cassette(path) for path in conversation.paths)
+    first_output = _completed_responses_body(first_path)["output"]
+    for output in (first_output, _completed_responses_body(second_path)["output"]):
+        assert {
+            "reasoning_deadline",
+            "current_time_reminder",
+            "clock_call",
+            "clock_call_output",
+            "message",
+        } <= {item["type"] for item in output}
+        (call,) = [item for item in output if item["type"] == "clock_call"]
+        (call_output,) = [item for item in output if item["type"] == "clock_call_output"]
+        assert call_output["call_id"] == call["call_id"]
+    (reasoning,) = [item for item in first_output if item["type"] == "reasoning"]
+    assert reasoning["encrypted_content"]
+    first_input = first["request"]["body"]["input"]
+    *history, follow_up = second["request"]["body"]["input"]
+    assert history == [*first_input, *first_output]
+    assert follow_up["role"] == "user"
+
+
 def _assert_matched_response(
     response: BaseModel,
     downstream: Protocol,
