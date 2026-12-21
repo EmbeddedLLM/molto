@@ -2,9 +2,18 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
 from pydantic import BaseModel
 
-from molto.utils.io import dump_yaml, dumps_sse, load_sse, read_json, read_yaml
+from molto.utils.io import (
+    dump_yaml,
+    dumps_sse,
+    json_dumps,
+    json_loads,
+    load_sse,
+    read_json,
+    read_yaml,
+)
 
 # U+201D encodes to UTF-8 bytes E2 80 9D; 0x9D is undefined in cp1252, so this
 # text crashes any read that falls back to the Windows default encoding.
@@ -15,6 +24,21 @@ class ExampleEvent(BaseModel):
     type: str
     detail: str | None = None
     sequence_number: int = 0
+
+
+def test_json_tool_arguments_preserve_compact_unicode_and_nulls():
+    """Ensures tool input remains compact UTF-8 JSON, including non-finite values encoded as null."""
+    text = json_dumps({"city": "Zürich", "values": [float("nan"), float("inf")]})
+    assert text == '{"city":"Zürich","values":[null,null]}'
+    for data in (text, text.encode(), bytearray(text.encode())):
+        assert json_loads(data) == {"city": "Zürich", "values": [None, None]}
+
+
+@pytest.mark.parametrize("data", [b'{"n":NaN}', b'{"n":Infinity}', b'{"n":', rb'"\ud800"'])
+def test_json_loads_rejects_invalid_tool_arguments(data):
+    """Ensures malformed tool arguments fail before they reach the provider."""
+    with pytest.raises(ValueError):
+        json_loads(data)
 
 
 def test_load_sse_joins_data_lines_and_ignores_other_fields():

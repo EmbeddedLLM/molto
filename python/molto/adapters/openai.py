@@ -615,7 +615,12 @@ class OpenAIResponsesAdapter(
                     request.prompt_cache_options,
                     request.prompt_cache_retention,
                 ),
-                reasoning=request.reasoning,
+                # `from_attributes=True` would read only `effort` and `summary` from the SDK object,
+                # silently dropping `mode`, `context`, and other members.
+                # Validating a dict lets `extra="forbid"` reject them.
+                reasoning=request.reasoning.model_dump(exclude_none=True)
+                if request.reasoning is not None
+                else None,
                 stream=request.stream,
                 stream_options=request.stream_options,
                 temperature=request.temperature,

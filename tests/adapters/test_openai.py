@@ -15,6 +15,7 @@ from molto.types.normalized import (
     PartEndEvent,
     PartStartEvent,
     PromptCache,
+    Reasoning,
     ResponseEndEvent,
     ResponseStartEvent,
     SystemPrompt,
@@ -378,6 +379,49 @@ def test_responses_adapter_rejects_untranslated_include_values():
 
     with pytest.raises(UnsupportedInput, match=r"include values.*message.output_text.logprobs"):
         OpenAIResponsesAdapter(_CAPABILITIES).normalize_request(request)
+
+
+@pytest.mark.parametrize(
+    ("member", "value"),
+    [
+        ("mode", "pro"),
+        ("context", "all_turns"),
+        ("generate_summary", "auto"),
+        ("experimental", {"persistent": {"deadline": "24h"}}),
+        ("unknown_member", True),
+    ],
+)
+def test_responses_adapter_rejects_untranslated_reasoning_members(member, value):
+    """Ensures populated reasoning members without a normalized equivalent are rejected.
+
+    Guards against a Pro or persistent request silently running as ordinary reasoning.
+    """
+    request = OpenAIResponsesCreateRequest(
+        input="Hello", model="m", reasoning={"effort": "high", member: value}
+    )
+
+    with pytest.raises(UnsupportedInput, match=member):
+        OpenAIResponsesAdapter(_CAPABILITIES).normalize_request(request)
+
+
+def test_responses_adapter_translates_reasoning_effort_and_summary_ignoring_nulls():
+    """Ensures effort and summary are translated while null untranslated members are omitted."""
+    request = OpenAIResponsesCreateRequest(
+        input="Hello",
+        model="m",
+        reasoning={
+            "effort": "high",
+            "summary": "auto",
+            "mode": None,
+            "context": None,
+            "generate_summary": None,
+            "experimental": None,
+        },
+    )
+
+    normalized = OpenAIResponsesAdapter(_CAPABILITIES).normalize_request(request)
+
+    assert normalized.reasoning == Reasoning(effort="high", summary="auto")
 
 
 @pytest.mark.parametrize(
