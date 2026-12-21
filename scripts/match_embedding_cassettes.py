@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Align a Cohere or VoyageAI embedding cassette with its OpenAI Embeddings counterpart.
+"""Align a Cohere, VoyageAI, Infinity, or vLLM embedding cassette with its OpenAI counterpart.
 
 The OpenAI cassette is canonical. Independently generated models never return the same
 vectors or token counts, so this script copies the representable values from the OpenAI
@@ -61,6 +61,17 @@ def match_embedding_cassette(cassette: dict[str, Any], openai: dict[str, Any]) -
         billed["input_tokens"] = tokens
         if "text_tokens" in billed:
             billed["text_tokens"] = tokens
+    elif set(request) == set(reference_request):
+        # Infinity and vLLM receive the OpenAI request unchanged and answer in its shape.
+        # Engine-only fields, such as vLLM's `id`, `created`, and `completion_tokens`,
+        # stay as recorded.
+        _check(request == reference_request, "Engine request differs.")
+        items = sorted(response["data"], key=lambda item: item["index"])
+        for item, vector in zip(items, vectors, strict=True):
+            item["embedding"] = vector
+        response["model"] = reference["model"]
+        response["usage"]["prompt_tokens"] = tokens
+        response["usage"]["total_tokens"] = tokens
     else:
         _check(request["input"] == reference_request["input"], "Voyage input differs.")
         _check(
@@ -81,7 +92,7 @@ def match_embedding_cassette(cassette: dict[str, Any], openai: dict[str, Any]) -
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("cassette", type=Path, help="Cohere or VoyageAI cassette to align.")
+    parser.add_argument("cassette", type=Path, help="Provider cassette to align.")
     parser.add_argument("openai_cassette", type=Path, help="Canonical OpenAI cassette.")
     parser.add_argument("--output", type=Path, help="Write to a different YAML file.")
     return parser
