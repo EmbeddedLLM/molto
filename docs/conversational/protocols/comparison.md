@@ -1,6 +1,6 @@
 # Cross-protocol comparison
 
-This guide collects the side-by-side views across the conversational protocols: boundaries and ordering, request/output formats, role placement, and provider/model-renderer behavior. It is a comparison lens over the per-protocol contracts, not an independent source of truth. For routing, the normalized representation, parity classes, termination, usage, and service-tier policy, see the [conversational overview](../README.md). For protocol-specific wire contracts see the [Responses](openai-responses.md), [Chat Completions](openai-chat-completions.md), and [Anthropic Messages](anthropic-messages.md) guides.
+This guide collects the side-by-side views across the conversational protocols: boundaries and ordering, request/output formats, role placement, and provider/model-renderer behavior. It is a comparison lens over the per-protocol contracts, not an independent source of truth. For routing, the normalized representation, parity classes, termination, usage, and service-tier policy, see the [conversational overview](../README.md). For protocol-specific wire contracts, see the [Responses](openai-responses.md), [Chat Completions](openai-chat-completions.md), and [Anthropic Messages](anthropic-messages.md) guides.
 
 ## Boundaries and ordering
 

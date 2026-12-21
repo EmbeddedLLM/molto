@@ -45,7 +45,7 @@ async def test_raw_history_preserves_signatures_on_the_wire(provider, endpoint, 
     cassette_protocol = endpoint.replace("/", "_")
     recording = read_yaml(
         Path(__file__).parents[1]
-        / f"cassettes/matched/simple_text/openai-{cassette_protocol}-stream-00.yaml"
+        / f"cassettes/conversational/matched/simple_text/openai-{cassette_protocol}-stream-00.yaml"
     )
     requests = []
 
@@ -102,7 +102,8 @@ async def test_openrouter_variants_keep_the_model_reasoning_label(model, summary
     sending `reasoning_text` where `openai/o3` sends `summary_text`.
     """
     recording = read_yaml(
-        Path(__file__).parents[1] / "cassettes/matched/simple_text/openai-responses-stream-00.yaml"
+        Path(__file__).parents[1]
+        / "cassettes/conversational/matched/simple_text/openai-responses-stream-00.yaml"
     )
     requests = []
 

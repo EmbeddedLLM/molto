@@ -7,7 +7,6 @@ from typing import Any, ClassVar, NoReturn
 from httpx import URL, AsyncClient, Headers, Request
 from openai import APIStatusError, AsyncOpenAI, OpenAIError, omit
 from openai import AuthenticationError as OpenAIAuthenticationError
-from openai import BadRequestError as OpenAIBadRequestError
 from openai import NotFoundError as OpenAINotFoundError
 from openai.types import Embedding
 from openai.types.create_embedding_response import Usage
@@ -31,6 +30,13 @@ from molto.types.normalized import (
 from molto.types.openai_embeddings import (
     BaseEmbeddingsCreateRequest,
     OpenAIEmbeddingsResponse,
+)
+from molto.types.rerank import (
+    BaseRerankRequest,
+    RerankBilledUnits,
+    RerankMeta,
+    RerankResponse,
+    RerankResult,
 )
 
 
@@ -60,6 +66,11 @@ class BaseHTTPClient:
         self._extra_headers = extra_headers
         self.response_headers = Headers()
 
+    @classmethod
+    def resolve_base_url(cls, base_url: str | None) -> str:
+        """Return the HTTP destination for `base_url`, defaulting to the client's native URL."""
+        return base_url or cls.DEFAULT_BASE_URL
+
     def _capture_response_headers(self, headers: Headers) -> None:
         self.response_headers.clear()
         self.response_headers.update(headers)
@@ -86,7 +97,7 @@ class BaseHTTPClient:
             raise OpenAIError(f"Missing credentials. Set {self.REQUIRED_API_KEY} or pass api_key.")
         return AsyncOpenAI(
             api_key=self._api_key,
-            base_url=self._base_url or self.DEFAULT_BASE_URL,
+            base_url=self.resolve_base_url(self._base_url),
             default_headers={
                 # Preserve Molto's explicit credential boundary instead of merging
                 # OpenAI account settings from the SDK's environment variables.
@@ -103,7 +114,7 @@ class BaseHTTPClient:
         # this unsent request supplies its intended URL for our synthetic 401 response.
         # HTTP and stream errors retain their real requests instead. Match SDK path
         # appending here, including custom base prefixes and trailing slashes.
-        base_url = URL(self._base_url or self.DEFAULT_BASE_URL)
+        base_url = URL(self.resolve_base_url(self._base_url))
         raw_path = base_url.raw_path
         if not raw_path.endswith(b"/"):
             raw_path += b"/"
@@ -229,18 +240,21 @@ class BaseLLMClient[
         raise NotImplementedError
 
 
-class BaseEmbeddingsClient(BaseHTTPClient):
-    """Embedding transport, error normalization, and output checks."""
+class BasePostClient(BaseHTTPClient):
+    """One JSON request and one JSON response: credentials, transport, and error normalization."""
 
     PATH: str
-    # Cohere and VoyageAI send no error code for an input over the context limit.
-    # A phrase from a recorded 400 message identifies it, as on Anthropic Messages.
-    # If the provider changes the wording, the error stays a plain `BadRequestError`.
+    # Some providers send no `context_length_exceeded` code for an input over the context limit.
+    # A phrase from a recorded error message identifies it, as on Anthropic Messages.
+    # The phrase is matched against the whole body because openai 3.x builds
+    # `error.message` only from an `error.message` or `message` field,
+    # which Voyage AI's `detail` and Infinity's string `error` are not.
+    # If the provider changes the wording, the error keeps no normalized cause.
     CONTEXT_LENGTH_PHRASE: ClassVar[str | None] = None
 
     def _sdk_client(self) -> AsyncOpenAI:
         if not self._api_key:
-            error = OpenAIError("Missing credentials. Supply an embedding provider API key.")
+            error = OpenAIError("Missing credentials. Supply a provider API key.")
             raise AuthenticationError(
                 str(error),
                 response=None,
@@ -254,9 +268,7 @@ class BaseEmbeddingsClient(BaseHTTPClient):
             error_type = None
             phrase = self.CONTEXT_LENGTH_PHRASE
             if error.code == "context_length_exceeded" or (
-                phrase is not None
-                and isinstance(error, OpenAIBadRequestError)
-                and phrase in error.message
+                phrase is not None and phrase in str(error.body)
             ):
                 error_type = ContextLengthExceededError
             elif error.code == "model_not_found":
@@ -271,16 +283,70 @@ class BaseEmbeddingsClient(BaseHTTPClient):
                 ) from error
         raise error
 
-    async def _post(self, body: dict[str, Any]) -> dict[str, Any]:
+    async def _post(self, body: dict[str, Any]) -> Any:
+        """Send one JSON request and return the parsed JSON body for the caller to validate.
+
+        The body may be any JSON value, such as Infinity's bare rerank array.
+        """
         try:
             return await self._sdk_client().post(
                 self.PATH,
                 body=body,
-                cast_to=dict[str, Any],
+                cast_to=object,
                 options={"headers": self._extra_headers or {}},
             )
         except Exception as error:
             self._handle_error(error)
+
+
+class BaseRerankClient(BasePostClient):
+    """Rerank output checks."""
+
+    @staticmethod
+    def _check_indices(results: list[RerankResult], document_count: int | None) -> None:
+        """Reject duplicate or out-of-range indices, which would score the wrong document.
+
+        `None` means Molto cannot count the documents, so only the upper bound is skipped.
+        """
+        indices = [item.index for item in results]
+        limit = float("inf") if document_count is None else document_count
+        if len(set(indices)) != len(indices) or not all(0 <= index < limit for index in indices):
+            raise ValueError("Rerank response indices do not match the requested documents.")
+
+    @staticmethod
+    def _check_translatable(request: BaseRerankRequest) -> None:
+        """Reject Cohere-only controls, which another provider would silently ignore."""
+        for name in ("max_tokens_per_doc", "relevant_spans", "priority"):
+            if getattr(request, name) is not None:
+                raise UnsupportedInput(f"{name} has no equivalent on this rerank route.")
+
+    def _translated_response(
+        self,
+        results: list[RerankResult],
+        *,
+        count: int,
+        model: str | None = None,
+        tokens: int | None = None,
+    ) -> RerankResponse:
+        """Build the Cohere v2 result from a translated provider's ranked results and usage.
+
+        The provider's token count is billed input, so it becomes `billed_units.input_tokens`.
+        A provider that reports no usage gets no `meta`.
+        The `model` is returned as an extension, as on the native vLLM route,
+        unless it is `None` because the provider does not identify its model.
+        """
+        self._check_indices(results, count)
+        # Only the fields the provider reported are set, as when parsing a native response.
+        fields: dict[str, Any] = {"results": results}
+        if tokens is not None:
+            fields["meta"] = RerankMeta(billed_units=RerankBilledUnits(input_tokens=tokens))
+        if model is not None:
+            fields["model"] = model
+        return RerankResponse(**fields)
+
+
+class BaseEmbeddingsClient(BasePostClient):
+    """Embedding output checks and the translated OpenAI embedding response."""
 
     @staticmethod
     def _check_indices(vectors: list[EmbeddingVector], count: int) -> None:

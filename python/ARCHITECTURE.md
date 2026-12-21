@@ -6,6 +6,8 @@ Molto is an LLM protocol translation library and the facade for its public coord
 
 `Molto.embeddings()` accepts an OpenAI embeddings request and returns an OpenAI SDK `CreateEmbeddingResponse`. Its separate non-streaming path supports dense embeddings through OpenAI-compatible, Cohere v2, and VoyageAI protocols. Each supported embedding `(provider, endpoint)` pair selects its own class from `upstream/registry.py`. OpenAI, Infinity, and vLLM subclass the shared `EmbeddingsClient`. Infinity and vLLM require an explicit destination through their client classes and do not inherit OpenAI's credential name; Cohere and VoyageAI keep their protocol-specific clients. The registry also defines the accepted routes, so provider selection never switches protocols. The [embedding matrix](../docs/embeddings/README.md) distinguishes implemented routes, faithful live recordings, and the engine tests that have no recordings.
 
+`Molto.rerank()` accepts a Cohere v2 Rerank request and returns Molto's `RerankResponse`, which has the Cohere v2 Rerank response shape. Its non-streaming path supports Cohere and vLLM natively and translates to VoyageAI, Jina AI, and Infinity, with one registered client per `(provider, endpoint)` pair. See [Reranking](#reranking) for the design and the [rerank matrix](../docs/rerank/README.md) for the recorded evidence.
+
 Three conversational upstream endpoints are implemented:
 
 - `responses`: native Responses passthrough or cross-protocol translation through Responses;
@@ -127,6 +129,10 @@ Adapters and upstream clients do not depend on each other. Protocol-specific coo
 
 Upstream clients normalize recognized SDK failures as `APIException`; downstream adapters project them into their SDK namespace. Both native and translated routes use this pipeline for streaming and non-streaming requests. See [Errors](../docs/errors.md) for recognition rules, status mappings, and special cases.
 
+## Instrumentation
+
+The coordinator owns spans: only `core.py` creates and ends them, while adapters, normalizers, and upstream clients stay telemetry-free. Telemetry never influences routing or translation. `_traced` in `core.py` starts one span per coordinator call, and `MoltoStream` ends it for streams. The coordinators pass upstream output through `observe` and a `SpanRecorder` (`utils/telemetry.py`), which only read it to add end attributes and the `molto.first_token` event. `record_safely` logs and drops a recording failure, so telemetry never fails a call. The [observability contract](../docs/conversational/observability.md) defines the span and its rules.
+
 ## Embeddings
 
 Embedding routes have their own `EmbeddingEndpoint` and `EmbeddingProvider` types, separate from the conversational `LLMEndpoint` and `LLMProvider`. `embeddings` selects the OpenAI wire protocol; `cohere/embed` selects Cohere v2 Embed; `voyage/embeddings` selects VoyageAI's embedding protocol. These names select protocols, not literal URL paths. The coordinator selects a client from the embedding provider/protocol registry and rejects unregistered pairs with `ValueError`, as on conversational routes. Infinity and vLLM clients require explicit destinations. It never infers protocol support from a URL or switches endpoints.
@@ -135,7 +141,7 @@ Embedding routes have their own `EmbeddingEndpoint` and `EmbeddingProvider` type
 
 The native `embeddings` route follows the conversational native routes. A dictionary body is not validated by Molto: unknown top-level properties travel through the SDK's `extra_body`, explicit nulls stay, and the SDK and provider own validation. Translated routes validate the body with their strict request model, which rejects unknown fields so that no option disappears silently. Extra body fields remain request-scoped upstream transport options, applied after projection under the restrictions in the embedding guide.
 
-`BaseHTTPClient` owns the shared HTTP transport configuration, SDK construction, and URL joining. It also holds each client's `REQUEST_MODEL` and splits a native body into SDK parameters and `extra_body`. Conversational `BaseLLMClient` adds `ClientCapabilities` and event lifecycle methods. `BaseEmbeddingsClient`, also in `upstream/base.py`, adds embedding credentials, error normalization, the generic `post()` transport, and the shared output checks, without implementing artificial streams. As on the conversational routes, each protocol and provider has its own module: `EmbeddingsClient` and `OpenAIEmbeddingsClient` are in `openai.py`, `VLLMEmbeddingsClient` is in `vllm.py`, and `infinity.py`, `cohere.py`, and `voyageai.py` hold the other clients. Every SDK wrapper borrows the facade's HTTP client; only `Molto.aclose()` closes it.
+`BaseHTTPClient` owns the shared HTTP transport configuration, SDK construction, and URL joining. It also holds each client's `REQUEST_MODEL` and splits a native body into SDK parameters and `extra_body`. Conversational `BaseLLMClient` adds `ClientCapabilities` and event lifecycle methods. `BasePostClient`, also in `upstream/base.py`, adds credentials, error normalization, and the generic `_post()` transport for operations with one JSON request and one JSON response, without implementing artificial streams. `BaseEmbeddingsClient` extends it with the shared embedding output checks. As on the conversational routes, each protocol and provider has its own module: `EmbeddingsClient` and `OpenAIEmbeddingsClient` are in `openai.py`, `VLLMEmbeddingsClient` is in `vllm.py`, and `infinity.py`, `cohere.py`, and `voyageai.py` hold the other clients. Every SDK wrapper borrows the facade's HTTP client; only `Molto.aclose()` closes it.
 
 The native embedding client delegates to `AsyncOpenAI.embeddings.create()` and returns its parsed response directly. In particular, omission of `encoding_format` remains omitted at the method boundary, allowing the SDK to request base64 and decode it to float32 values. Explicit base64 remains a string. Native indices, order, usage, model identity, and provider extensions remain intact. The SDK builds its models without validation, so the client validates each item as an `EmbeddingVector` and requires distinct indices from zero. It does not compare the count or dimensions with the request, because `extra_body` may replace them.
 
@@ -144,6 +150,14 @@ Cohere and VoyageAI clients construct their own wire requests and reuse the SDK'
 Embedding clients normalize recognized failures as `APIException`, like the conversational clients. Embeddings have no adapter because their request and response are already in OpenAI form, so the coordinator itself calls `raise_openai_error()` from `adapters/openai.py`, the projection that the OpenAI adapters use.
 
 This path does not tokenize, truncate, split batches, pool vectors, or emulate asynchronous provider jobs. Multimodal inputs, contextual groups, sparse outputs, quantized vectors, and multiple vectors per input are outside the declared dense text contract. The request models cannot express them, and output validation rejects results that are not one dense vector per item. Molto does not inspect `extra_body` for them. It introduces no conversational IR fields or events.
+
+## Reranking
+
+Rerank routes have their own `RerankEndpoint` and `RerankProvider` types and a `RERANK_CLIENTS` registry, separate from the conversational and embedding ones. OpenAI has no rerank API, so the canonical protocol is Cohere v2 Rerank: `rerank` selects it. `Molto.rerank()` and `Molto.embeddings()` share one private coordinator, `_post_route()`, because every provider difference lives in the clients. It rejects unregistered pairs with `ValueError`, accepts a dictionary or the client's `REQUEST_MODEL`, and projects errors with `raise_openai_error()`.
+
+`BaseRerankRequest` tracks the pinned Cohere SDK's `ClientV2.rerank` body parameters, with string documents only. Molto owns `RerankResponse` instead of aliasing the Cohere SDK, which is not a runtime dependency. The `test` extra pins `cohere==7.3.2` so that the matched rerank tests parse their reference with the SDK. Like the Cohere SDK models, the response models keep unmodeled fields, so native provider extensions survive.
+
+`BaseRerankClient` extends `BasePostClient` with the rerank index check: indices must be distinct, non-negative, and within the documents when Molto can count them. Results keep the upstream order, raw scores, and ties. `RerankClient` in `cohere.py` is the shared Cohere v2 wire implementation. It merges `extra_body` into the native body itself and sends it through `AsyncOpenAI.post()`. `CohereRerankClient` adds `COHERE_API_KEY`, and `VLLMRerankClient` in `vllm.py` requires an explicit destination and names no key. Translated clients, `VoyageAIRerankClient`, `JinaRerankClient` in `jina.py`, and `InfinityRerankClient` in `infinity.py`, implement `response()`: `_check_translatable()` rejects Cohere-only controls, and `_translated_response()` checks indices and maps provider usage to `meta.billed_units.input_tokens`. `InfinityRerankClient` also requires scores sorted from highest to lowest, then applies `top_n` itself, because Infinity has no top-N field. `BasePostClient._post()` returns any JSON value, such as Infinity's bare result array, for the caller to validate.
 
 ## Orchestration facade and coordinators
 
@@ -208,7 +222,7 @@ The bypass is intentional. Normalizing a request and response that already use t
 
 Coordinator request bodies are dictionaries or the corresponding Molto request model; callers must serialize custom Pydantic models to dictionaries themselves. Molto retains native request dictionaries without protocol-model validation, preserving unknown properties, nested extensions, and explicit nulls. Molto request models use their normal `model_dump()` behavior, omitting unset and `None` fields without recovering extras discarded by serialization. SDK models nested in native request dictionaries retain SDK serialization. The SDK and upstream provider own validation, and the SDK owns native output models. SDK-local argument errors may occur before HTTP and pass through unchanged unless covered by the error translation contract. Recognized failures still cross the IR on both streaming and non-streaming native paths: the upstream client normalizes the error and the downstream adapter re-projects it, giving native passthrough the same error cause chain as a translated route.
 
-Native passthrough applies this rule to Molto's own `extra_content.anthropic` search-history extension too: native Responses forwards it unchanged, and the provider decides whether to accept it.
+Native passthrough applies this rule to Molto's own `extra_content.anthropic` extensions for search history and redacted reasoning too: native Responses forwards them unchanged, and the provider decides whether to accept them.
 
 The Chat Completions path follows the same shape through `Molto.chat_completions(endpoint="chat/completions")` and `OpenAIChatCompletionsClient.native_events()`. The SDK consumes `[DONE]` as a transport terminator, and Molto exposes the yielded `ChatCompletionChunk` models directly without duplicating SDK validation work.
 
@@ -279,7 +293,7 @@ OpenAIChatCompletionsAdapter.project_events()
 ChatCompletionChunk SDK stream
 ```
 
-Chat accepts `reasoning` and `reasoning_content`. Its selected field name, `extra_content_namespace`, and raw/summary classification are independent settings. The namespace selects where both the thought marker and signatures are read and written. Responses always uses explicit wire labels. See [Reasoning and signatures](../docs/conversational/reasoning.md).
+Chat accepts `reasoning` and `reasoning_content`. Its selected field name, `extra_content_namespace`, and raw/summary classification are independent settings. The namespace selects where the thought marker, signatures, and redacted thinking payloads are read and written. Responses always uses explicit wire labels. See [Reasoning and signatures](../docs/conversational/reasoning.md).
 
 ## Normalized request model
 
@@ -343,6 +357,8 @@ ResponseEndEvent
 
 `FinalResultEvent` is also part of the union for future result handling.
 
+A translated stream always ends with `ResponseEndEvent` or an exception. When the native stream closes before its terminal event (Messages `message_stop`, a Responses completed or incomplete event, or a Chat finish reason), the upstream client raises `ValueError` instead of ending the normalized stream early. This applies to non-streaming translated calls as well, because they consume the same upstream stream.
+
 For the text, reasoning, and function-tool paths:
 
 - `ResponseStartEvent` carries the upstream response ID, creation time, model, and service tier;
@@ -361,6 +377,8 @@ Chat does not expose an end marker for each indexed tool call. Molto treats call
 
 Opaque reasoning state is represented as snapshots, not text. `Thinking.signature` carries the state observed at part start or part end, and `ThinkingDelta.signature_delta` replaces the prior snapshot instead of appending to it. Empty Responses `encrypted_content` normalizes to no signature and does not produce a signature delta. Responses exposes three encrypted snapshots for a reasoning item (`output_item.added`, `output_item.done`, and terminal response output), while Messages exposes only a thinking-block start signature and a later signature delta. Molto preserves the first two by mapping `added` to part start and `done` to the replacement delta; a translated terminal Responses item reuses the `done` snapshot rather than buffering the stream to reproduce a third ciphertext.
 
+`Thinking.redacted` marks reasoning that the provider withheld. Such a part has no content or summary, and `signature` holds its opaque payload. The Anthropic client sets it for a `redacted_thinking` block, which arrives complete at its start and has no deltas, and restores that block type from it when building request history. A `thinking` block with empty text and a signature stays unmarked, so both block types keep their own wire form on replay.
+
 Service-tier labels are retained as upstream metadata, but target protocols do not share one vocabulary. Translated Anthropic Messages responses therefore use the target default `standard`, while translated Responses and Chat Completions responses use `default`. Native passthrough remains untouched.
 
 The normalized termination reason maps shared semantics explicitly: normal completion, output limits, stop sequences, tool calls, content filtering, pauses, refusals, context-window exhaustion, and unknown incomplete causes. Responses `response.incomplete` with missing or null `incomplete_details`, or a missing or null `reason`, becomes `unknown`; explicit reasons remain unchanged. Unknown maps to Responses incomplete with null details, Messages `end_turn`, or Chat `stop`. A genuine Messages-source pause remains `pause` and maps to Messages `pause_turn`, Responses incomplete with null details, or Chat `length`; the latter is a documented approximation for unfinished generation. A reason-less Responses incomplete cannot identify a hosted-search pause, so Messages and Chat callers lose that continuation hint. Other reasons without a target representation retain their documented normal-completion coercions.
@@ -371,7 +389,7 @@ The normalized termination reason maps shared semantics explicitly: normal compl
 
 `SearchCall` and `SearchResult` use the existing part lifecycle and link by call identity. They are assistant history/output parts. An unfinished call may have no result, and a search error does not determine overall termination. Responses folds a call and result into one item; Messages emits separate server-tool blocks.
 
-A Chat projection with signed reasoning requires an `extra_content_namespace`, including during hosted search. Search declarations and transport overrides do not select this namespace.
+A Chat projection with signed reasoning requires an `extra_content_namespace`, including during hosted search. Redacted reasoning requires the namespace too. It travels in its own ordered `thought_parts` list, because the signature field holds one string and no block type, and a Chat message has no block order. The projection raises `ValueError` for a redacted block in a position that the message cannot hold, such as after text or a tool call. Search declarations and transport overrides do not select this namespace.
 
 `TextOutput.citations` holds `WebCitation` ranges local to each text part. `CitationDelta` adds attribution, and the final snapshot is authoritative. Citation buffering belongs to the Messages adapter, exposed by the `Molto.messages()` argument `citation_policy`, which accepts `"buffer"`, `"auto"`, or `"drop"`. With Responses upstream, the default `"drop"` streams text and discards attribution; `"buffer"` waits for every text part's completed snapshot, including uncited text, before splitting it at citation boundaries. `"auto"` buffers when the normalized request declares hosted search or carries search calls, search results, or text with citations in its history; otherwise text streams and unexpected citations are dropped. The coordinator selects `"drop"` for Chat upstream regardless of the requested policy, preserving immediate text streaming and chunk boundaries because Chat normalization discards annotations. The policy never changes request construction or native passthrough. The Responses normalizer and Messages projector buffer unresolved search parts in start order, allowing ordinary parts to stream when they reach the front. No upstream client predicts citation buffering, and opaque extensions cannot influence it. The `"auto"` policy inspects only the normalized request; callers supplying search context only through `extra_body` must explicitly select `"buffer"` for attribution. Projection assigns output indices because parts can expand or disappear.
 
@@ -380,6 +398,8 @@ The [hosted-search contract](../docs/conversational/web-search.md) defines suppo
 The Responses downstream boundary optionally emits typed `extra_content.anthropic` on search sources and URL citations, retaining opaque source content and citation state already held in the IR. The adapter emits the extension whenever the IR holds that state, which in practice only Anthropic produces. Molto does not restrict metadata-bearing history to Anthropic: native Responses forwards it unchanged, translated Messages restores the state for any provider, and the provider decides whether to accept it. Translated Chat rejects all search history before transport. Local history schemas validate the extension eagerly and the adapter restores its existing IR fields. Shared Responses conversion helpers default to standard fields so OpenAI upstream projection does not receive the extension. No conversation store or additional normalized state container is involved.
 
 Translated Messages request construction forwards encrypted source content and citation indices unchanged. It substitutes `"N/A"` only where the IR has no value, because the Messages schema requires both fields. Molto does not validate this state for any provider. Anthropic rejects placeholder state with an `invalid_request_error` that names the field.
+
+The same boundary marks redacted reasoning. A Responses reasoning item carries the opaque payload in `encrypted_content`, which cannot show that the source was a `redacted_thinking` block. The adapter therefore adds `extra_content.anthropic.type = "redacted_thinking"` to the item whenever `Thinking.redacted` is set, and restores `Thinking.redacted` from it in request history. Molto does not restrict this marker to Anthropic either.
 
 ## Response collection
 
@@ -489,10 +509,10 @@ Closure propagates through the complete translated pipeline: adapter wrappers cl
 
 Tests are playback-only. Normal runs must never record or rewrite cassettes.
 
-Matched cross-protocol fixtures use a scenario-first layout under `tests/cassettes/matched/{scenario}/`. The [full scenario listing](../tests/cassettes/README.md#matched-cassettes) lives in the cassette README; this section only illustrates the layout:
+Matched cross-protocol fixtures use a scenario-first layout under `tests/cassettes/conversational/matched/{scenario}/`. The [full scenario listing](../tests/cassettes/README.md#matched-cassettes) lives in the cassette README; this section only illustrates the layout:
 
 ```text
-tests/cassettes/matched/
+tests/cassettes/conversational/matched/
   simple_text/
     anthropic-messages-stream-00.yaml
     openai-chat_completions-stream-00.yaml
@@ -510,7 +530,7 @@ tests/cassettes/matched/
 The naming pattern is:
 
 ```text
-tests/cassettes/matched/{scenario}/{provider}-{endpoint}-{mode}-{turn}.yaml
+tests/cassettes/conversational/matched/{scenario}/{provider}-{endpoint}-{mode}-{turn}.yaml
 ```
 
 Each fixture is canonical for its own downstream protocol. Matched pairs preserve source-backed values and aligned delta boundaries so translation can be compared deterministically. Responses-only output metadata remains valid native fixture data even when Chat Completions cannot reproduce it. In particular, Chat has no assistant-message `phase` equivalent, so translated event comparison omits that field instead of inferring it from reasoning or text position.

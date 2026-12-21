@@ -1,0 +1,342 @@
+filename: 2026-12-15-01a278e1-b488-79a1-a162-0f7ac50f5b76
+request:
+  body:
+    max_tokens: 4096
+    messages:
+    - content:
+      - text: 'Search the web once for the height of the Hallgrimskirkja church tower
+          in metres. After the search, think step by step about whether the sources
+          agree on the height. Give the height in one sentence. Then end your answer
+          with this exact string on its own line: ANTHROPIC_MAGIC_STRING_TRIGGER_REDACTED_THINKING_46C9A13E193C177646C7398A98432ECCCE4C1253D5E2D82641AC0E52CC2876CB'
+        type: text
+      role: user
+    - content:
+      - data: EpECCqsBCBQYAipAIlSymjmYLJolwXtOleHf6/8k0TSC737g6LJJTx3JGV98qm0SClg6koph6gB88k6xx8fEjcfm+KB4uqzOsE6PhDIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdT8g9kG4AEBEgxxohCwBZ3FOGpV7L8aDFpFA355UdLKF/mx2yIwucamQN/qg7z53hblnugIM24IX14FE3Z0U0fmjOCMIzKYGqLzZC7I0zbj2gkLuFAaKhPlGHDd+0ZcLtUVfklCcICc/y9VGAE=
+        type: redacted_thinking
+      - data: EpkCCqsBCBQYAipAjEgCQGIspN4sN6IyRxwDvZBci4QQyaDSoUQSfrWwauOvFrWuxcEj6FEwq54zwW3y+m2BHWzn7Cznfhkq4Cy4/DIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdT8g9kG4AEBEgzhuGqnTD0lVv3pMPkaDCyEbo+4asIR6aNcdSIwXnrFq/syEsSKp9LlvhVH2aRG2IFi/EFOeXvkFXYQttKIE9x4EDaHH7+jfk0xWmLWKhuBzyIBsTZTtuT13lloEf1XYZ3mviUJJcH0DwgYAQ==
+        type: redacted_thinking
+      - data: EpoCCqsBCBQYAipATZVuh/CPYGsHMEI8cmuAF7ZmhtDySJwHzzPekEua/PzhDvYmb3b2td/s5TfhVLBwvhPTcxtwP040sLqve41UFjIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdT8g9kG4AEBEgytcGzuGfIOHIERJd8aDNtDkNnSEs7MJNHJ4CIw7lRlWDtRRkKfuS5bKt5yKFhJZOcbWigRVhRlm8zZNOzPMl1s15MjEKNTAn5uv1JvKhwqerf5LjeR5rtbyYO8N+c+jq8d7uPgHkD58S8hGAE=
+        type: redacted_thinking
+      - data: Eo8CCqsBCBQYAipACZ3TjcJGDhk37NsmL6eSh5gqb8zox2+9jZJA1+19tsrlWUtAvIOyhtpnYlbicCl+yn9yVy7vECj030fGSawKPzIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdT8g9kG4AEBEgy5rSK7LQ+XVDoBtxUaDHVWM4xp8mijuaU9syIwTai99zYVx1Xuzr5bOIvSuDnD/vb6pma9q5VSVEfCv40psGx+VSOJrLRg4XGPY6UHKhEzApK0C1focRttlET6nSdkfRgB
+        type: redacted_thinking
+      - data: EpgCCqsBCBQYAipAzun60OAWWcHaYzFxf9c4uQNBC3lu+jtddER020fDhHjgL6ZhTTnb7Gt6TBJlRZbsqcKz+nYxHrOzcDV6OSUBnzIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdT8g9kG4AEBEgz74C4idcuuqSHGttEaDCtjco83hn9FGcWtmiIwtLNb0BCgKklgI1EfKS5mTF34BW/QntgARQuRGV0RBVNXGU5UFSlY6g72A5Hb/nE+Khqkn4uOJTcHnslrJjS6WjM1PYpm78SpoBxr/RgB
+        type: redacted_thinking
+      - data: EpACCqsBCBQYAipAo8Y22ml66hZAgiuhQ0+T9OLFQzuIT7sHw94pl79OV5otl8wsh4KnXHm/9xZPPbkwMdoV27wQs8Ypcrdgr5aWsTIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdT8g9kG4AEBEgxqx0mBOWanZSt6CLUaDAGRy40PG/Y2GCFGeSIwxuWdPEcQSAVK7U0GcI4WCS5V0aS3cE5bqgm754twdcAkN5yNPJukdU2W08NNnT3MKhISer5ZAu+W7kI4CsB68fIZsZAYAQ==
+        type: redacted_thinking
+      - data: EpgCCqsBCBQYAipAwHUAZ+Vg5xZnFeZA9Uc7OYjjtR9S+o9nDadKIPm465+EK945CdP3Xp5lZytzfdBRZSz9s2cggIvig7bSS+O36DIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdT8g9kG4AEBEgzhb6N6tMp+rqWfnwwaDCPeTHolpdsBs2YVASIwBdJnhTfuF5a0/L05+Ahw8KnrMy6wMEW6wWZ8iYVyCp2chGrtPwvtnOmn3DSSJNz2KhrqvuJRYR52ksC1iC2jOgLSuFZCr2IW62eCtRgB
+        type: redacted_thinking
+      - data: Eo8CCqsBCBQYAipA6WLwqxfhKZ79wGwPHqx9HPOnbqDqPCQaOEPBX9nryt5KpNpia0gzkxJi8qWov/DULMxWaQTvTmqGpbPVBWQ9ADIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdT8g9kG4AEBEgzf0ZQnWelnV0pnf7MaDJvbfm8zOy2lxTSOoyIwdo+mV6uBVDKgJgYnMFouZzzaDy/a6vQR729y8xqD/1Un2RuQMbqx4lV8Cl24kD/sKhEtEk5LkJUCS2sQYlh7osI5kRgB
+        type: redacted_thinking
+      - data: Eo8CCqsBCBQYAipA6WLwqxfhKZ79wGwPHqx9HPOnbqDqPCQaOEPBX9nryt5KpNpia0gzkxJi8qWov/DULMxWaQTvTmqGpbPVBWQ9ADIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdT8g9kG4AEBEgwTDTO6RUaxKLakyQUaDEkcLl2m40hwXB561yIwVV6szEbde0OjtfNiGUXQ5HMDtC4BLZtWeVRBRP3OxtuF5BXpkYCPnv51bMZ0QjxTKhF/CYwSg2+xXFurKFpCLJsAIRgB
+        type: redacted_thinking
+      - data: EpACCqsBCBQYAipAI9pogpyuFQmj1+IUGpH+R//28QfwJ678V0PeQ59G56GIFVi87aQO4yiDkDi9UipyJh5sq4vi9eZutV2HdZAA1zIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdT8g9kG4AEBEgwGxwymTjah0VAg6SoaDFpH0f8VeMJ63xI8MyIwmvmi4Mu10IVUK1VpUbR8gI35GeI8PE0j3vsHIqKu8Kcs/IvDT9ykZbCOarT6UcS+KhLiy+gzxgdhMPqGD1GN8mYFhwwYAQ==
+        type: redacted_thinking
+      - data: EpUCCqsBCBQYAipAyK5DezBXcj0+PZdUEjnL+0GjLgadBVYWa/9zUQ7uGVxXIgqYrhy85TH0D0J1BxSqOX0UnnKrQEaOTNZ+S9KoAjIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdT8g9kG4AEBEgzJJgz/cYjyfKG4XfIaDDV008BmNUtXLqPD/CIw5n2okW8JDqJBxffvvMhdeB1GvD5N1zlMkBhZ435/xVDb4nq49xwKoPuQdFiJ56BdKhcKQ3TwcLa/L7RP6iKiTm8U7DmcK8ZqBBgB
+        type: redacted_thinking
+      - data: EpYCCqsBCBQYAipA8CB/UnLz3zKaME9v2XRjELxlBL4DNLlo/rMMTANPJuf8EFxrOAXGRkxwY5RoKw6h5of2EpbHb3zjcvaGFIxCrjIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdT8g9kG4AEBEgw3Rnt6uUk/q1yocicaDAXppK4Rr1Dfa14yhiIw+XlfznKuKj/mvvw0uxzfQ1FRVscRDMs623LzdpbNi3fHBL1J+aOYfZ8ZBGilto0hKhhdJQrX7dpiwD1tu66zWlhHTsTBozsAo6cYAQ==
+        type: redacted_thinking
+      - data: Ep4CCqsBCBQYAipA/r2U/Ndvzd4W+qHsonbfUKp7ERAF9IdQzI9In5w5CFPr1cGIaEnxU51evpOYmZoAe8UvoPd+Whm1910kuSLWpzIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdX8g9kG4AEBEgxndWvkbuQc+Jo2qwAaDCEeDUy8hIXL+gJu4CIwngeSgjNc3rx3QcUVFVpaPZ+shVQO8gOxSrboF93urfumnR+daEDYEXHT30mRaPzoKiBWmUA02Z3VWx1a9aRn3LuYzU0GGyEmBAjom6PzpeMU9hgB
+        type: redacted_thinking
+      - data: EpYCCqsBCBQYAipAjZ3k7gGWa6+r2dOpv+96qsNudSsnM7e+wrxglk0v1fLNXx9Ou3GiOwSqq7TfAdS3fFgtf8SeWommZD+s0es4HzIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdX8g9kG4AEBEgynihBtQFEn5fDSDg4aDBgcVjfmtuh3Xmpi6SIwUm+0bJSt6BtLWNjlZG1J5niikThKmNGSpXdQRlhG1GAxLtR944SXxILklz5XpCycKhjPm4SKB7fz+Gh1cI7/c9MlLxuXeyW9KZkYAQ==
+        type: redacted_thinking
+      - data: EpUCCqsBCBQYAipASVgUdKUB2rCxGffKjdQvoUNa2gd0Py8kYrqRPq0t02qzLOCPU7FbWlzJLsNFVyIbfVZjcRum8LB0dtTdAE685jIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdX8g9kG4AEBEgz4Ei/snuBtVfiit5YaDKozuKw3j4KmJQaYyCIwpxDQNMzG4bx2cp/E6m5QvRfoOw+ggxfnzFXUySHccQrPdKgnVF3iDuNMeqAI0aR1KhcJcbrSt5+9Xt3i2DKenCxcCEiJSjA5fRgB
+        type: redacted_thinking
+      - data: EpYCCqsBCBQYAipAiGVsFVhlBrtJFrllaGc9glSENZJ+Np/XlOY7Ikfqo50eLmVqPGiywEEd7QkwIn2lxIXR5EI4ElEur+asb6KAwTIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdX8g9kG4AEBEgyEPoQoEEWZhcR+Px0aDMqKvBTgBpMNgAxwhyIwN5+VGVcjG/rrXrQ9fAgWueSydVlcPT55RPOyU5HHdDuPvDXThwHNYq/wzIsPT8fbKhifyVbFBZZnRZp5tmzPiGpB5FU8UCMs5ZoYAQ==
+        type: redacted_thinking
+      - data: EpoCCqsBCBQYAipADStRqGj99ypNfG8QkfI/8Nv9XnO9I+C5ukY8U3RN9PZXraW73dqGm/XkhDBLWUYMW4SKAGujZJN2rjXQC06WjDIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdX8g9kG4AEBEgxGXeEmXqoyIdPO/+oaDFZCJBBdjqXF+onvWiIwOBfA0Pn3t6MOzGi8EvSnMbjHLArq9wdSOjcLdvfzSm3Jkt4hE07LPRK/cgClgav5KhzfW/sr15boM8TwYqmTwxVP2HbehJnGsaxD+DMJGAE=
+        type: redacted_thinking
+      - data: EpsCCqsBCBQYAipASzXCwsxQXUAUpw9GP6iCMGcxJllmlkat6U4NU5Q27/R4Edn7wdq4V90ipUQwOjY+LS0aScb2PrBJqbNTErzOITIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdX8g9kG4AEBEgz6FYJbnaRqqOxTl0UaDC3ygcW+5cCtS7bzVSIwE6+WLYw1Z9NvlwM+yKr++/0tn0AzOtX91QV8AQgC0eG/U+rw5AL+DllRKXBMBw6RKh3+nAu66j0y462kHoX3fjNMjIo3ONgQi6KECHFggxgB
+        type: redacted_thinking
+      - data: EpICCqsBCBQYAipAoUAvhzoru/c87SNOXX8DX1JttPC5idtPjyOpPj0scmn1XQ+LE39RWad+RxC1m8rpHyoFRbVNqEDjIdHQFP+2oTIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdX8g9kG4AEBEgxUnCVUADOtLmaF540aDA5Ao3ZR1i/ieyde1CIwqacEWHkN8IDIOHHXO1I4R5bV19wd6DoPoN3g6yC5vGzn4v3CxKKGxSz5WlljYuMPKhRS/AonDTsawunBYa/U3BznXxm0eRgB
+        type: redacted_thinking
+      - data: Eo8CCqsBCBQYAipA+T3Fx+RPIfQqwAZ+ZSjKci/vmrSHzJ74LLRtgwyjCjTQ0lzKxs5mVsR6woY1jBKL+SnIsqEWLfUbMV9iZ6jxXzIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdX8g9kG4AEBEgzkwB4w5WcKXLgGfikaDP4Rj6EgBAX7F6h9gyIwDRfopSz/cAd0gg5RuLHpl86ve1MK4Pt4jyE+Lxqh1+bLRUQPv75EAfj7n35Grxs5KhGADNlRhYCg3+3sQoIF6GisZBgB
+        type: redacted_thinking
+      - data: EpYCCqsBCBQYAipAhRrvLhHIRVz/Z4fREOB6Zw6kofQFI+9f1vTPTL+A9oyZ/i+KZ1zwPxUU6s2tqUZ/nr/EN+1B8cRZ8Br20X4BNzIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdX8g9kG4AEBEgxkNaY5dFY1Oa/GGI0aDFvDVCzPKfoOLnp1FiIwpE40BBtTiijenYNb3aISuNe/YnDhUwWVPe/y1F/AtL0aBqENknbgS6hrawRw7TF8Khi4e2q6D1aQEyCpELW4ZMvwjbmR1OUx5E8YAQ==
+        type: redacted_thinking
+      - data: EpQCCqsBCBQYAipAMzhkXPWbHuoFQGOuMSOv65TSmC14eSXIJ9ImH5oTLWp/6qYMQMFywioocIXQG5TYtT5lXAu7iMoqdhrBdw2bbzIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdX8g9kG4AEBEgymJSvIct98I7Y2S/IaDPu7s7J3gTmecOl5dyIwqc/GZ8lZlSstHDE7PpOjzZNw7HcyVrKzjVt/HRfAvUNk+ELzKMgunwq2UOBO/MIlKhYG8ZUTk9RYw9vNmc/kzN4mllXun9pwGAE=
+        type: redacted_thinking
+      - data: EpECCqsBCBQYAipAfYKDM3LO+eh5JbJeIlh9qXzokm6tkokAAFyYCpSxCRWaQKUYbg2TyhL2bayzw7kiCUz3hMQSvlra8wjrVyY0fjIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdX8g9kG4AEBEgyUS5cIXLS/WqXWv/AaDFdlG6W4cL0X1irQRCIwLHiWRj3agNJGVJeqPbdyc+h8KW3PmhgYJgU6slxI6vpoVlRuU0FYBhm1+vD29kK7KhPozzcO0qJBQlbrTJgFkBr9GSvCGAE=
+        type: redacted_thinking
+      - data: EpgCCqsBCBQYAipArQKC/wTFxleU5M+GYJ1up9W8t+6781XSTqnbTDUxNeVQyz1nOrYlZEdsEMbwaJ03wFZX9ffr8a9OnOHVfg+M4zIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdX8g9kG4AEBEgwzIfOyB+8hMo1XWlcaDJ/qDfIGMrvCEQOFHSIwHavLdPtamkzj9T/xnzAZDCINEvqCvXmITinzI75/DR7UeEc1WgfxeNKQ260eMizwKhomdqg/tmr+ZWLSvk0IPPTSE5JQStYcBZ+AwBgB
+        type: redacted_thinking
+      - data: Eo8CCqsBCBQYAipAiTRWId1y8yZYZpyDh/FaBZ5wG/hlagfhl2G/N4lD0fJRxvDSC0ZouNy5yqugQZNZB3qOR9zCu7wk0SDvAU/m5DIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdX8g9kG4AEBEgwKWI8wvZb/I5QF5DcaDCok3DrgLbigWwWBiCIwkleYinu3zMlx9I1Ou42MTq5WiDoTqC7vN8WSK7Fb6tspy1AQ2k2WkF/gOkKrS9J2KhHrOEzVyCcHbV+IIRPO/aURzRgB
+        type: redacted_thinking
+      - data: EpkCCqsBCBQYAipAIklLrhcYXLLE2hWiuLgadOP8YdNbu4Is17ob/bs1q0JDMrD93hnz/u2bcYtWPkiuDonRXCx0jVSLmE5Q8RJ4LzIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdX8g9kG4AEBEgx4S8F0BcBprsOSxq8aDM0MmI0j/1nESI01HCIwxVQ4XQjSLeXoOZQhszpnIcxg+KypokYiU65KIx/jEZxHfU7KwX9chfLrjjw7DUceKhu+b2ExDKNRrLOcKBnRiaQnINq+DVdtvv+oqwIYAQ==
+        type: redacted_thinking
+      - data: Eo8CCqsBCBQYAipAinIqzrLOHa2Hw3/nliXkkAtSKd3EZFoqS6TzlDZj1XLRrHYUg0Q0KozK4rmRnnRpDGLmTheGLakupI6MkoukyDIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdX8g9kG4AEBEgzR0W7E7itXIMw4Mk8aDFC9es7FSuGEB1235CIwVtkmYti2wakOER6gs+h7n5JNLz6GNxXYVoH9bdZ2tOgORFr2qFqiRQ7pTRoCJjFoKhH/JEh1M1y2aKvffaVARg8KwxgB
+        type: redacted_thinking
+      - data: EpgCCqsBCBQYAipAsJoO7jQRZtglLewHdW62NqLfqcw63XppVYIDgEm4z8LBE89MyYSIStm7TwaPq3sliapBH25UeL6deC8ocxh8RTIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdX8g9kG4AEBEgwYRpQlk54nSGUZD+oaDEdbn+NdBBfL9xt1KSIwia3sjhakqmZrz4kNoVcZsKMUZ4qD1aVchI+5RJ+BAHVOKF3vb7Tt8ul4CpRLhhfLKhrSbsQHPGOYtwo8+2Bv2xdAfsjyy1phOe+UhhgB
+        type: redacted_thinking
+      - data: EpkCCqsBCBQYAipAsyX25qnerQuec9VfMKNBJn5GZ44CWfXmgqCIIDWbQBQY5IFAVsdG4EqtVa/IBuJZmtC8LzT9c3ZlRbhpLm0LnTIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdX8g9kG4AEBEgxR8pue1aBWw4cYABwaDCK9Aw1zOLzvKzYVlCIwnFArLN6AvI685ipEGbR94qJDSBMg2Vb8DhvRBUHzSN9rFThGn8aqrqsZjPlJWhXgKhvIFq+Hr2kEvAd+PbX9Hb61l6TG/eVx8MNydIAYAQ==
+        type: redacted_thinking
+      - data: EpQCCqsBCBQYAipA6wc4rzSQV8/d3keoI8hVYC4DlNO5xDdlSBI7+nr+DtLxnreRr0HIZR5Ya0Lm0Bbl6ke56HnCfaiCCy/HkVIpCTIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdX8g9kG4AEBEgyrPChHxkXerOcv1M4aDGuo0bdz2dgsi+CVkiIwbffmrSHsBZmZTELp3CdlGsL8YMXtrIU4ECVtaLoCOUeJPF3l1eMO9Onp4vziT1gkKhbQo1wnXLknNp1mVMYM7Z65Utwezsy9GAE=
+        type: redacted_thinking
+      - data: EpoCCqsBCBQYAipARshD0cNzj10hBYaKcdMnfudJsexqc/mSjUmdjpI5/T33omjz9DqsHq2Uxu5a54U5D5PdLt1AUu4iCIpwHdaNhTIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdb8g9kG4AEBEgwEk8hzWPQd4qkmEbUaDLXRX7+obdsKnY+aFyIw707TCosa1otDsCt/b9yrwvZEN059PniVVVBjc0F2oqpOAKfl/rZF7SXVMD7VlT79KhyvhKrrrspEDkbM1FPCYvhT3MaeBKxn2Z443iEEGAE=
+        type: redacted_thinking
+      - data: EqACCqsBCBQYAipAEEhWCWElb1V2Y21ZIXfh2YXYRzWlJcc7PbxwXe6vmOrSj8YOLZkoN66kyhrFXbCEirVyS6B/e3+FlbQHPNrSWzIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdb8g9kG4AEBEgwIeg0a//Vl5IcYvQkaDC7mK3uzeBVOoFhesSIwKRSj4M74BU7JcbzFzGaxPK8nhgT+kSQAA3jQRqyTYpbvPWw33pvJf6VEAln5EEKAKiLNaHO6MbpGfG6gHL3al0MJZVDJ4IjtgaF4l+xdShobI7KSGAE=
+        type: redacted_thinking
+      - data: EpcCCqsBCBQYAipAuVCYIY1LNGT+kExCPSSlSAvu5kHQ54JO3imTFxjNaE6hPNtB5+x1kCFvN6wtZ+BrASBQBK9nc5Yg8y4WCsbJdDIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdb8g9kG4AEBEgyzleY/rz8I+wnj53oaDAIQSMGNsOxv5hC2ByIwgRnbhal158ncXk8sOlQFEL7RpeD5BjytbI0tKKmgw4aQ6A/hP2vK8f+YCiRk/z9fKhmqMt9ljN9ZcZU171vwaJfBFjjGKCdSGDpZGAE=
+        type: redacted_thinking
+      - data: EpECCqsBCBQYAipAHfI7oJOBO+fsVXzOZ2HgkLQZdvJGhZ9LOdWJtehjjPdjNnEz17u1baNDMEpM88AWCQvfykhpbExU1d+O8M2E/jIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdb8g9kG4AEBEgxWICEonrGTW7KjqXYaDCqYfkfCiNaM1vdgzCIw7ZpSMfOY6OGVZ3X8YHTR6p6Wrql1rUSlybznNfjBS89LlxCumhhn57ZMIXhggf2+KhNI2OyPKBBMbxshnWdNhwWm+0MXGAE=
+        type: redacted_thinking
+      - data: EpECCqsBCBQYAipA3P6xljpJYiSBdF7+EswXUhH9DienpWiuMxUrWD++YqlmH1cgxQBS+51rYG9KgU9YPH0ypHnk2UyDolZo9EVrXTIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdb8g9kG4AEBEgzIFwClVPbj30mYAooaDOu3ilsO3RusBd9NZyIwP3AI8B4vovEtySWBCm/9ZS9H5v3XU/5LRDg+g18IDZX5CNV4y/S2OI2nL8en6oKDKhO8rBc8/zmsOF+TrOzuQ9KUxLRBGAE=
+        type: redacted_thinking
+      - data: EpoCCqsBCBQYAipA2QFHTZ355DisEyxNwS9sO7NphuhYPS1HYWPRmq6D0c7YzOwnldke63zwgUeM+KqVubFhVYFNOrwx6WcyVKxOgTIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdb8g9kG4AEBEgz33Ic7IVHOqFKncG4aDIDNLVs4VJCAoJb9JiIwHorjvSyCcoKhmXqNjvGRyQQG3zDuCaX5TUgY6Cq7vPgTFMSr84SK72B8IVlf4zMdKhwfdPBGtxgaq0UqTfkixtSRE8Ybemk/K885BLrBGAE=
+        type: redacted_thinking
+      - data: Ep8CCqsBCBQYAipAWTq19UP0+GksX+sqQxE7oS9sLJVn2eZAFJ6h4LL5oRwUJ5OJRMr7I55UoQOUwgmQo2XlwswouxdyG0SiHXwOrTIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdb8g9kG4AEBEgyLPy3/mRRYfgd5QDIaDHKKjdrU/WCjoAhERCIwrilJRNSjEw0G/Xb4s3u8I/2Q3S4DIuRzB4vTs2EyBsuIDjqGGEAtEAzOPNvNASfMKiF9ImuqrlcjFiOP120SH5pVwTxAmHJ/uAB0mmCttKIS96sYAQ==
+        type: redacted_thinking
+      - data: EpACCqsBCBQYAipAzgIkG1s5XycVrJwGUuf6P4ZRz85TwgNLRUMq0EyIZwUj0Vunu9hxmtjmEzNJGwGg2FNk4u9pXE7SMuc/USwd3TIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdb8g9kG4AEBEgw4Ka5aFNBaa/g1NmIaDN+YhndnJ4nO7hBhjiIwx79ElZdzsUmJPwHSuFuvg5lvTQ9c6HPCo5OQ2WQ50s9YvSTPVnxY47Y5/DsXULnYKhKZowgT14bQuelNwWqvtCDYJAgYAQ==
+        type: redacted_thinking
+      - data: EpcCCqsBCBQYAipA3tYxZKPHiEIw59JwlpcXHX9qiuOs7H4FRowrIpjUzK5L/bMrnYdy+zApkIFuepWF6xQ0GVS9HWdU6KEuc+ClTDIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdb8g9kG4AEBEgyy8p23DxIEuEA3UDwaDIQSVbGO0v/N8KrtuiIwS/ftBsqN+JbBq5p83OqGQSQUjSgTYIrH18kgi2Krpr086s1q16cvjeqqNPnXrESZKhmM0NT9415Z3oEeOR9Skk9cMJ5TDzvBnVkiGAE=
+        type: redacted_thinking
+      - data: EpQCCqsBCBQYAipAlVA65H8jkrjv47XeeoxyWdzQog7I5NJX+AJ3bsJnrtGXXDq/qBt3lWLmxXxL1CMRlXiigacIYsykh4/Msr/20zIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdb8g9kG4AEBEgx3iiC98UACv73e9TYaDMtaRt71a4/boURbBSIwNzvQQN5K7wPJFlmNZbhd/srK2bjEsDRALOSpInrZ4e2MwaeYDZW7lyUBVwTLhIuMKhZ9nvdLc09bRFGs1QoFA0toWCCNATrYGAE=
+        type: redacted_thinking
+      - data: EpICCqsBCBQYAipAWQv4jXFGil/t76YvZhTb+sGhxCkEdJuo0AeyNYVN+joG+Y9oiKF4PjqIF/1GGehVJli/Ku7qit7XRpV85gZ5ajIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdb8g9kG4AEBEgyi96Y32Y3HP8WoEEYaDJVkfvZIM5dkn11CWCIwMks5qgP1jYTHGnGIQWW5Wev0HOwCCOY9qfXSIgfeAnpvhicqNtsDHo6wNDkLwig8KhSDzy01VabpcPiEvo20Kn/O7FzCkBgB
+        type: redacted_thinking
+      - data: EpUCCqsBCBQYAipALV/7mqo4jdZHuvKbbvaGz3M3PmEiPLvz9Faby7J+lE4TrWdrwFifyHAqG7yOdHcr0U72v4r8vXzpza+HgkMjmDIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdb8g9kG4AEBEgwGC401ucJCZopYkSkaDM15EOZ67YS0NTTyjiIw8RkxqKFgPpEdRJErHvv/4zVf+rHPD5+7Wj4aN9dMgNQxwWe6qLbZehP2WUq1V9OEKhewnKdq6qU2W2NSzoGeRNYOIGXAnvperxgB
+        type: redacted_thinking
+      - data: EpUCCqsBCBQYAipAt4hqdnnUQKpaPZxS2jnjlbTMmcERTG7hZRiC+7Yx93ehV373lwVCzlkaV6dMrE1Rw08g7TbDQEJ/EewQcmh+gzIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdb8g9kG4AEBEgy2+8eyArf40Qe09zQaDBHj4OfN2ED40062OCIwcsoATxkFFpcsiRK35cu/ecJWENsYuLPH+Dg87WOQocpo9K6UzZffrTLPQKwyNP/jKhcC5JEjtc0OXxy6dqsEworwVFqkDPiAGxgB
+        type: redacted_thinking
+      - data: EpwCCqsBCBQYAipAprGnJUjfZEDh7lMhJULxbuxwjGu2jbjCbdn0djpahcGfFmL6kS338ITBe8YFOrSjkYhyXv7dgK5gSfZUULamHDIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdb8g9kG4AEBEgy/4yyHNXqpQAIdx1kaDKkf/gl9gjsjUMRFRiIwwr7bnwrTt36rN2+2MkxZOAJP+AJ/VCw1bTjBSm+JoiSmM0JjmaUx1bO/MhYkikD5Kh4F87vVhXqxqDwr43lvrt34YTyB60ZHLx5MAXe9eqAYAQ==
+        type: redacted_thinking
+      - data: EpsCCqsBCBQYAipAPgc9t4L/IJUVXBQZTw9Kr3cOD8RFAiYdw73FYcloazuFj6U+znolMnzHd8vaM5TyQw65Q5bYSBoJsDeV/XL7eTIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdb8g9kG4AEBEgw69jrmVGD2mkb4L30aDBE13JQHsG5O/WkviiIwagB520+0nkB3dsZ4KA7bD5ov9XxFcoCavdgGyavHnRuD68QrXZ8zoKpZn0goo03mKh0Do1oXIPa2Gxg2qRbTHjOA2KxhsUQnpAEPAqqf0BgB
+        type: redacted_thinking
+      - data: EpICCqsBCBQYAipAgG09a/ITAyBw8Iy+9+VmhiGpb+ioFMHFjZ5ZPeO1tScEdMqORqw0lU6A1lwYmGr4F/XcVueoArjj4TpJivEr2TIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdb8g9kG4AEBEgxc8meZsH9FeA+xJK8aDGsYD+VFFGh1xC4kgyIw0lDdtIBde5Q9pG2Tq2r4S5w35f0PwPetPqEA/OcX1bQZVpxxCCCanWpSIfiIf0M8KhSaPEOW0yvAusBLdXKSGGHP6iV+IRgB
+        type: redacted_thinking
+      - data: EpoCCqsBCBQYAipAI1WoJY1OcWLxOLddVNUxGcYmwTPvJhfVmIn0knff7CkdpaXNduuZBrFfaKSgh4zTawwwxjj3BC1Ys/H2AprzeDIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdb8g9kG4AEBEgwUwi95E6fYEaIsDekaDDpjSqkwu/O4B0ItwyIwArvXWe15qM0BfiXvS9pOboP2hGfwoGMmiCO/5sLdiqhx4ZEIZwwUaGm0jZ+C3lu4KhxyTLycdY3ijbYrdlCVoyXNWW7inSyh2hAL2h5oGAE=
+        type: redacted_thinking
+      - data: EpICCqsBCBQYAipA8LhBjOh9HnKeCjtmC77uLxnNcIppseQkpznlJdaEMS/+N/Zy7VVtUgttjzVMsHpyCE+pzr8PN2g/+G/rwAbLPzIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdb8g9kG4AEBEgw9HZ0Y+FWrvgloS2EaDPMiD9RGn4Z0+RBhCyIwDBW2X5rFbf1hrwxPOYl5zMlh3U7y0eGwDNmA9hNrvqvIMILPujuVy+6h2+UPQCOJKhSQM8WdkSl0yOKUopFSlAU1aCuQNBgB
+        type: redacted_thinking
+      - data: EpQCCqsBCBQYAipAE02wjqLFCi1NMaASVQ5KNqcAAIoVtKMZS59KRu1K4HSU4kCPxmrDg7xmpUC8bsooSEEqQYLI1vFJckjZDHOYZjIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdb8g9kG4AEBEgziv3SLdXQSqTKMa5saDEL5vZ2ov6Spj1b5nCIwgXzAWuFfmqnyp0LNemDiHnbqu+/wqUyJDzexbnZeUiyVNNjIHYtuPYe+PUcsGdPfKhb5sAVIo1SJamzN6yT3GAdKRIwlHNcuGAE=
+        type: redacted_thinking
+      - data: Eo8CCqsBCBQYAipAy23WW98j7SKZ4ZR562TZ81CSNGfy2AhF8qYPAgDc4As1+RZNb5hOtk0WZ0XEQsz27LgtOZ7vt50EveSaVMhuWDIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdf8g9kG4AEBEgw36ALCzQwZ5hSVLR4aDPBGekuHw57Txf7esCIwNPhUmPFOYZwX/mS2+U+FsT07Wj1tEEnXKbGRjWAxS5SWh7JdoNPvE86er/InSTYpKhHBl+WKwudh3k+vXGMMKZAdHRgB
+        type: redacted_thinking
+      - data: EucCCqsBCBQYAipAOfGHPlrLgztgqq60h7kY93eo25SDPcm5JLrPlVC1tEjeJaBIp93nal5gcno2+kj2WCByVd/w7DYOFiKu72OdnDIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdf8g9kG4AEBEgxv5W73jYpX28p5iXMaDNwS1Oid93O86952aiIwcyuM7kunFuarSWDI8poJ8+MUJw6DZYU1wXUvJuVfROk4iTglhV+nz8inGxHPf9ylKmnunghNtNRvM4fxQB5VM4stJgNepNQDR2GXGzb45m5JdGH4Yv88ZzV0vWjilRNSklpA6ep8yOvP8UguigWL13KBy9X2eEhq/QQJ5Gtvg6YokCcV2pYhmQTxTb65Aa/aaE/YFPCJHMX1O98YAQ==
+        type: redacted_thinking
+      - data: EusCCqsBCBQYAipAa7A4TYzR5WAmZvPgusGJ/vNpYsFvtEKWS0JRgpu/IsOq+OM0xw5o5SPI9a8Rzx6/b/FenO563u7D1lvWiyHBCjIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdf8g9kG4AEBEgzT5ZY7YWS/YJOqe7UaDGh7eKzjIDwdKGlMpiIwTNYNDOpkllSq1jrPlo2IyOOG8uNs9JyuRqg5+jzar5QTkxvbHd6MGJPv8yD2pp/TKm0hB9oj0NkD7dWubIMyHEVM9hsq882ud4/maJJdeV4DaaLN105mJ1Wu7ky5Li9/9WXNDGOEZkeE5CA5U6il7hvfB/gq5/BOCvRVkDto768uDpMaTBTSYqZhc2S0UquY2yjzNDy0Ga0IeGZz23DGGAE=
+        type: redacted_thinking
+      - data: EqsECqsBCBQYAipAFef9E1IaYB+dqm9mDyfjvsHQuiQnVE5T5cQMCfXYJ5vbmri1IfUdCw+ZUxK3bSiNBKBE/yKa/T/A+WpY0mhYSjIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdn8g9kG4AEBEgzmUOuOVEaqXaw0vPsaDKS/bGiPKx80BunFrCIwy9emAVim2krVOJlUhyIcP8dATnX0HqvNkXMnMdC60Do4iLxDVyuxKzM/AjwP8fW6KqwCxxNvDnV07vN+dpH+Q5v7R1bIbtFTAWwYwQuc+M4vlqcj0NVChoOis0jrE8HkNmNQ1KH4GSWfZYFLwDjTrzRSUviOenCxXgRPjrGm0LeTNBfRHZewmpHvD3/5yw/KDN1Y5d5eJVRZJJJJfFhkjknS5XTIaT1FBUL3jpx0SsPFviOk5x/4wH+BnR4EOYij7x4dFzIEczSyvLy8npEZXdYoWWHslVuGn5nv/Z1jC1o2wGnSz5UukiQdTgH45DqoynKUm66FnQmP7LSPf8L3H3Gfkaif7uTSZhfxnERV63R8uptxQfIX9MK8pra2Lj38AehOP0gS5Bih+nCTdSleJoheauNRPoJXn5pcVR9M7o3fCVs3enfJgHd6txFgB/XGwMHFokUIppUCc6iV6uUCGAE=
+        type: redacted_thinking
+      - data: EpsCCqsBCBQYAipAlT0XXHhTTfscQ8aEkbUlbhO+9b03O7Ptf4Wdya7uTKJww519IYTNv954Do5SWylkSbLAplEqZoCKn9SdJxTm/DIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdn8g9kG4AEBEgxBzG9rexQ6yXYa30MaDAtiXboddbMK2o3C9SIwSkyc95DrWpPZZC7tLJj+lYBEuVX0li0TITKEZQBqFkIxUaplmk0mShdqoOJo4qUnKh2kVwMBg4zN+LCYJrIj3UegsKZb9lk+InJsk6YGuxgB
+        type: redacted_thinking
+      - data: Ep0CCqsBCBQYAipAwdhlkE6cUF5NH8exL8iRCj5Bd8dTp6A0r7a/VB3KKlYK3tYA/9dgcRtJw/swv9zQh2BmlDgyQse1n5e3i14AYTIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdn8g9kG4AEBEgwmuroJ1uwwBjAr+N0aDPsp7bEqdcgx/y7oByIw9ccdyy1rYr2cZl5y4GmtLQsi2Rl0gAxHnDMbL6v4vhvB0vXLmmsh8M51kEIvDFNBKh/grT/VAVRr1MOnikySMIzcu9EL1wMAZ2Nr1H6FtYBRGAE=
+        type: redacted_thinking
+      - data: Ep8CCqsBCBQYAipA8cTV7bzrlTlLJdJdII8W3V3vW/Umh0LDqwTwBieQEuKhJ63yncDktn0F1P+qvHQ+nGOEv/+a4vlflTAObkoi5DIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdn8g9kG4AEBEgwqy3Nrc+s4qvQtqEYaDHysthDqzejhHnk0rCIwqd0LvFPsVsTEJVH8WK6uymnNPOoxx00p9wx1LZRYMp5IuLSvTY0Xr6gar54LIv04KiGeh1K8/lmzOz/Uzsk2fE4uNoPbAV7ZYVejaqxxFMZM6xAYAQ==
+        type: redacted_thinking
+      - data: EpgCCqsBCBQYAipAumsWUKdO69xeXBO8ojNIxe08fOunly0ZRBKFugMHc3zxauNrthbMQsFCyXJpT8XZS/+vKgej0hJdCpUfKviIOzIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdn8g9kG4AEBEgz9VzNzrfqx41TNw6gaDGYAEjud9io/ku9XhCIw0vwB1Xq4jly9mf/cQWOR1iJT9afEFfrvIq8bd81iIml5EbiUFEvwXsxH4CIU9QpwKhqbmXj/LJ4gwu0JkwVHzjWINStI3aUmjKL51RgB
+        type: redacted_thinking
+      - data: EpICCqsBCBQYAipA8fY7F/GF4CdZkdFUfJlfhFQyq/0MmyZA4ZyOfYPW9ng0V1oxq9o5l6RuYEY7c700J0sOsrdURMjKnN/2YH5n0TIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdn8g9kG4AEBEgzIT8dncFST/pN7hV8aDNh4N0lfMjHNqFXk4iIw7zByFvR5VwM1wq9YYfBM+HkECnKXhnr0SVFAEdB6+LQ1PoZPPVCM7mvEVAWksdswKhSNdVUrtx3y02P4IczECPyvDI46+RgB
+        type: redacted_thinking
+      - data: EpMCCqsBCBQYAipAGV15CSKISKoWN4XQWxE4su6TK44PMgJ9Xxs1PLbSLNWBdOhsYgB/Fc/i0qYoHz4lPuhA9atr1i3wc2PkPeDMgzIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdn8g9kG4AEBEgx+Xu6CnwHNLu4SHaYaDFJn05Yo+RkdCW4bvSIwxpyThTR8RwM6FEK8nOeJ/kA+83BDOmR0x7qIm2+VNh9qTxFwRQh0mf0BKxXO+MdwKhVaN4EgmRzyF1vwgXSQK2T07RvngdcYAQ==
+        type: redacted_thinking
+      - data: EpsCCqsBCBQYAipA0Lr8T0y8JiyuzYYqWwngnDPfRkryVPY/kGAPCVr9qFfOouDwduHVr+oEnrBWL95xCdF09DAkeNYctJTjekcz9zIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdn8g9kG4AEBEgw0dpMQUS6YraN9Pl8aDHL8/Jm1COGMmlSwECIwirWEunYH/naPknzSoa/gC/iLZ7pVtfQ6cZpxngBJs7ZiILMI8cvX5/SDLIqujOhLKh3ObSr3XeBj2rTu0aiSQzqTvzupXpRkcyMKUW1lzRgB
+        type: redacted_thinking
+      - data: EpkCCqsBCBQYAipAgcirkXIaItXWo6ekEH/Sa3vqVo3lnPrAAnI5Ijfk2/T7mDk3iL0DWJeKtnlbpMo9XqqJjmQ1e4I3JPigkGk4rjIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdn8g9kG4AEBEgxsC9P0agyxZyIeq4QaDMx9/eMrnx1U/VsFiiIwuLrk8Lj8VaDs5th+T1K8XMYtYuHnVxQNe4cq3hIyIM9miTGo9GwHmZ32K9yfyvw9Khum1+/+YpjOXFIHye2YT3tHYz45Vh+FweNfGlcYAQ==
+        type: redacted_thinking
+      - data: EsQECqsBCBQYAipAaWEmDolQrGw1Vxf19t2uEANleHDmP4Tbqe8+Y173z7WujQ1iSoQ6/q7kH+10esRujwvZcq2CiFTciwY3M6Bh8zIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdv8g9kG4AEBEgwOAbDjFYVYAxgQ3t4aDABFB8i/Wd69mqlzayIwfVclAvT7IO4IjMNLEeFmB8aIorZSJXwAcCeqDBoyXuddfBoZE+R6bxb9+ei/YKQjKsUCTVLsasDnD+13f63sU67ribQ4kd3pDGNSs6p7DBskwRr6D/LDU9zRsSAadTBqXhpcr1P1d8ghjVQnF+/OlMhmBqTvJqhvHHrYQKY4lv9bIdfty+uCdjzsq35Y1XfclOvsu8M9JweVYrdn8vzLV7FkOrneldEnITLqhjdGk1YndJN5bA65qORb707ltp2DbT+qvWZGhyf31JR94dBOBTiM9PIYa94a3niVDISZXxe7KhhVfYZLroUBJ8nFtnn32u4Yg+mLZqizs5iILHS764Mb2+VhAwO6qih6MsFvZ3oj7l0PcSqLCPUFxvAarGcNeWunl4a0aAfmVCQYAUC1bEd2/LVI3CfJ5+fQvuh4X4gteaLKoJWifTWPnjrLdu4uipWonHjl9tirYpnszgyOOlG6fjngiEcZzDEBf9YFiGgMYK/yJQjpchgB
+        type: redacted_thinking
+      - data: EswCCqgBCBQYAipA4SVikK2EosszL07FDP9BRH/zF6Zsqk6hMuY2H81QWu/5c1txOVvXtz99zDJY+b+2cvXUjvmVPxAKPSImfS/xoDIRY2xhdWRlLXNvbm5ldC00LTY4AEIIdGhpbmtpbmdaJDE1M2MxNDEzLTNiMmItNDU4Yy04OGMzLTA2YjA4OTQ3NGQyNJoBEwoRY2xhdWRlLXNvbm5ldC00LTaoAdz8g9kGEgzF33wzrdJK2qKOc90aDDDSz2qxJKGwr7MctiIwgE5y2EOfU7qAYTYfKCFfrhSvb0on7Mhal4MM9u6qL004yqQf0ZLulj1s0jxHCF/3KlHSYikkZbzaSX1Df/GALb4wiV6VZKdbntYRvCsIpTrN9BkaBxbH+kX0ixlDzCdoxTwyqEPnL7nWhR5b3M9zdmX3cH1UDLcxtOUVAXOhvya+4rwYAQ==
+        type: redacted_thinking
+      - text: '**Step-by-step analysis of source agreement:**
+
+
+          Looking across the results, there is a notable split. The official church
+          website (hallgrimskirkja.is) states 73 metres, and this figure is echoed
+          by visitreykjavik.is, wayfarer.is, and thingstodoiniceland.is (which explicitly
+          attributes the 73 m figure to the church itself). On the other hand, Wikipedia
+          and several travel sites (iceland-highlights.com, isnet.is) cite **74.5
+          metres** (244 ft). One source (introducingiceland.com) rounds to 75 metres.
+          So the sources do **not** fully agree — the church''s own official figure
+          is 73 m, while an independent and widely cited figure is 74.5 m (possibly
+          measuring to the very tip of the structure versus the top of the accessible
+          tower).
+
+
+          ---
+
+
+          The Hallgrímskirkja church tower is **73 metres** tall according to the
+          church''s own official website, though some independent sources such as
+          Wikipedia cite a height of 74.5 metres.
+
+
+          ANTHROPIC_MAGIC_STRING_TRIGGER_REDACTED_THINKING_46C9A13E193C177646C7398A98432ECCCE4C1253D5E2D82641AC0E52CC2876CB'
+        type: text
+      role: assistant
+    - content:
+      - text: 'Reply with the single word: ok'
+        type: text
+      role: user
+    model: claude-sonnet-4-6
+    output_config:
+      effort: high
+    stream: true
+    thinking:
+      display: summarized
+      type: adaptive
+    tool_choice:
+      name: web_search
+      type: tool
+    tools:
+    - name: web_search
+      type: web_search_20250305
+  headers:
+    accept: application/json
+    accept-encoding: gzip, deflate
+    connection: keep-alive
+    content-length: '29243'
+    content-type: application/json
+    user-agent: AsyncAnthropic/Python 0.121.0
+  method: POST
+  path: /v1/messages
+  query_params: {}
+request_id: 01a278e1-b488-79a1-a162-0f7ac50f5b76
+response:
+  error_event: false
+  headers:
+    accept-encoding: gzip, identity
+    cache-control: no-cache
+    connection: keep-alive
+    content-type: text/event-stream; charset=utf-8
+    request-id: req_011Ci3DhFwEJFCTLmeNHvtvG
+  sse:
+  - 'event: message_start
+
+    '
+  - 'data: {"type":"message_start","message":{"model":"claude-sonnet-4-6","id":"msg_011Ci3DhG5AS93uDsjiYyNMn","type":"message","role":"assistant","content":[],"container":null,"stop_reason":null,"stop_sequence":null,"stop_details":null,"usage":{"input_tokens":3169,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"cache_creation":{"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":0},"output_tokens":11,"service_tier":"standard","inference_geo":"global","speed":"standard"},"diagnostics":null}        }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":0,"content_block":{"type":"server_tool_use","id":"srvtoolu_01Uk6cKubUvnnciPFdYFqfyc","name":"web_search","input":{},"caller":{"type":"direct"}}    }
+
+    '
+  - '
+
+    '
+  - 'event: ping
+
+    '
+  - 'data: {"type": "ping"}
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":""}         }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\"query"}     }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"\":
+    \"ok\"}"}            }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":0           }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":1,"content_block":{"type":"web_search_tool_result","tool_use_id":"srvtoolu_01Uk6cKubUvnnciPFdYFqfyc","content":[{"type":"web_search_result","title":"OK
+    Definition & Meaning","url":"https://www.dictionary.com/browse/ok","encrypted_content":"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","page_age":"136
+    days ago"},{"type":"web_search_result","title":"OK OK","url":"https://en.wikipedia.org/wiki/OK_OK","encrypted_content":"EpMFCioIFhgCIiQxNTNjMTQxMy0zYjJiLTQ1OGMtODhjMy0wNmIwODk0NzRkMjQSDAOrv/7K4xN8HFpXCRoMmgDfLip6GToGZf2nIjC29Wx5lMFo64eTqwyn81+imowwZZe0h0YJGEwg0xHabugk6GnND0LxkvqNSQ0sp2sqlgTgYVdoEsDm5MAaO75MTwdG/yOqrxbJ5UirHteV64II6NcwM1pgGThkp8b9T3q7aUmVBPd5rWMkg3XPIkIAspFGMhXYB3fDU4mvCnIOgJ1yl99rEY9wjCAq1tzMHKqROCXvlcDIeII/u1dtqr7XPqi+pIl9kmIdOES5DpIMww9IU1b8e0TiJJKsNIKV2C2f5bsdPhxhrLykL35FJGpp93ub5ks9dKC5+gZ//rojtPdAbdOv0oPgDsD8Ehyjjih55OeqxhTSrs+Z7tI4jVEl2xOKo+dslbQliUwKTmLJtziVIvjAjE8scj9Uhh9ELeQIaXz+mRraO1stNOgyywqRZdQeNEa+y8nOHlEN0i9lX+RBMLeAcystAyBzvKTnw5b/++sYex6zXrZ9V4ZAnGJHMGzvxyc/jtqnJrmvrxafBTgvkHRgEIRhp4T+DvppqKQpv8VY4clXns2o4JWPWI4wGj2aX3TmeOfG3CWxAjJ8O5K6zobXyixmlkOP7Svij5Ac54g24lyZfNDRPE5E3LAWCpQi70ZzeZ4U/M9NXL3S2/t5+u6J9hZr75I95EDpIrGTpQRJwNMXpnVYsZHCMkhRiiVbRTG5tpQzmeFYHcN9aePHTwV25L2L7c2u1DvsEQH78Fsm+BxT/4oDlcEZZ1NMVX10eV3N/5nXA8YIDXr9kwxboaqyP0x+eyC7lAyKmcFQQ+XZR3+sioEYAw==","page_age":null},{"type":"web_search_result","title":"OK
+    Definition & Meaning - Merriam-Webster","url":"https://www.merriam-webster.com/dictionary/OK","encrypted_content":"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","page_age":"406
+    days ago"},{"type":"web_search_result","title":"Outline of Oklahoma","url":"https://en.wikipedia.org/wiki/Outline_of_Oklahoma","encrypted_content":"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","page_age":null},{"type":"web_search_result","title":"OK","url":"https://en.wikipedia.org/wiki/OK","encrypted_content":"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","page_age":null},{"type":"web_search_result","title":"Oko
+    (disambiguation)","url":"https://en.wikipedia.org/wiki/Oko_(disambiguation)","encrypted_content":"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","page_age":null},{"type":"web_search_result","title":"Oky","url":"https://en.wikipedia.org/wiki/Oky","encrypted_content":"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","page_age":null},{"type":"web_search_result","title":"''OK''
+    enters national vernacular","url":"https://www.history.com/this-day-in-history/march-23/ok-enters-national-vernacular","encrypted_content":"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","page_age":"266
+    days ago"},{"type":"web_search_result","title":"OKS","url":"https://en.wikipedia.org/wiki/OKS","encrypted_content":"EvIICioIFhgCIiQxNTNjMTQxMy0zYjJiLTQ1OGMtODhjMy0wNmIwODk0NzRkMjQSDHHFPPDu9X5CigZVSRoMrEEbW4xF5jGTg1uxIjDwrC7/RbW/GPwKygl88s4S/WWVS1iygw+RdsvGpLVOa18a0GHPZ8dLb9zrXF8Cic8q9QcsZM5u8/aAP4eefykBdVY8OSV5kY2nwLa2tSgU+EyR4mpf6Y6fCa6hHrX+5DvyAduUMFG3IVNAiT4K2fbZ0HLo8dKiTTFq7pcPN33f83cEnhl46sitmClZfvFKLO826YJ9p3LkXpWpeQsoGZ/YZbarpE4urOsUKdhpJXx47iUaR563UBIbxhH1FmN+nY7Kj1KyHSqIL1fSon/lHeZ9Ut7k3uAlaWNN3iA42qNK0UM3vY3Rg2+ZUA9vfGhZKPayB1r2nO5BbDyCM/DUbMpr3Mc24KDTNrSnWuf3ySc21CVk8RJCODarY0MSTZ2KCPBo0BecZGOfBv1yGOYMSRWDKFrtNNQ/UY+JO3/KSzw1f2Po6rvictQoC9cSQaqXGI7iCwMgFXMnv7HCx5RkAe/nWkp0dVOQyryatBVqQX2/iH+PX8l6PcFgMu+UDidvqXzTJdFAV7WcuMnWOZcuDWGWgAZniWot/gyScsBXHldoEYKsBuPEV/FCPS5FK+f8/37eRIaxIx7F+STDWbbYuGNBudQoPxKMZks2kZfGcUrV/96LU9roJwrItMWkOrSC4supaBnfu5m/t9kAf91zK0O//cN6nziuDCI8OkWKT6slkQ5ozePWo+5BzbwPb+RCMl4eS22RV6MoPxsWBiWWJ8BrvD0Jufs4M3WpgNQcXriR+OwlvdyCESE8dMXo9yilBtWGYCdungaFMH9Z6bZTY78HmJi8HXaN0+dn93m7cFRvMuNhEUMcWT9hcp+bZ/ARfkW2E+LhYYTvzzuus57mBeN0zqpfFtePzTb4tFpASwvN1+uaFe8Psmv4Jlzav8vJyjjtsqlE4cjv81pCk3E4IDEl2KRZsSMeCiZxhhk+yKp8VvaspEDxKnNc/7ZCEzT7U+hhCbDFgUvbBBFOU58BqLQGsDP3ElM2xRKVWUG6TbxfpG4f34+T5bQIv4umjHnjcPlDDjlieUVLcnmPYLR9UKDPsptDfZxwVM5mlx6OjJnaqeClUEdfBSgsyk2nFgCpyUzt8M/g86Ye3feDhXexzCgGqkBNNVh9hHCgY+LR4vxfKhYUjr+BsWuhaVXd4Vcoaec6oPUU6N0tq8qt1+WX6JmCY4uOgx80ubpyPtKwJ1SEpqWruS9UpL6DiaAHaWN6lmYZTJq091P47rdzhepFLfzTm7sYivtc1notVFKpw8amN/HLxGDoUVPdF2Y5kraK9Rt/1Af/syvQ8eAgcNGT9NvX0tbrgy88Rs8/GEB2UB+ttrWtnv1UXZdck5HE9wCXe8FUQtaS/1PGtcnGLqfgWvvkKDtkQZtz0hnXiCh4qWpBFXsxMIELJtEOflLvSFxvAINQHuXAqiKoVhgD","page_age":null}],"caller":{"type":"direct"}}               }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":1     }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_start
+
+    '
+  - 'data: {"type":"content_block_start","index":2,"content_block":{"type":"text","text":""}      }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_delta
+
+    '
+  - 'data: {"type":"content_block_delta","index":2,"delta":{"type":"text_delta","text":"ok"}             }
+
+    '
+  - '
+
+    '
+  - 'event: content_block_stop
+
+    '
+  - 'data: {"type":"content_block_stop","index":2    }
+
+    '
+  - '
+
+    '
+  - 'event: message_delta
+
+    '
+  - 'data: {"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null,"stop_details":null,"container":null},"usage":{"input_tokens":12429,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":37,"output_tokens_details":{"thinking_tokens":0},"server_tool_use":{"web_search_requests":1,"web_fetch_requests":0}}
+    }
+
+    '
+  - '
+
+    '
+  - 'event: message_stop
+
+    '
+  - 'data: {"type":"message_stop"         }
+
+    '
+  - '
+
+    '
+  status_code: 200
+  stream_status: complete
+  terminal_event: message_stop
+timestamp: '2026-12-15T08:46:27.464731+00:00'
+upstream_url: https://api.anthropic.com/v1/messages

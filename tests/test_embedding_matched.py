@@ -17,7 +17,7 @@ from molto import Molto
 from molto.utils.io import read_yaml
 
 MATCHED = Path(__file__).parent / "cassettes" / "embeddings" / "matched"
-SCENARIOS = ["documents-base64", "documents-float", "query-base64", "query-float"]
+SCENARIOS = ["documents_base64", "documents_float", "query_base64", "query_float"]
 ROUTES = {
     "cohere-cohere_embed.yaml": "cohere/embed",
     "voyageai-voyage_embeddings.yaml": "voyage/embeddings",
@@ -72,7 +72,7 @@ async def test_matched_openai_embeddings_native_parity(scenario):
         (scenario, filename)
         for scenario in SCENARIOS
         for filename in ROUTES
-        if not (filename.startswith("voyageai") and scenario.endswith("-float"))
+        if not (filename.startswith("voyageai") and scenario.endswith("_float"))
     ],
 )
 async def test_matched_embeddings_translation(scenario, filename):

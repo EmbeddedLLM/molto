@@ -11,18 +11,20 @@ from molto.types.normalized import (
     ThinkingDelta,
 )
 from molto.upstream.openrouter import OpenRouterResponsesClient
-from tests.upstream.test_openai import _response_event, _unexpected_http
+from tests.upstream.test_openai import _response_completed, _response_event, _unexpected_http
 
 
 async def normalized_events(monkeypatch, items):
     async def native_events(request):
         for item in items:
             yield _response_event(item)
+        yield _response_completed()
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(_unexpected_http)) as transport:
         client = OpenRouterResponsesClient(transport)
         monkeypatch.setattr(client, "native_events", native_events)
-        return [event async for event in client.events(NormalizedRequest(model="m"))]
+        events = [event async for event in client.events(NormalizedRequest(model="m"))]
+    return events[:-1]
 
 
 def reasoning_item(**fields):

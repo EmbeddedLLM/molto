@@ -1,0 +1,45 @@
+filename: 2026-12-10-01a26044-7f73-7d73-9511-558cd1dd6281
+request:
+  body:
+    documents:
+    - Berlin is the capital of Germany.
+    - The Eiffel Tower is in Paris.
+    - Paris is the capital of France.
+    - France borders Spain.
+    model: rerank-v3.5
+    query: Which city is the capital of France?
+  headers:
+    accept: '*/*'
+    accept-encoding: gzip, deflate
+    authorization: Bearer ***
+    connection: keep-alive
+    content-length: '210'
+    content-type: application/json
+    user-agent: python-httpx/0.28.1
+  method: POST
+  path: /v2/rerank
+  query_params: {}
+request_id: 01a26044-7f73-7d73-9511-558cd1dd6281
+response:
+  body:
+    id: 474bcdbe-2c8d-4c4c-a309-0649f1cf0f8e
+    meta:
+      api_version:
+        version: '2'
+      billed_units:
+        search_units: 1
+    results:
+    - index: 2
+      relevance_score: 0.88420963
+    - index: 1
+      relevance_score: 0.23064281
+    - index: 0
+      relevance_score: 0.14969318
+    - index: 3
+      relevance_score: 0.05925935
+  headers:
+    cache-control: no-cache, no-store, no-transform, must-revalidate, private, max-age=0
+    content-type: application/json
+  status_code: 200
+timestamp: '2026-12-10T14:03:51.539095+00:00'
+upstream_url: https://api.cohere.com/v2/rerank

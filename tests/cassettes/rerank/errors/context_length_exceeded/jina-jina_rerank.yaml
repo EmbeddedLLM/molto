@@ -1,0 +1,36 @@
+filename: 2026-12-10-01a26038-7b5b-7b90-8c69-ad263f62620a
+request:
+  body:
+    documents:
+    - Paris
+    model: jina-reranker-v2-base-multilingual
+    query: Which city is the capital of France?
+    return_documents: false
+  headers:
+    accept: '*/*'
+    accept-encoding: gzip, deflate
+    authorization: Bearer ***
+    connection: keep-alive
+    content-length: '240134'
+    content-type: application/json
+    user-agent: python-httpx/0.28.1
+  method: POST
+  path: /v1/rerank
+  query_params: {}
+request_id: 01a26038-7b5b-7b90-8c69-ad263f62620a
+response:
+  body:
+    model: jina-reranker-v2-base-multilingual
+    object: list
+    results:
+    - index: 0
+      relevance_score: 0.12592275
+    usage:
+      total_tokens: 44032
+  headers:
+    connection: keep-alive
+    content-type: application/json
+    x-request-id: bfe643028a7f670da5f1119a410f8d8a
+  status_code: 200
+timestamp: '2026-12-10T13:50:44.059433+00:00'
+upstream_url: https://api.jina.ai/v1/rerank

@@ -25,7 +25,7 @@ def test_committed_matched_embedding_cassettes_are_aligned(path, openai_path):
 
 def test_match_embedding_cassette_cli_restores_aligned_values(tmp_path):
     """Ensures the CLI rewrites a provider's model, vectors, and tokens to the OpenAI values."""
-    scenario = MATCHED / "documents-float"
+    scenario = MATCHED / "documents_float"
     raw = read_yaml(str(scenario / COHERE))
     raw["request"]["body"]["model"] = "embed-v4.0"
     vectors = raw["response"]["body"]["embeddings"]["float"]
@@ -51,7 +51,7 @@ def test_match_embedding_cassette_cli_restores_aligned_values(tmp_path):
 )
 def test_match_embedding_cassette_rejects_non_equivalent_requests(filename, field, value):
     """Asserts that a pair with different inputs, dimensions, or encoding is never aligned."""
-    scenario = MATCHED / "documents-base64"
+    scenario = MATCHED / "documents_base64"
     cassette = read_yaml(str(scenario / filename))
     cassette["request"]["body"][field] = value
     with pytest.raises(ValueError):

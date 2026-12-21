@@ -165,7 +165,7 @@ def test_request_validates_tool_calls_eagerly():
         [
             {
                 "type": "image_url",
-                "image_url": {"url": "https://example.test/image.png", "detail": "original"},
+                "image_url": {"url": "https://example.test/image.png", "detail": "ultra"},
             }
         ],
     ],
@@ -185,6 +185,7 @@ def test_non_streaming_chat_completion_uses_sdk_model():
         "id",
         "choices",
         "created",
+        "metadata",
         "model",
         "object",
         "moderation",
@@ -214,6 +215,7 @@ def test_streaming_chat_completion_chunk_uses_sdk_model():
         "created",
         "model",
         "object",
+        "obfuscation",
         "moderation",
         "service_tier",
         "system_fingerprint",

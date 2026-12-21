@@ -12,6 +12,9 @@ from openai.types.responses.response_function_web_search_param import (
 )
 from openai.types.responses.response_input_param import Message as SDKResponseInputMessageParam
 from openai.types.responses.response_input_param import ResponseInputItemParam
+from openai.types.responses.response_media_user_message_param import (
+    ResponseMediaUserMessageParam as SDKResponseMediaUserMessageParam,
+)
 from openai.types.responses.response_output_message_param import ResponseOutputMessageParam
 from openai.types.responses.response_reasoning_item_param import ResponseReasoningItemParam
 from openai.types.responses.response_stream_event import ResponseStreamEvent
@@ -27,6 +30,7 @@ from molto.types.openai_responses import (
     ResponseEasyInputMessageParam,
     ResponseFunctionWebSearchHistoryParam,
     ResponseInputMessageParam,
+    ResponseMediaUserMessageParam,
     ResponseOutputMessageOptionalIDParam,
     ResponseReasoningItemOptionalIDParam,
 )
@@ -72,12 +76,14 @@ def test_request_input_replaces_only_sdk_history_types():
     assert molto_items == sdk_items - {
         EasyInputMessageParam,
         SDKResponseInputMessageParam,
+        SDKResponseMediaUserMessageParam,
         ResponseReasoningItemParam,
         ResponseOutputMessageParam,
         ResponseFunctionWebSearchParam,
     } | {
         ResponseEasyInputMessageParam,
         ResponseInputMessageParam,
+        ResponseMediaUserMessageParam,
         ResponseReasoningItemOptionalIDParam,
         ResponseOutputMessageOptionalIDParam,
         ResponseFunctionWebSearchHistoryParam,
@@ -453,14 +459,18 @@ def test_non_streaming_response_uses_sdk_model():
         "tool_choice",
         "tools",
         "top_p",
+        "access_programs",
         "background",
         "completed_at",
         "conversation",
+        "image",
+        "input_transformations",
         "max_output_tokens",
         "max_tool_calls",
         "moderation",
         "previous_response_id",
         "prompt",
+        "prompt_cache_diagnostics",
         "prompt_cache_key",
         "prompt_cache_options",
         "prompt_cache_retention",
@@ -469,6 +479,7 @@ def test_non_streaming_response_uses_sdk_model():
         "service_tier",
         "status",
         "text",
+        "tool_usage",
         "top_logprobs",
         "truncation",
         "usage",
@@ -497,7 +508,7 @@ def test_compatible_response_preserves_reported_cache_writes(writes):
     """Ensures only the optional cache-write count differs from the pinned SDK schema."""
     path = (
         Path(__file__).parents[1]
-        / "cassettes/upstream_ir/tool_use_reasoning_low/fireworks-responses-non_stream-00.yaml"
+        / "cassettes/conversational/upstream_ir/tool_use_reasoning_low/fireworks-responses-non_stream-00.yaml"
     )
     body = read_yaml(path)["response"]["body"]
     details = body["usage"]["input_tokens_details"]
@@ -558,3 +569,45 @@ def test_function_arguments_done_accepts_omitted_redundant_name():
     )
 
     assert event.name is None
+
+
+def _redacted_reasoning_history():
+    return [
+        {
+            "type": "reasoning",
+            "summary": [],
+            "encrypted_content": "opaque-reasoning",
+            "extra_content": {"anthropic": {"type": "redacted_thinking"}},
+        }
+    ]
+
+
+def test_reasoning_history_metadata_survives_repeated_serialization():
+    """Ensures the redacted-reasoning marker survives JSON history replay."""
+    history = _redacted_reasoning_history()
+
+    request = OpenAIResponsesCreateRequest(input=history, model="claude-sonnet-4-6")
+
+    assert request.model_dump()["input"] == history
+    restored = OpenAIResponsesCreateRequest.model_validate_json(request.model_dump_json())
+    assert restored.model_dump()["input"] == history
+
+
+@pytest.mark.parametrize(
+    "metadata",
+    [
+        {},
+        {"anthropic": {}},
+        {"anthropic": {"type": "thinking"}},
+        {"anthropic": {"type": "redacted_thinking", "data": "opaque"}},
+        {"openai": {"type": "redacted_thinking"}},
+        {"anthropic": {"type": "redacted_thinking"}, "unknown": {}},
+    ],
+)
+def test_reasoning_history_rejects_invalid_extra_content(metadata):
+    """Ensures malformed or unknown reasoning-state fields fail during request validation."""
+    history = _redacted_reasoning_history()
+    history[0]["extra_content"] = metadata
+
+    with pytest.raises(ValidationError):
+        OpenAIResponsesCreateRequest(input=history, model="claude-sonnet-4-6")

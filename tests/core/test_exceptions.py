@@ -37,7 +37,7 @@ from tests.cassette_discovery import (
     route_cases,
 )
 
-CASSETTE_DIR = Path(__file__).parents[1] / "cassettes" / "errors"
+CASSETTE_DIR = Path(__file__).parents[1] / "cassettes" / "conversational" / "errors"
 Protocol = Literal["responses", "chat/completions", "messages"]
 PROTOCOLS: tuple[Protocol, ...] = ("responses", "chat/completions", "messages")
 ROUTES: tuple[tuple[Protocol, Protocol], ...] = tuple(product(PROTOCOLS, PROTOCOLS))
@@ -80,7 +80,7 @@ class ErrorScenario:
     noncanonical_request_url: bool = False
 
 
-# New scenarios: record cassettes under tests/cassettes/errors/<name>/ and append here.
+# New scenarios: record cassettes under tests/cassettes/conversational/errors/<name>/ and append here.
 ERROR_SCENARIOS: tuple[ErrorScenario, ...] = (
     ErrorScenario(
         name="model_not_found",
@@ -308,6 +308,8 @@ async def test_error_scenario(scenario: ErrorScenario, case: RouteCase, turn: in
         assert not hasattr(error, "response")
         assert not hasattr(original_error, "status_code")
         assert error.request is normalized_error.response.request is original_error.request
+        # The stream response still holds the sent request; the error must not expose its key.
+        assert "authorization" not in error.request.headers
     else:
         assert error.status_code == sdk_error.status_code == expected_response["status_code"]
         assert error.response is normalized_error.response is original_error.response

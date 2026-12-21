@@ -1,9 +1,14 @@
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
+from time import time_ns
 from typing import Any, Self, get_args
 
 from httpx import AsyncClient, Headers
+from opentelemetry import trace
+from opentelemetry.trace import Span, SpanKind, Status, StatusCode
+from pydantic import BaseModel
 
 from molto.adapters.anthropic import AnthropicMessagesAdapter, CitationPolicy
+from molto.adapters.base import BaseAdapter
 from molto.adapters.openai import (
     OpenAIChatCompletionsAdapter,
     OpenAIResponsesAdapter,
@@ -13,12 +18,15 @@ from molto.configs import ENV_CONFIG
 from molto.providers import (
     DEFAULT_EMBEDDING_PROVIDER,
     DEFAULT_LLM_PROVIDER,
+    DEFAULT_RERANK_PROVIDER,
     ChatReasoningField,
     ClientCapabilities,
     EmbeddingEndpoint,
     EmbeddingProvider,
     LLMEndpoint,
     LLMProvider,
+    RerankEndpoint,
+    RerankProvider,
 )
 from molto.types.anthropic_messages import (
     AnthropicMessagesCreateRequest,
@@ -39,9 +47,27 @@ from molto.types.openai_responses import (
     OpenAIResponsesResponse,
     OpenAIResponsesStreamEvent,
 )
-from molto.upstream.base import BaseHTTPClient, BaseLLMClient
-from molto.upstream.registry import EMBEDDING_CLIENTS, LLM_CLIENTS
+from molto.types.rerank import BaseRerankRequest, RerankResponse
+from molto.upstream.base import BaseHTTPClient, BaseLLMClient, BasePostClient
+from molto.upstream.registry import EMBEDDING_CLIENTS, LLM_CLIENTS, RERANK_CLIENTS
 from molto.utils.io import request_to_dict
+from molto.utils.telemetry import (
+    MOLTO_STREAM_OUTCOME,
+    ErrorPhase,
+    ResolvedRoute,
+    SpanRecorder,
+    StreamOutcome,
+    chat_completions_response_attributes,
+    error_attributes,
+    exception_event_attributes,
+    get_tracer,
+    messages_response_attributes,
+    observe,
+    record_safely,
+    responses_response_attributes,
+    span_name,
+    start_attributes,
+)
 
 DUMMY_KEY = "DUMMY_KEY"
 
@@ -108,8 +134,38 @@ def _upstream_headers(extra_headers: Mapping[str, str] | None) -> dict[str, str]
     return {name: value for name, value in headers.items() if name.lower() not in excluded}
 
 
+def _failure_outcome(error: BaseException) -> StreamOutcome:
+    # Cancellation, and any other exit that is not an `Exception` (such as
+    # `KeyboardInterrupt`), is the caller stopping the call, not the call failing: it
+    # leaves the status UNSET and reports `cancelled` (docs/conversational/observability.md).
+    return "error" if isinstance(error, Exception) else "cancelled"
+
+
+def _finish_span(
+    span: Span,
+    error: BaseException | None = None,
+    phase: ErrorPhase = "setup",
+    outcome: StreamOutcome | None = None,
+    end_time: int | None = None,
+) -> None:
+    # Without an SDK, or when sampled out, the span is never exported, so skip
+    # building attributes and formatting stack traces for it.
+    if span.is_recording():
+        if outcome is not None:
+            span.set_attribute(MOLTO_STREAM_OUTCOME, outcome)
+        if isinstance(error, Exception):
+            span.set_status(Status(StatusCode.ERROR))
+            span.set_attributes(error_attributes(error, phase))
+            span.record_exception(error, attributes=exception_event_attributes(error))
+    span.end(end_time=end_time)
+
+
 class MoltoStream[EventT](AsyncIterator[EventT]):
-    """Replay prefetched events and manage the source stream lifecycle."""
+    """Replay prefetched events, manage the source stream lifecycle, and end its span.
+
+    A span attached with `attach_span` ends exactly once, recording how the stream
+    ended: on exhaustion, an error, `aclose()`, or garbage collection of a dropped stream.
+    """
 
     def __init__(
         self,
@@ -120,6 +176,10 @@ class MoltoStream[EventT](AsyncIterator[EventT]):
         self._events = events
         self._stream = stream
         self._closed = False
+        self._span: Span | None = None
+        # When the caller last received an event; an abandoned stream's span ends here.
+        # The prefetch has just received the first event.
+        self._last_event_ns = time_ns()
         self.response_headers = Headers(response_headers)
 
     def __aiter__(self) -> AsyncIterator[EventT]:
@@ -129,8 +189,18 @@ class MoltoStream[EventT](AsyncIterator[EventT]):
         if self._closed:
             raise StopAsyncIteration
         if self._events:
+            self._last_event_ns = time_ns()
             return self._events.pop()
-        return await anext(self._stream)
+        try:
+            event = await anext(self._stream)
+            self._last_event_ns = time_ns()
+            return event
+        except StopAsyncIteration:
+            self._end_span()
+            raise
+        except BaseException as error:
+            self._end_span(error)
+            raise
 
     async def __aenter__(self) -> Self:
         return self
@@ -144,8 +214,81 @@ class MoltoStream[EventT](AsyncIterator[EventT]):
         self._closed = True
         self._events.clear()
         close = getattr(self._stream, "aclose", None)
-        if close is not None:
-            await close()
+        try:
+            if close is not None:
+                await close()
+        except BaseException as error:
+            self._end_span(error)
+            raise
+        # A stream already exhausted or failed has ended its span, so this records
+        # `closed` only for a stream the caller stopped before its end.
+        self._end_span(outcome="closed")
+
+    def attach_span(self, span: Span) -> None:
+        """Make this stream end `span` when it is exhausted, fails, closes, or is dropped."""
+        self._span = span
+
+    def __del__(self) -> None:
+        # A dropped, unclosed stream must still be visible (docs/conversational/observability.md,
+        # "Streaming lifetime"). `aclose()` cannot be awaited here; the event loop's
+        # async-generator finalizer closes the dropped source and releases its response.
+        # The span ends at the last event so its duration is not inflated by when
+        # garbage collection happens to run.
+        if getattr(self, "_span", None) is None:
+            return
+        try:
+            self._end_span(outcome="abandoned", end_time=self._last_event_ns)
+        except Exception:
+            # Exceptions in `__del__` are only printed, and at interpreter shutdown the
+            # SDK or exporter may already be gone; telemetry must not add noise here.
+            pass
+
+    def _end_span(
+        self,
+        error: BaseException | None = None,
+        outcome: StreamOutcome = "completed",
+        *,
+        end_time: int | None = None,
+    ) -> None:
+        # Exhaustion, an error, `aclose()`, and garbage collection can all reach here;
+        # end the span once. A failure decides the outcome over the given one. A failing
+        # `aclose()` also reports phase `stream`: it is raised after the stream returned.
+        if self._span is not None:
+            span, self._span = self._span, None
+            final = _failure_outcome(error) if error is not None else outcome
+            _finish_span(span, error, "stream", final, end_time)
+
+
+async def _run_native[EventT, ResponseT: BaseModel](
+    adapter: BaseAdapter[Any, EventT, ResponseT],
+    upstream: BaseLLMClient[Any, EventT, ResponseT],
+    body: dict[str, Any],
+    *,
+    record_event: Callable[[EventT], None],
+    record_response: Callable[[ResponseT], None],
+) -> MoltoStream[EventT] | ResponseT:
+    """Pass a same-protocol request through, recording its native output on the span."""
+    if _streams(body, native=True):
+        return await _prefetch_stream(
+            adapter.project_native_events(observe(upstream.native_events(body), record_event)),
+            upstream.response_headers,
+        )
+    response = await adapter.project_native_response(upstream.native_response(body))
+    record_safely(record_response, response)
+    return response
+
+
+def _streams(body: Mapping[str, Any] | BaseModel, *, native: bool) -> bool:
+    """Return whether a coordinator streams `body`, by its route's rule.
+
+    Native passthrough follows the SDKs, which stream for any truthy `stream`
+    (`stream=stream or False`), so Molto expects the response type the SDK returns.
+    Translated routes validate `stream` as `Literal[True, False]`, which compares by
+    equality: `1` and `1.0` stream, strings are rejected. The span starts before that
+    validation, so it applies the same rule to the raw value.
+    """
+    stream = body.get("stream") if isinstance(body, Mapping) else getattr(body, "stream", None)
+    return bool(stream) if native else stream == True  # noqa: E712
 
 
 async def _prefetch_stream[EventT](
@@ -157,6 +300,42 @@ async def _prefetch_stream[EventT](
     except StopAsyncIteration:
         return MoltoStream([], stream, response_headers)
     return MoltoStream([first_event], stream, response_headers)
+
+
+async def _traced[ResultT](
+    route: ResolvedRoute,
+    body: Mapping[str, Any] | BaseModel,
+    call: Callable[[SpanRecorder], Awaitable[ResultT]],
+) -> ResultT:
+    """Run one coordinator call inside its span.
+
+    The span starts in the caller's context, so it parents to the caller's active
+    span. It is current only while `call` sends the upstream request (the whole call
+    when non-streaming, the prefetch when streaming), so instrumented `httpx` spans
+    nest under it. `call` records end attributes through its `SpanRecorder`; a
+    returned stream ends the span itself.
+    """
+    streaming = _streams(body, native=route.protocol == route.endpoint)
+    attributes = start_attributes(route, body, streaming=streaming)
+    span = get_tracer().start_span(
+        span_name(attributes), kind=SpanKind.CLIENT, attributes=attributes
+    )
+    recorder = SpanRecorder(span, streaming=streaming)
+    try:
+        # `_finish_span` sets the status instead of `use_span`, whose ERROR status
+        # description would carry the exception message.
+        with trace.use_span(span, record_exception=False, set_status_on_exception=False):
+            result = await call(recorder)
+    except BaseException as error:
+        # A streaming call that ends before its first event still reports how it ended.
+        _finish_span(span, error, outcome=_failure_outcome(error) if streaming else None)
+        raise
+    if isinstance(result, MoltoStream):
+        # The stream outlives this `await`, so it ends the span itself.
+        result.attach_span(span)
+    else:
+        _finish_span(span)
+    return result
 
 
 class Molto:
@@ -195,18 +374,90 @@ class Molto:
         Translated results report the provider's input token count as usage. See
         `docs/embeddings/README.md` for supported forms and evidence limits.
         """
-        if endpoint not in DEFAULT_EMBEDDING_PROVIDER:
-            raise ValueError(f"Unsupported embedding endpoint: {endpoint!r}.")
+        return await self._post_route(
+            "embedding",
+            DEFAULT_EMBEDDING_PROVIDER,
+            EMBEDDING_CLIENTS,
+            "embeddings",
+            body,
+            endpoint,
+            provider,
+            api_key,
+            base_url,
+            extra_body,
+            extra_headers,
+        )
+
+    async def rerank(
+        self,
+        body: BaseRerankRequest | dict[str, Any],
+        endpoint: RerankEndpoint = "rerank",
+        provider: RerankProvider | None = None,
+        api_key: str | None = None,
+        base_url: str | None = None,
+        extra_body: Mapping[str, Any] | None = None,
+        extra_headers: Mapping[str, str] | None = None,
+    ) -> RerankResponse:
+        """Rerank documents with a Cohere v2 Rerank request and result.
+
+        `endpoint` selects the wire protocol independently of `provider` and
+        `base_url`. The `rerank` endpoint forwards the body natively.
+        `voyage/rerank`, `jina/rerank`, and `infinity/rerank` validate it as
+        `VoyageRerankRequest`, `JinaRerankRequest`, or `InfinityRerankRequest`,
+        and reject Cohere-only controls that the provider cannot apply.
+        A typed body must be the selected route's own request model, such as
+        `CohereRerankRequest` on `rerank`; `BaseRerankRequest` itself is never accepted,
+        as on the embedding routes.
+        Results keep the upstream order, indices, and raw relevance scores.
+        See `docs/rerank/README.md` for supported forms and evidence limits.
+        """
+        return await self._post_route(
+            "rerank",
+            DEFAULT_RERANK_PROVIDER,
+            RERANK_CLIENTS,
+            "rerank",
+            body,
+            endpoint,
+            provider,
+            api_key,
+            base_url,
+            extra_body,
+            extra_headers,
+        )
+
+    async def _post_route(
+        self,
+        family: str,
+        defaults: Mapping[Any, Any],
+        clients: Mapping[tuple[Any, Any], type[BasePostClient]],
+        native_endpoint: str,
+        body: Any,
+        endpoint: str,
+        provider: str | None,
+        api_key: str | None,
+        base_url: str | None,
+        extra_body: Mapping[str, Any] | None,
+        extra_headers: Mapping[str, str] | None,
+    ) -> Any:
+        """Route one embedding or rerank request through its registered `BasePostClient`.
+
+        Both families share this coordinator, because every provider difference lives in
+        the client. The route is checked before the body, so an invalid body cannot hide
+        an unsupported route. The native endpoint forwards the body unchanged, while a
+        translated endpoint validates it as the client's `REQUEST_MODEL`.
+        """
+        if endpoint not in defaults:
+            raise ValueError(f"Unsupported {family} endpoint: {endpoint!r}.")
         if provider is None:
-            provider = DEFAULT_EMBEDDING_PROVIDER[endpoint]
-        if (provider, endpoint) not in EMBEDDING_CLIENTS:
+            provider = defaults[endpoint]
+        if (provider, endpoint) not in clients:
             raise ValueError(
-                f"Provider {provider!r} does not support embedding endpoint {endpoint!r}."
+                f"Provider {provider!r} does not support {family} endpoint {endpoint!r}."
             )
-        client_type = EMBEDDING_CLIENTS[provider, endpoint]
+        client_type = clients[provider, endpoint]
         if not isinstance(body, dict | client_type.REQUEST_MODEL):
             raise TypeError(f"body must be a dictionary or {client_type.REQUEST_MODEL.__name__}.")
-        if endpoint != "embeddings":
+        if endpoint != native_endpoint:
             body = client_type.REQUEST_MODEL.model_validate(body)
         upstream = client_type(
             self._http_client,
@@ -216,7 +467,7 @@ class Molto:
             extra_headers=_upstream_headers(extra_headers),
         )
         try:
-            if endpoint == "embeddings":
+            if endpoint == native_endpoint:
                 return await upstream.native_response(request_to_dict(body))
             return await upstream.response(body)
         except Exception as error:
@@ -324,22 +575,45 @@ class Molto:
             extra_body=extra_body,
             extra_headers=extra_headers,
         )
+        # The selected client resolves the destination exactly as it will before transport.
+        route = ResolvedRoute(
+            "responses", endpoint, resolved_provider, upstream.resolve_base_url(base_url)
+        )
+        return await _traced(
+            route,
+            body,
+            lambda recorder: self._run_responses(body, endpoint, upstream, capabilities, recorder),
+        )
 
+    @staticmethod
+    async def _run_responses(
+        body: OpenAIResponsesCreateRequest | dict[str, Any],
+        endpoint: LLMEndpoint,
+        upstream: BaseLLMClient,
+        capabilities: ClientCapabilities,
+        recorder: SpanRecorder,
+    ) -> MoltoStream[OpenAIResponsesStreamEvent] | OpenAIResponsesResponse:
         if endpoint == "responses":
             body = request_to_dict(body)
             adapter = OpenAIResponsesAdapter(capabilities)
-            if body.get("stream") is True:
-                return await _prefetch_stream(
-                    adapter.project_native_events(upstream.native_events(body)),
-                    upstream.response_headers,
-                )
-            return await adapter.project_native_response(upstream.native_response(body))
+            return await _run_native(
+                adapter,
+                upstream,
+                body,
+                record_event=recorder.record_responses_event,
+                record_response=lambda response: recorder.set_known(
+                    responses_response_attributes(response)
+                ),
+            )
 
         request = OpenAIResponsesCreateRequest.model_validate(body)
         adapter = OpenAIResponsesAdapter(capabilities)
         normalized_request = adapter.normalize_request(request)
         projected_events = adapter.project_events(
-            upstream.events(normalized_request.model_copy(update={"stream": True})),
+            observe(
+                upstream.events(normalized_request.model_copy(update={"stream": True})),
+                recorder.record_normalized,
+            ),
             normalized_request,
         )
         if request.stream is True:
@@ -378,21 +652,47 @@ class Molto:
             extra_body=extra_body,
             extra_headers=extra_headers,
         )
+        # The selected client resolves the destination exactly as it will before transport.
+        route = ResolvedRoute(
+            "chat/completions", endpoint, resolved_provider, upstream.resolve_base_url(base_url)
+        )
+        return await _traced(
+            route,
+            body,
+            lambda recorder: self._run_chat_completions(
+                body, endpoint, upstream, capabilities, recorder
+            ),
+        )
+
+    @staticmethod
+    async def _run_chat_completions(
+        body: OpenAIChatCompletionsCreateRequest | dict[str, Any],
+        endpoint: LLMEndpoint,
+        upstream: BaseLLMClient,
+        capabilities: ClientCapabilities,
+        recorder: SpanRecorder,
+    ) -> MoltoStream[OpenAIChatCompletionsStreamChunk] | OpenAIChatCompletionsResponse:
         if endpoint == "chat/completions":
             body = request_to_dict(body)
             adapter = OpenAIChatCompletionsAdapter(capabilities)
-            if body.get("stream") is True:
-                return await _prefetch_stream(
-                    adapter.project_native_events(upstream.native_events(body)),
-                    upstream.response_headers,
-                )
-            return await adapter.project_native_response(upstream.native_response(body))
+            return await _run_native(
+                adapter,
+                upstream,
+                body,
+                record_event=recorder.record_chat_completions_chunk,
+                record_response=lambda response: recorder.set_known(
+                    chat_completions_response_attributes(response)
+                ),
+            )
 
         request = OpenAIChatCompletionsCreateRequest.model_validate(body)
         adapter = OpenAIChatCompletionsAdapter(capabilities)
         normalized_request = adapter.normalize_request(request)
         projected_events = adapter.project_events(
-            upstream.events(normalized_request.model_copy(update={"stream": True})),
+            observe(
+                upstream.events(normalized_request.model_copy(update={"stream": True})),
+                recorder.record_normalized,
+            ),
             normalized_request,
         )
         if request.stream is True:
@@ -437,15 +737,39 @@ class Molto:
             extra_body=extra_body,
             extra_headers=extra_headers,
         )
+        # The selected client resolves the destination exactly as it will before transport.
+        route = ResolvedRoute(
+            "messages", endpoint, resolved_provider, upstream.resolve_base_url(base_url)
+        )
+        return await _traced(
+            route,
+            body,
+            lambda recorder: self._run_messages(
+                body, endpoint, upstream, capabilities, citation_policy, recorder
+            ),
+        )
+
+    @staticmethod
+    async def _run_messages(
+        body: AnthropicMessagesCreateRequest | dict[str, Any],
+        endpoint: LLMEndpoint,
+        upstream: BaseLLMClient,
+        capabilities: ClientCapabilities,
+        citation_policy: CitationPolicy,
+        recorder: SpanRecorder,
+    ) -> MoltoStream[AnthropicMessagesStreamEvent] | AnthropicMessagesResponse:
         if endpoint == "messages":
             body = request_to_dict(body)
             adapter = AnthropicMessagesAdapter(capabilities, citation_policy=citation_policy)
-            if body.get("stream") is True:
-                return await _prefetch_stream(
-                    adapter.project_native_events(upstream.native_events(body)),
-                    upstream.response_headers,
-                )
-            return await adapter.project_native_response(upstream.native_response(body))
+            return await _run_native(
+                adapter,
+                upstream,
+                body,
+                record_event=recorder.record_messages_event,
+                record_response=lambda response: recorder.set_known(
+                    messages_response_attributes(response)
+                ),
+            )
 
         request = AnthropicMessagesCreateRequest.model_validate(body)
         # Chat normalization drops annotations, so buffering cannot recover citations.
@@ -455,7 +779,10 @@ class Molto:
         )
         normalized_request = adapter.normalize_request(request)
         projected_events = adapter.project_events(
-            upstream.events(normalized_request.model_copy(update={"stream": True})),
+            observe(
+                upstream.events(normalized_request.model_copy(update={"stream": True})),
+                recorder.record_normalized,
+            ),
             normalized_request,
         )
         if request.stream is True:

@@ -12,6 +12,7 @@ from httpx import Response
 from openai import APIError, APIStatusError, AsyncStream, OpenAIError
 from openai import AuthenticationError as OpenAIAuthenticationError
 from openai import NotFoundError as OpenAINotFoundError
+from openai._exceptions import _error_response
 from openai.types.responses import ResponseStreamEvent
 from pydantic import BaseModel, ValidationError
 
@@ -321,6 +322,16 @@ def _merge_search_result(items: list[dict[str, Any]], result: SearchResult) -> N
         ]
 
 
+def responses_web_search_requests(response: OpenAIResponsesResponse) -> int | None:
+    """Return the web search requests a Responses response reports, or None when absent."""
+    # Dump the response so an SDK-typed `tool_usage` and today's untyped extra field
+    # read the same way. Only `tool_usage` is dumped: the full response would also
+    # serialize output `api` search sources, which the SDK does not declare and which
+    # would raise serializer warnings.
+    tool_usage = response.model_dump(include={"tool_usage"}).get("tool_usage") or {}
+    return (tool_usage.get("web_search") or {}).get("num_requests")
+
+
 def _responses_usage(raw_usage: Any) -> Usage | None:
     """Project Responses usage into normalized usage, preserving absent usage."""
     if raw_usage is None:
@@ -508,6 +519,10 @@ class ResponsesClient(
             elif isinstance(item, SearchResult):
                 _merge_search_result(items, item)
             elif isinstance(item, Thinking):
+                # A redacted payload is Anthropic state from a `redacted_thinking` block.
+                # Without this check it would reach the upstream as ordinary encrypted reasoning.
+                if item.redacted:
+                    raise UnsupportedInput("Responses cannot represent redacted thinking.")
                 # OpenAI rejects output lifecycle status on reasoning history input.
                 reasoning_item = {
                     "type": "reasoning",
@@ -672,6 +687,7 @@ class ResponsesClient(
         started_text_items: set[int] = set()
         ended_text_items: set[int] = set()
         next_index = 0
+        terminated = False
 
         def start_part(
             source_index: int, part: Thinking | TextOutput | ToolCall | SearchCall | SearchResult
@@ -846,15 +862,8 @@ class ResponsesClient(
                             termination_reason = incomplete_details.reason
                     usage = _responses_usage(metadata.usage)
                     if usage is not None:
-                        # Dump metadata so both SDK-typed fields and extras have the same shape.
-                        # Only `tool_usage` is dumped: the full response would also serialize
-                        # output `api` search sources, which the SDK does not declare and
-                        # which would raise serializer warnings.
-                        tool_usage = (
-                            metadata.model_dump(include={"tool_usage"}).get("tool_usage") or {}
-                        )
-                        search_usage = tool_usage.get("web_search") or {}
-                        usage.web_search_requests = search_usage.get("num_requests")
+                        usage.web_search_requests = responses_web_search_requests(metadata)
+                    terminated = True
                     yield ResponseEndEvent(
                         id=metadata.id,
                         created_at=int(metadata.created_at),
@@ -867,6 +876,8 @@ class ResponsesClient(
                     continue
                 else:
                     raise ValueError(f"Unsupported Responses stream event: {event_type}")
+            if not terminated:
+                raise ValueError("Responses stream ended without a terminal response event.")
 
     def _handle_error(self, error: Exception, *, response: Response | None = None) -> NoReturn:
         if (
@@ -910,9 +921,15 @@ class ResponsesClient(
         elif isinstance(error, APIError):
             # SSE APIError has no response; native_events supplies the stream response.
             if error.code == "context_length_exceeded" and response is not None:
+                # openai 3.x strips credential headers from a copy of the sent request
+                # and stores only that copy on `error.request`.
+                # The stream response still holds the sent request with the API key,
+                # including on any followed redirect, so the normalized error must not keep it.
+                # The SDK's private `_error_response` builds the stripped response copy
+                # that its own status errors carry; the verified openai window guarantees it.
                 raise ContextLengthExceededError(
                     error.message,
-                    response=response,
+                    response=_error_response(response, error.request),
                     body=error.body,
                 ) from error
         raise error
@@ -1040,6 +1057,10 @@ class ChatCompletionsClient(
 
         for index, part in enumerate(parts):
             if isinstance(part, Thinking):
+                # A redacted payload is provider state for a `redacted_thinking` block.
+                # A namespace would send it to the Chat upstream as an ordinary signature.
+                if part.redacted:
+                    raise UnsupportedInput("Chat Completions cannot represent redacted thinking.")
                 reasoning = part.content or part.summary
                 if reasoning and (text_parts or "tool_calls" in message):
                     raise UnsupportedInput(
