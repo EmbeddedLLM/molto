@@ -48,6 +48,8 @@ Three rules make this principle concrete:
 
 "Closed" applies recursively to nested request models, and "lossless-or-rejected" means every populated input field must either affect the normalized or target request or be rejected. The documented omission exceptions are optional Responses output-item IDs on Chat Completions and Messages, caller-defined prompt-cache keys on Messages, the `format="unknown"` label on raw-only Responses reasoning history, and the behavior-neutral Responses settings `include=["reasoning.encrypted_content"]`, `include=["web_search_call.action.sources"]`, and `store=false` on translated routes. Native passthrough forwards all of these fields unchanged, whereas `store=true`, named reasoning formats, and formatted summary/signature state remain rejected on translated routes. Responses still preserves output-item IDs (including on marked assistant history), both OpenAI protocols preserve cache keys, and portable call identities such as `tool_call_id` are never silently dropped. Shared Chat history groups text and tool calls into separate fields, preserving order within each kind and retaining explicit assistant-message boundaries while losing their interleaving.
 
+The rule covers the translated request body. `extra_body` is outside it: Molto forwards it unchanged without validating it, and callers who use it take responsibility for its effect on the request and the result.
+
 Cross-protocol semantic input rejections raise `molto.types.exceptions.UnsupportedInput` (a `ValueError` subclass), while schema validation on translated routes surfaces the validation errors from the protocol's Pydantic request model. Molto's local public request models reject unknown top-level fields, and nested fields follow their declared schemas.
 
 Native same-protocol routes preserve request dictionaries—including unknown properties, nested extensions, and explicit nulls—without validating them against Molto's protocol models, leaving validation to the SDK and upstream provider. Explicit `extra_body` overrides take precedence over fields supplied in `body`, including Molto's own [Anthropic search metadata extension](web-search.md#preserving-anthropic-search-history).
@@ -187,6 +189,8 @@ Service-tier labels are not portable across providers: native passthrough preser
 | Anthropic Messages      | `standard` in `message_start.usage` |
 
 Request `service_tier` is not forwarded across protocols: translated routes reject it with `UnsupportedInput`, including the Responses-only `ultrafast` tier. Anthropic request values and response values also use different vocabularies and must not be treated as direct aliases.
+
+A caller that knows the upstream provider accepts a tier can send it through `extra_body`, for example `extra_body={"service_tier": "priority"}` on a Chat Completions call routed to the OpenAI Responses endpoint. Molto forwards `extra_body` unchanged and does not check the value against the provider, so an unsupported tier fails or is ignored upstream. The translated result still reports the target default from the table above, not the tier the provider applied.
 
 ### Termination
 
