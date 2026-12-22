@@ -1,6 +1,6 @@
 # Observability
 
-Molto emits one OpenTelemetry span for each coordinator call: `Molto.responses()`, `Molto.chat_completions()`, or `Molto.messages()`. The span shows what Molto did with the call: the route it chose, the downstream and upstream protocols it translated between, the provider, token usage, finish reasons, and why a call failed.
+Molto emits one OpenTelemetry span for each coordinator call: `Molto.responses()`, `Molto.chat_completions()`, `Molto.messages()`, `Molto.embeddings()`, or `Molto.rerank()`. [Embedding and rerank spans](#embedding-and-rerank-spans) follow the same contract with their own operation names and attributes. The span shows what Molto did with the call: the route it chose, the downstream and upstream protocols it translated between, the provider, token usage, finish reasons, and why a call failed.
 
 Molto depends only on `opentelemetry-api`. It obtains its tracer with `trace.get_tracer("molto", __version__)` and never configures a tracer provider, exporter, sampler, or resource. With no SDK configured, the API returns no-op spans and calls behave identically.
 
@@ -75,7 +75,7 @@ Molto creates no separate spans for adapters, normalizers, upstream clients, or 
 
 ### Operation name
 
-`gen_ai.operation.name` is `chat` for all three coordinators, so a Messages call is also named `chat {model}`. The attribute holds the operation type, not Molto's protocol name. The conventions define a fixed set of values for it, such as `chat`, `embeddings`, and `text_completion`, and backends use these values to classify spans. Langfuse, for example, records a `chat` span as a generation. A custom value such as `responses` or `messages` is not in that set, so a backend would have to infer the span type from other attributes. The protocols are carried by `molto.downstream.protocol` and `molto.upstream.endpoint`.
+`gen_ai.operation.name` is `chat` for the three conversational coordinators, so a Messages call is also named `chat {model}`. The attribute holds the operation type, not Molto's protocol name. The conventions define a fixed set of values for it, such as `chat`, `embeddings`, and `text_completion`, and backends use these values to classify spans. Langfuse, for example, records a `chat` span as a generation. A custom value such as `responses` or `messages` is not in that set, so a backend would have to infer the span type from other attributes. The protocols are carried by `molto.downstream.protocol` and `molto.upstream.endpoint`.
 
 ### Streaming lifetime
 
@@ -103,7 +103,7 @@ Molto resolves these values before transport.
 
 | Key | Value |
 | --- | --- |
-| `gen_ai.operation.name` | `chat` |
+| `gen_ai.operation.name` | `chat`, or `embeddings` or `rerank` for [those coordinators](#embedding-and-rerank-spans) |
 | `gen_ai.provider.name` | Resolved `provider`, with `bedrock` reported as `aws.bedrock` and `gemini` as `gcp.gemini` |
 | `gen_ai.request.model` | Request `model` |
 | `gen_ai.request.max_tokens`, `gen_ai.request.temperature`, `gen_ai.request.top_p` | Request fields, only when set with the expected type |
@@ -113,7 +113,7 @@ Molto resolves these values before transport.
 | `gen_ai.request.choice.count` | Request `n`, only when set as an integer other than `1` |
 | `gen_ai.request.stream` | Set only when the coordinator streams the call |
 | `server.address`, `server.port` | Host and port of the effective `base_url`; the scheme's default port when the URL has none |
-| `molto.downstream.protocol` | `responses`, `chat/completions`, or `messages`, from the coordinator |
+| `molto.downstream.protocol` | `responses`, `chat/completions`, `messages`, `embeddings`, or `rerank`, from the coordinator |
 | `molto.upstream.endpoint` | Effective `endpoint` |
 | `molto.route` | `native` or `translated` |
 
@@ -123,7 +123,7 @@ Molto's request types define `top_k` only on Messages, and `seed`, `n`, and the 
 
 The conventions also define `gen_ai.request.stop_sequences`. Molto does not record it: stop sequences are caller-written text, and spans carry no request content (see [Content and privacy](#content-and-privacy)).
 
-`bedrock` and `gemini` are reported as their well-known `gen_ai.provider.name` values, `aws.bedrock` and `gcp.gemini`. `fireworks`, `openrouter`, `togetherai`, and `vllm` have no well-known value, so they are reported unchanged; the conventions allow a custom value for other providers. Molto has no separate `molto.provider` attribute, because it would duplicate this value and `server.address` already identifies the host.
+`bedrock` and `gemini` are reported as their well-known `gen_ai.provider.name` values, `aws.bedrock` and `gcp.gemini`. `fireworks`, `infinity`, `jina`, `openrouter`, `togetherai`, `vllm`, and `voyageai` have no well-known value, so they are reported unchanged; the conventions allow a custom value for other providers. Molto has no separate `molto.provider` attribute, because it would duplicate this value and `server.address` already identifies the host.
 
 ### Attributes known at end
 
@@ -186,8 +186,37 @@ Content deltas are, per protocol:
 
 Empty deltas do not count, and neither do deltas that carry no generated content: a reasoning signature, which replaces opaque state, a tool call's name or ID alone, or a role.
 
+## Embedding and rerank spans
+
+`Molto.embeddings()` and `Molto.rerank()` emit one non-streaming span per call. The span has the same kind, name format, parent, status, provider, server, `molto.*` route attributes, and [error attributes](#errors) as a conversational span. It carries none of the sampling, output-token, finish-reason, or streaming attributes. These calls never stream, so a `stream` field in a native body does not set `gen_ai.request.stream`.
+
+Embedding spans follow the [GenAI embeddings conventions](https://github.com/open-telemetry/semantic-conventions-genai/blob/main/docs/gen-ai/client-embeddings.md) and are named `embeddings {model}`:
+
+| Key                                 | Value                                                                                      |
+| ----------------------------------- | ------------------------------------------------------------------------------------------ |
+| `gen_ai.operation.name`             | `embeddings`                                                                               |
+| `gen_ai.embeddings.dimension.count` | Request `dimensions`, only when set as an integer                                          |
+| `gen_ai.request.encoding_formats`   | Request `encoding_format` as a one-item list, only when set as a string                    |
+| `gen_ai.response.model`             | Result `model`. Cohere returns no model, so its result names the effective requested model |
+| `gen_ai.usage.input_tokens`         | Result `usage.prompt_tokens`                                                               |
+
+The conventions define no rerank operation yet; [a proposal](https://github.com/open-telemetry/semantic-conventions-genai/issues/253) is open. Rerank spans therefore use the custom operation name `rerank`, are named `rerank {model}`, and report their counts under Molto's own keys:
+
+| Key                                           | Value                                                                                          |
+| --------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `gen_ai.operation.name`                       | `rerank`                                                                                       |
+| `molto.rerank.document.count`                 | Number of request `documents`, only when they are an array                                     |
+| `molto.rerank.top_n`                          | Request `top_n`, only when set as an integer                                                   |
+| `gen_ai.response.id`, `gen_ai.response.model` | Result `id` and `model`, when the provider returns them                                        |
+| `gen_ai.usage.input_tokens`                   | Result `meta.billed_units.input_tokens`, otherwise the `usage.prompt_tokens` that vLLM returns |
+| `molto.usage.search_units`                    | Result `meta.billed_units.search_units`                                                        |
+
+Rerank usage depends on the provider. In the committed recordings, VoyageAI, Jina AI, and vLLM report tokens, Cohere reports only search units, and Infinity reports neither usage nor a model. An unreported value is omitted, never recorded as zero.
+
+A request that a translated route rejects, for example because it has an unknown field, still ends a span with `ERROR` status. An unsupported route, a body that is not a dictionary or the route's request model, or a missing required `base_url` raises before the span starts.
+
 ## Content and privacy
 
-Spans never carry prompts, completions, tool arguments, headers, or credentials. Content capture is not available; an opt-in would be a separate, explicitly approved change.
+Spans never carry prompts, completions, tool arguments, embedding inputs, vectors, rerank queries, documents, scores, headers, or credentials. Content capture is not available; an opt-in would be a separate, explicitly approved change.
 
 Telemetry is data, not behavior. Span attributes are derived from values the coordinator already resolved or from events the pipeline already emitted. Instrumentation never changes routing, validation, request construction, projection, or errors, and it never reads the `extra_body` or `extra_headers` request extensions. Native passthrough does not validate upstream output, so a field a provider omits is left off the span rather than raising. If recording still fails on output no extractor expects, Molto drops those attributes, logs the exception class, without its message or traceback, at `DEBUG` level through Molto's `loguru` logger, and the call continues unchanged.

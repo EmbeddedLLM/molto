@@ -131,7 +131,7 @@ Upstream clients normalize recognized SDK failures as `APIException`; downstream
 
 ## Instrumentation
 
-The coordinator owns spans: only `core.py` creates and ends them, while adapters, normalizers, and upstream clients stay telemetry-free. Telemetry never influences routing or translation. `_traced` in `core.py` starts one span per coordinator call, and `MoltoStream` ends it for streams. The coordinators pass upstream output through `observe` and a `SpanRecorder` (`utils/telemetry.py`), which only read it to add end attributes and the `molto.first_token` event. `record_safely` logs and drops a recording failure, so telemetry never fails a call. The [observability contract](../docs/conversational/observability.md) defines the span and its rules.
+The coordinator owns spans: only `core.py` creates and ends them, while adapters, normalizers, and upstream clients stay telemetry-free. Telemetry never influences routing or translation. `_traced` in `core.py` starts one span per coordinator call, and `MoltoStream` ends it for streams. The conversational coordinators pass upstream output through `observe` and a `SpanRecorder` (`utils/telemetry.py`), which only read it to add end attributes and the `molto.first_token` event. `_post_route`, which serves embeddings and reranking, never streams, so it records its attributes from the final response. `record_safely` logs and drops a recording failure, so telemetry never fails a call. The [observability contract](../docs/conversational/observability.md) defines the span and its rules.
 
 ## Embeddings
 

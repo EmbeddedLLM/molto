@@ -142,6 +142,8 @@ OpenAI-compatible and translated Cohere/VoyageAI HTTP failures surface in the Op
 
 All routes borrow Molto's shared HTTP client and respect its lifecycle. `Molto.aclose()` closes that client. Configure HTTP timeouts on the injected `httpx.AsyncClient`. There is no embedding stream to close and no background job to poll.
 
+Each call emits one OpenTelemetry span; see [Embedding and rerank spans](../conversational/observability.md#embedding-and-rerank-spans).
+
 ## Sources and replay
 
 - [OpenAI embedding API](https://developers.openai.com/api/reference/resources/embeddings/methods/create) and the repository-pinned OpenAI SDK define the public baseline.

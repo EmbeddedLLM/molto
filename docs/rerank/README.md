@@ -94,6 +94,8 @@ Results always preserve upstream order and raw scores. Each `index` refers to th
 
 Rerank routes share the OpenAI SDK HTTP transport, retry behavior, and error normalization used by embeddings. Upstream failures surface in the OpenAI SDK exception namespace with their original status, body, and URL preserved; see [Errors](../errors.md#reranking) for exact recognition rules (including `ContextLengthExceededError` phrase matching on VoyageAI, vLLM, and Infinity, and Jina AI `422`). Missing hosted credentials fail locally before HTTP with `openai.AuthenticationError`, while self-hosted routes require an explicit `base_url` and default to `DUMMY_KEY`. All routes borrow `Molto`'s shared `httpx.AsyncClient` and close with `Molto.aclose()`.
 
+Each call emits one OpenTelemetry span; see [Embedding and rerank spans](../conversational/observability.md#embedding-and-rerank-spans).
+
 ## Sources and replay
 
 - [Cohere Rerank API v2](https://docs.cohere.com/reference/rerank) and `cohere==7.3.2` (`ClientV2.rerank`) define the public contract.
