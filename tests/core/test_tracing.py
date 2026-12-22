@@ -31,6 +31,7 @@ from pydantic import SecretStr, ValidationError
 from molto.configs import ENV_CONFIG
 from molto.core import Molto, MoltoStream, _prefetch_stream, _streams, _traced
 from molto.types.exceptions import ContextLengthExceededError, UnsupportedInput
+from molto.upstream.registry import EMBEDDING_CLIENTS, RERANK_CLIENTS
 from molto.utils.io import json_dumps, json_loads, read_yaml
 from molto.utils.telemetry import ATTRIBUTE_KEYS, ResolvedRoute
 from molto.utils.test import replay_transport, replayed_outcomes
@@ -1804,3 +1805,319 @@ async def test_global_httpx_instrumentation_ignores_custom_transports(
 
     assert _http_spans(exporter) == []
     assert len(exporter.get_finished_spans()) == 1
+
+
+class PostRouteCase(NamedTuple):
+    """One embedding or rerank route, its recordings, and the attributes only it reports."""
+
+    method: str
+    endpoint: str
+    provider: str
+    model: str
+    server: str
+    attributes: dict[str, Any]
+    base_url: str | None = None
+
+    @property
+    def recording(self) -> dict[str, Any]:
+        return self.read(
+            "matched/documents_base64" if self.method == "embeddings" else "matched/default"
+        )
+
+    def read(self, scenario: str) -> dict[str, Any]:
+        name = f"{self.provider}-{self.endpoint.replace('/', '_')}.yaml"
+        return read_yaml(str(CASSETTES.parent / self.method / scenario / name))
+
+
+_EMBEDDING_ATTRIBUTES = {
+    "gen_ai.embeddings.dimension.count": 256,
+    "gen_ai.request.encoding_formats": ("base64",),
+    "gen_ai.response.model": "text-embedding-3-small",
+    "gen_ai.usage.input_tokens": 16,
+}
+_RERANK_ATTRIBUTES = {"molto.rerank.top_n": 4, "molto.rerank.document.count": 4}
+_ENGINE_URL = "http://engine.example:8000/v1"
+POST_ROUTE_CASES = [
+    PostRouteCase(
+        "embeddings",
+        "embeddings",
+        "openai",
+        "text-embedding-3-small",
+        "api.openai.com",
+        _EMBEDDING_ATTRIBUTES,
+    ),
+    PostRouteCase(
+        "embeddings",
+        "embeddings",
+        "infinity",
+        "text-embedding-3-small",
+        "engine.example",
+        _EMBEDDING_ATTRIBUTES,
+        _ENGINE_URL,
+    ),
+    PostRouteCase(
+        "embeddings",
+        "embeddings",
+        "vllm",
+        "text-embedding-3-small",
+        "engine.example",
+        _EMBEDDING_ATTRIBUTES,
+        _ENGINE_URL,
+    ),
+    PostRouteCase(
+        "embeddings",
+        "cohere/embed",
+        "cohere",
+        "text-embedding-3-small",
+        "api.cohere.com",
+        _EMBEDDING_ATTRIBUTES,
+    ),
+    PostRouteCase(
+        "embeddings",
+        "voyage/embeddings",
+        "voyageai",
+        "text-embedding-3-small",
+        "api.voyageai.com",
+        _EMBEDDING_ATTRIBUTES,
+    ),
+    # Cohere names no model and bills search units instead of tokens.
+    PostRouteCase(
+        "rerank",
+        "rerank",
+        "cohere",
+        "rerank-v3.5",
+        "api.cohere.com",
+        _RERANK_ATTRIBUTES
+        | {
+            "gen_ai.response.id": "474bcdbe-2c8d-4c4c-a309-0649f1cf0f8e",
+            "molto.usage.search_units": 1.0,
+        },
+    ),
+    PostRouteCase(
+        "rerank",
+        "rerank",
+        "vllm",
+        "BAAI/bge-reranker-base",
+        "engine.example",
+        _RERANK_ATTRIBUTES
+        | {
+            "gen_ai.response.id": "score-9a434808e7f4955f",
+            "gen_ai.response.model": "BAAI/bge-reranker-base",
+            "gen_ai.usage.input_tokens": 74,
+        },
+        _ENGINE_URL,
+    ),
+    PostRouteCase(
+        "rerank",
+        "voyage/rerank",
+        "voyageai",
+        "rerank-2.5-lite",
+        "api.voyageai.com",
+        _RERANK_ATTRIBUTES
+        | {"gen_ai.response.model": "rerank-2.5-lite", "gen_ai.usage.input_tokens": 43},
+    ),
+    PostRouteCase(
+        "rerank",
+        "jina/rerank",
+        "jina",
+        "jina-reranker-v2-base-multilingual",
+        "api.jina.ai",
+        _RERANK_ATTRIBUTES
+        | {
+            "gen_ai.response.model": "jina-reranker-v2-base-multilingual",
+            "gen_ai.usage.input_tokens": 74,
+        },
+    ),
+    # Infinity reports neither a model nor usage.
+    PostRouteCase(
+        "rerank",
+        "infinity/rerank",
+        "infinity",
+        "BAAI/bge-reranker-base",
+        "engine.example",
+        _RERANK_ATTRIBUTES,
+        _ENGINE_URL,
+    ),
+]
+
+
+def _post_route_id(case: PostRouteCase) -> str:
+    return f"{case.method}-{case.provider}"
+
+
+def _post_route_body(case: PostRouteCase, content: str = "text") -> dict[str, Any]:
+    """Return a public request that the case's matched recording answers."""
+    if case.method == "rerank":
+        return {"model": case.model, "query": content, "documents": [content] * 4, "top_n": 4}
+    body = {
+        "model": case.model,
+        "input": [content] * 2,
+        "dimensions": 256,
+        "encoding_format": "base64",
+    }
+    return body | ({"input_type": "search_document"} if case.provider == "cohere" else {})
+
+
+async def _call_post_route(
+    case: PostRouteCase, cassette: dict[str, Any], body: dict[str, Any], **arguments: Any
+) -> Any:
+    async with Molto(http_client=AsyncClient(transport=replay_transport(cassette))) as molto:
+        return await getattr(molto, case.method)(
+            body,
+            endpoint=case.endpoint,
+            provider=case.provider,
+            base_url=case.base_url,
+            **{"api_key": "test-key", **arguments},
+        )
+
+
+def test_post_route_cases_cover_every_registered_route():
+    """Ensures a newly registered embedding or rerank route cannot skip the tracing tests."""
+    routes = {(case.method, case.provider, case.endpoint) for case in POST_ROUTE_CASES}
+    assert routes == {("embeddings", *route) for route in EMBEDDING_CLIENTS} | {
+        ("rerank", *route) for route in RERANK_CLIENTS
+    }
+
+
+@pytest.mark.parametrize("case", POST_ROUTE_CASES, ids=_post_route_id)
+async def test_post_route_emits_one_complete_span(
+    exporter: InMemorySpanExporter, case: PostRouteCase
+):
+    """Ensures every embedding and rerank route emits one span with exactly its documented attributes.
+
+    The exact comparison also asserts that chat-only attributes never appear, and that
+    usage a provider does not report is omitted rather than reported as zero.
+    """
+    with TracerProvider().get_tracer("caller").start_as_current_span("caller") as caller:
+        await _call_post_route(case, case.recording, _post_route_body(case))
+
+    span = _molto_span(exporter)
+    assert span.name == f"{case.method} {case.model}"
+    assert span.kind is SpanKind.CLIENT
+    assert span.parent.span_id == caller.get_span_context().span_id
+    assert span.status.status_code is StatusCode.UNSET
+    assert span.events == ()
+    assert dict(span.attributes) == {
+        "gen_ai.operation.name": case.method,
+        "gen_ai.provider.name": case.provider,
+        "gen_ai.request.model": case.model,
+        "molto.downstream.protocol": case.method,
+        "molto.upstream.endpoint": case.endpoint,
+        "molto.route": "native" if case.endpoint == case.method else "translated",
+        "server.address": case.server,
+        "server.port": 8000 if case.base_url else 443,
+        **case.attributes,
+    }
+    # The convention types token counts as integers, while rerank responses store floats.
+    assert isinstance(span.attributes.get("gen_ai.usage.input_tokens", 0), int)
+
+
+@pytest.mark.parametrize("case", POST_ROUTE_CASES, ids=_post_route_id)
+async def test_post_route_spans_carry_no_content_headers_or_credentials(
+    exporter: InMemorySpanExporter, case: PostRouteCase
+):
+    """Asserts that inputs, queries, documents, extensions, and credentials never reach a span.
+
+    The identical attributes of a call without extensions show that telemetry does not read them.
+    """
+    body = _post_route_body(case, CONTENT_MARKER)
+    await _call_post_route(case, case.recording, body)
+    await _call_post_route(case, case.recording, body, **_MARKED_EXTENSIONS)
+
+    plain, extended = exporter.get_finished_spans()
+    _assert_carries_no_content(extended)
+    assert dict(plain.attributes) == dict(extended.attributes)
+
+
+@pytest.mark.parametrize(
+    ("method", "provider", "scenario", "error_type", "status"),
+    [
+        ("embeddings", "openai", "model_not_found", "ModelNotFoundError", 404),
+        ("embeddings", "cohere", "invalid_api_key", "AuthenticationError", 401),
+        ("embeddings", "voyageai", "context_length_exceeded", "ContextLengthExceededError", 400),
+        ("rerank", "cohere", "model_not_found", "ResourceNotFoundError", 404),
+        ("rerank", "jina", "invalid_api_key", "AuthenticationError", 401),
+        ("rerank", "voyageai", "context_length_exceeded", "ContextLengthExceededError", 400),
+    ],
+)
+async def test_post_route_upstream_error_reports_the_normalized_error(
+    exporter: InMemorySpanExporter,
+    method: str,
+    provider: str,
+    scenario: str,
+    error_type: str,
+    status: int,
+):
+    """Ensures recorded embedding and rerank failures report the normalized class and real status."""
+    (case,) = [
+        case for case in POST_ROUTE_CASES if (case.method, case.provider) == (method, provider)
+    ]
+    body = _post_route_body(case, CONTENT_MARKER)
+    with pytest.raises(openai.APIStatusError):
+        await _call_post_route(case, case.read(f"errors/{scenario}"), body)
+
+    span = _molto_span(exporter)
+    assert span.status.status_code is StatusCode.ERROR
+    assert span.attributes["error.type"] == error_type
+    assert span.attributes["http.response.status_code"] == status
+    assert span.attributes["molto.error.phase"] == "setup"
+    _assert_carries_no_content(span)
+
+
+@pytest.mark.parametrize(
+    "case", [POST_ROUTE_CASES[4], POST_ROUTE_CASES[7]], ids=["embeddings", "rerank"]
+)
+async def test_post_route_rejected_body_is_traced(
+    exporter: InMemorySpanExporter, case: PostRouteCase
+):
+    """Ensures a translated body that fails validation is visible in traces, without its content."""
+    body = _post_route_body(case) | {"unknown_field": CONTENT_MARKER}
+    with pytest.raises(ValidationError, match=CONTENT_MARKER):
+        await _call_post_route(case, case.recording, body)
+
+    span = _molto_span(exporter)
+    assert span.status.status_code is StatusCode.ERROR
+    assert span.attributes["error.type"] == "ValidationError"
+    assert "http.response.status_code" not in span.attributes
+    _assert_carries_no_content(span)
+
+
+@pytest.mark.parametrize("scenario", ["success", "failure"])
+async def test_post_route_ignores_a_native_stream_field(
+    exporter: InMemorySpanExporter, scenario: str
+):
+    """Asserts that `stream` in a native body never marks a non-streaming call as streaming."""
+    case = POST_ROUTE_CASES[0]
+    body = _post_route_body(case) | {"stream": True}
+    if scenario == "success":
+        await _call_post_route(case, case.recording, body)
+    else:
+        with pytest.raises(openai.NotFoundError):
+            await _call_post_route(case, case.read("errors/model_not_found"), body)
+
+    attributes = _molto_span(exporter).attributes
+    assert "gen_ai.request.stream" not in attributes
+    assert "molto.stream.outcome" not in attributes
+
+
+@pytest.mark.parametrize("case", POST_ROUTE_CASES, ids=_post_route_id)
+async def test_post_route_http_span_nests_under_the_molto_span(
+    exporter: InMemorySpanExporter, tracer_provider: TracerProvider, case: PostRouteCase
+):
+    """Ensures an instrumented client's HTTP span is a child of the embedding or rerank span."""
+    http_client = AsyncClient(transport=replay_transport(case.recording))
+    HTTPXClientInstrumentor.instrument_client(
+        http_client, tracer_provider=tracer_provider, meter_provider=NoOpMeterProvider()
+    )
+    async with Molto(http_client=http_client) as molto:
+        await getattr(molto, case.method)(
+            _post_route_body(case),
+            endpoint=case.endpoint,
+            provider=case.provider,
+            base_url=case.base_url,
+            api_key="test-key",
+        )
+
+    (http_span,) = _http_spans(exporter)
+    (molto_span,) = [span for span in exporter.get_finished_spans() if span is not http_span]
+    assert http_span.parent.span_id == molto_span.context.span_id

@@ -1,6 +1,6 @@
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from time import time_ns
-from typing import Any, Self, get_args
+from typing import Any, Literal, Self, get_args
 
 from httpx import AsyncClient, Headers
 from opentelemetry import trace
@@ -54,16 +54,19 @@ from molto.utils.io import request_to_dict
 from molto.utils.telemetry import (
     MOLTO_STREAM_OUTCOME,
     ErrorPhase,
+    MaybeAttributes,
     ResolvedRoute,
     SpanRecorder,
     StreamOutcome,
     chat_completions_response_attributes,
+    embeddings_response_attributes,
     error_attributes,
     exception_event_attributes,
     get_tracer,
     messages_response_attributes,
     observe,
     record_safely,
+    rerank_response_attributes,
     responses_response_attributes,
     span_name,
     start_attributes,
@@ -306,6 +309,8 @@ async def _traced[ResultT](
     route: ResolvedRoute,
     body: Mapping[str, Any] | BaseModel,
     call: Callable[[SpanRecorder], Awaitable[ResultT]],
+    *,
+    can_stream: bool = True,
 ) -> ResultT:
     """Run one coordinator call inside its span.
 
@@ -313,9 +318,10 @@ async def _traced[ResultT](
     span. It is current only while `call` sends the upstream request (the whole call
     when non-streaming, the prefetch when streaming), so instrumented `httpx` spans
     nest under it. `call` records end attributes through its `SpanRecorder`; a
-    returned stream ends the span itself.
+    returned stream ends the span itself. Pass `can_stream=False` for a coordinator that
+    never streams, so a `stream` field in its native body is not reported as streaming.
     """
-    streaming = _streams(body, native=route.protocol == route.endpoint)
+    streaming = can_stream and _streams(body, native=route.protocol == route.endpoint)
     attributes = start_attributes(route, body, streaming=streaming)
     span = get_tracer().start_span(
         span_name(attributes), kind=SpanKind.CLIENT, attributes=attributes
@@ -379,6 +385,7 @@ class Molto:
             DEFAULT_EMBEDDING_PROVIDER,
             EMBEDDING_CLIENTS,
             "embeddings",
+            embeddings_response_attributes,
             body,
             endpoint,
             provider,
@@ -416,6 +423,7 @@ class Molto:
             DEFAULT_RERANK_PROVIDER,
             RERANK_CLIENTS,
             "rerank",
+            rerank_response_attributes,
             body,
             endpoint,
             provider,
@@ -430,7 +438,8 @@ class Molto:
         family: str,
         defaults: Mapping[Any, Any],
         clients: Mapping[tuple[Any, Any], type[BasePostClient]],
-        native_endpoint: str,
+        native_endpoint: Literal["embeddings", "rerank"],
+        response_attributes: Callable[[Any], MaybeAttributes],
         body: Any,
         endpoint: str,
         provider: str | None,
@@ -444,7 +453,8 @@ class Molto:
         Both families share this coordinator, because every provider difference lives in
         the client. The route is checked before the body, so an invalid body cannot hide
         an unsupported route. The native endpoint forwards the body unchanged, while a
-        translated endpoint validates it as the client's `REQUEST_MODEL`.
+        translated endpoint validates it as the client's `REQUEST_MODEL`. The span starts
+        before that validation, so a rejected request is traced.
         """
         if endpoint not in defaults:
             raise ValueError(f"Unsupported {family} endpoint: {endpoint!r}.")
@@ -457,8 +467,6 @@ class Molto:
         client_type = clients[provider, endpoint]
         if not isinstance(body, dict | client_type.REQUEST_MODEL):
             raise TypeError(f"body must be a dictionary or {client_type.REQUEST_MODEL.__name__}.")
-        if endpoint != native_endpoint:
-            body = client_type.REQUEST_MODEL.model_validate(body)
         upstream = client_type(
             self._http_client,
             api_key=self._resolve_api_key(client_type, api_key),
@@ -466,12 +474,24 @@ class Molto:
             extra_body=extra_body,
             extra_headers=_upstream_headers(extra_headers),
         )
-        try:
-            if endpoint == native_endpoint:
-                return await upstream.native_response(request_to_dict(body))
-            return await upstream.response(body)
-        except Exception as error:
-            raise_openai_error(error)
+
+        async def send(recorder: SpanRecorder) -> Any:
+            try:
+                if endpoint == native_endpoint:
+                    response = await upstream.native_response(request_to_dict(body))
+                else:
+                    request = client_type.REQUEST_MODEL.model_validate(body)
+                    response = await upstream.response(request)
+            except Exception as error:
+                raise_openai_error(error)
+            record_safely(lambda result: recorder.set_known(response_attributes(result)), response)
+            return response
+
+        # The selected client resolves the destination exactly as it will before transport.
+        route = ResolvedRoute(
+            native_endpoint, endpoint, provider, upstream.resolve_base_url(base_url)
+        )
+        return await _traced(route, body, send, can_stream=False)
 
     @staticmethod
     def _resolve_api_key(client_type: type[BaseHTTPClient], api_key: str | None) -> str:

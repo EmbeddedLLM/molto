@@ -369,9 +369,39 @@ def test_unusable_base_url_omits_server_attributes_without_raising(base_url: str
 
 
 def test_span_name_includes_model_when_present():
-    """Ensures spans are named `{operation} {model}`, the GenAI inference-span format."""
-    assert span_name({"gen_ai.request.model": "gpt-5"}) == "chat gpt-5"
-    assert span_name({}) == "chat"
+    """Ensures spans are named `{operation} {model}`, the GenAI span-name format."""
+    operation = {"gen_ai.operation.name": "chat"}
+    assert span_name(operation | {"gen_ai.request.model": "gpt-5"}) == "chat gpt-5"
+    assert span_name(operation) == "chat"
+
+
+@pytest.mark.parametrize("protocol", ["embeddings", "rerank"])
+def test_mistyped_embedding_and_rerank_fields_are_omitted(protocol: str):
+    """Asserts that unvalidated native fields become attributes only with the expected type.
+
+    A vLLM multimodal `documents` object has no document count, and chat-only fields
+    are not part of these operations.
+    """
+    attributes = _start(
+        {
+            "dimensions": "256",
+            "encoding_format": ["float"],
+            "top_n": True,
+            "documents": {"content": [{"type": "text", "text": "a"}]},
+            "temperature": 0.5,
+        },
+        protocol=protocol,
+        endpoint=protocol,
+    )
+    assert attributes == {
+        "gen_ai.operation.name": protocol,
+        "gen_ai.provider.name": "openai",
+        "molto.downstream.protocol": protocol,
+        "molto.upstream.endpoint": protocol,
+        "molto.route": "native",
+        "server.address": "api.openai.com",
+        "server.port": 443,
+    }
 
 
 GEN_AI_PROVIDER_NAMES = {
