@@ -1941,6 +1941,13 @@ POST_ROUTE_CASES = [
 ]
 
 
+def _post_route_case(method: str, provider: str) -> PostRouteCase:
+    (case,) = [
+        case for case in POST_ROUTE_CASES if (case.method, case.provider) == (method, provider)
+    ]
+    return case
+
+
 def _post_route_id(case: PostRouteCase) -> str:
     return f"{case.method}-{case.provider}"
 
@@ -1959,10 +1966,17 @@ def _post_route_body(case: PostRouteCase, content: str = "text") -> dict[str, An
 
 
 async def _call_post_route(
-    case: PostRouteCase, cassette: dict[str, Any], body: dict[str, Any], **arguments: Any
-) -> Any:
-    async with Molto(http_client=AsyncClient(transport=replay_transport(cassette))) as molto:
-        return await getattr(molto, case.method)(
+    case: PostRouteCase,
+    cassette: dict[str, Any],
+    body: dict[str, Any],
+    *,
+    http_client: AsyncClient | None = None,
+    **arguments: Any,
+) -> None:
+    """Call the case's coordinator, replaying `cassette` unless a client is given."""
+    client = http_client or AsyncClient(transport=replay_transport(cassette))
+    async with Molto(http_client=client) as molto:
+        await getattr(molto, case.method)(
             body,
             endpoint=case.endpoint,
             provider=case.provider,
@@ -2038,6 +2052,8 @@ async def test_post_route_spans_carry_no_content_headers_or_credentials(
         ("rerank", "cohere", "model_not_found", "ResourceNotFoundError", 404),
         ("rerank", "jina", "invalid_api_key", "AuthenticationError", 401),
         ("rerank", "voyageai", "context_length_exceeded", "ContextLengthExceededError", 400),
+        ("rerank", "vllm", "context_length_exceeded", "ContextLengthExceededError", 400),
+        ("rerank", "infinity", "context_length_exceeded", "ContextLengthExceededError", 413),
     ],
 )
 async def test_post_route_upstream_error_reports_the_normalized_error(
@@ -2049,9 +2065,7 @@ async def test_post_route_upstream_error_reports_the_normalized_error(
     status: int,
 ):
     """Ensures recorded embedding and rerank failures report the normalized class and real status."""
-    (case,) = [
-        case for case in POST_ROUTE_CASES if (case.method, case.provider) == (method, provider)
-    ]
+    case = _post_route_case(method, provider)
     body = _post_route_body(case, CONTENT_MARKER)
     with pytest.raises(openai.APIStatusError):
         await _call_post_route(case, case.read(f"errors/{scenario}"), body)
@@ -2064,13 +2078,10 @@ async def test_post_route_upstream_error_reports_the_normalized_error(
     _assert_carries_no_content(span)
 
 
-@pytest.mark.parametrize(
-    "case", [POST_ROUTE_CASES[4], POST_ROUTE_CASES[7]], ids=["embeddings", "rerank"]
-)
-async def test_post_route_rejected_body_is_traced(
-    exporter: InMemorySpanExporter, case: PostRouteCase
-):
+@pytest.mark.parametrize("method", ["embeddings", "rerank"])
+async def test_post_route_rejected_body_is_traced(exporter: InMemorySpanExporter, method: str):
     """Ensures a translated body that fails validation is visible in traces, without its content."""
+    case = _post_route_case(method, "voyageai")
     body = _post_route_body(case) | {"unknown_field": CONTENT_MARKER}
     with pytest.raises(ValidationError, match=CONTENT_MARKER):
         await _call_post_route(case, case.recording, body)
@@ -2082,12 +2093,26 @@ async def test_post_route_rejected_body_is_traced(
     _assert_carries_no_content(span)
 
 
+async def test_missing_base_url_is_reported_before_an_invalid_body(
+    exporter: InMemorySpanExporter,
+):
+    """Asserts that a missing required `base_url` wins over an invalid body and starts no span.
+
+    The span needs the resolved destination, so the client is built before the body is validated.
+    """
+    case = _post_route_case("rerank", "infinity")._replace(base_url=None)
+    with pytest.raises(ValueError, match="requires an explicit base_url"):
+        await _call_post_route(case, case.recording, {"unknown_field": 1})
+
+    assert exporter.get_finished_spans() == ()
+
+
 @pytest.mark.parametrize("scenario", ["success", "failure"])
 async def test_post_route_ignores_a_native_stream_field(
     exporter: InMemorySpanExporter, scenario: str
 ):
     """Asserts that `stream` in a native body never marks a non-streaming call as streaming."""
-    case = POST_ROUTE_CASES[0]
+    case = _post_route_case("embeddings", "openai")
     body = _post_route_body(case) | {"stream": True}
     if scenario == "success":
         await _call_post_route(case, case.recording, body)
@@ -2109,14 +2134,7 @@ async def test_post_route_http_span_nests_under_the_molto_span(
     HTTPXClientInstrumentor.instrument_client(
         http_client, tracer_provider=tracer_provider, meter_provider=NoOpMeterProvider()
     )
-    async with Molto(http_client=http_client) as molto:
-        await getattr(molto, case.method)(
-            _post_route_body(case),
-            endpoint=case.endpoint,
-            provider=case.provider,
-            base_url=case.base_url,
-            api_key="test-key",
-        )
+    await _call_post_route(case, case.recording, _post_route_body(case), http_client=http_client)
 
     (http_span,) = _http_spans(exporter)
     (molto_span,) = [span for span in exporter.get_finished_spans() if span is not http_span]
