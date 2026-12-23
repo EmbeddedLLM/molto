@@ -380,7 +380,7 @@ class Molto:
         Translated results report the provider's input token count as usage. See
         `docs/embeddings/README.md` for supported forms and evidence limits.
         """
-        return await self._post_route(
+        return await self._run_embeddings_or_rerank(
             "embedding",
             DEFAULT_EMBEDDING_PROVIDER,
             EMBEDDING_CLIENTS,
@@ -418,7 +418,7 @@ class Molto:
         Results keep the upstream order, indices, and raw relevance scores.
         See `docs/rerank/README.md` for supported forms and evidence limits.
         """
-        return await self._post_route(
+        return await self._run_embeddings_or_rerank(
             "rerank",
             DEFAULT_RERANK_PROVIDER,
             RERANK_CLIENTS,
@@ -433,7 +433,7 @@ class Molto:
             extra_headers,
         )
 
-    async def _post_route(
+    async def _run_embeddings_or_rerank(
         self,
         family: str,
         defaults: Mapping[Any, Any],
