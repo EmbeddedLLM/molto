@@ -88,6 +88,20 @@ def _provider_from_cassette_path(path: Path) -> LLMProvider:
     return parse_cassette(path).provider
 
 
+VLLM_ORIGIN = "https://vllm.example"
+
+
+def _base_url(provider: LLMProvider | None, upstream: Protocol) -> str | None:
+    """Return the destination that a vLLM call must name, or `None` to use a provider default.
+
+    The OpenAI SDK appends `/responses` or `/chat/completions` to a base that ends in `/v1`,
+    whereas the Anthropic SDK appends `/v1/messages`.
+    """
+    if provider != "vllm":
+        return None
+    return VLLM_ORIGIN if upstream == "messages" else f"{VLLM_ORIGIN}/v1"
+
+
 def _matched_cassette_path(
     scenario: str, protocol: Protocol, variant: str, *, provider: LLMProvider | None = None
 ) -> Path:
@@ -198,6 +212,9 @@ def _get_http_client(
             origin = (
                 "https://api.anthropic.com" if upstream == "messages" else "https://api.openai.com"
             )
+            # vLLM has no default destination, so its calls name `VLLM_ORIGIN` explicitly.
+            if str(request.url).startswith(VLLM_ORIGIN):
+                origin = VLLM_ORIGIN
             assert str(request.url) == f"{origin}{cassette['request']['path']}"
             assert request.url.path == cassette["request"]["path"]
             expected = expected_body
@@ -815,6 +832,7 @@ async def _assert_native_stream_matches_provider_sdk(cassette_path: Path, protoc
             endpoint=protocol,
             provider=_provider_from_cassette_path(cassette_path),
             api_key="test-api-key",
+            base_url=_base_url(_provider_from_cassette_path(cassette_path), protocol),
         )
         molto_events = [event async for event in molto_stream]
 
@@ -873,6 +891,7 @@ async def test_native_non_streaming_responses_match_provider_sdk(conversation: C
                 endpoint=protocol,
                 provider=conversation.provider,
                 api_key="test-api-key",
+                base_url=_base_url(conversation.provider, protocol),
             )
             for request_body in request_bodies
         ]
@@ -1712,6 +1731,7 @@ async def test_responses_native_stream_preserves_omitted_cache_write_tokens():
             endpoint="responses",
             provider="vllm",
             api_key="test-api-key",
+            base_url=_base_url("vllm", "responses"),
         )
         events = [event async for event in stream]
 
@@ -1770,6 +1790,7 @@ async def _assert_stream_events(
                 endpoint=upstream,
                 provider=provider,
                 api_key="test-api-key",
+                base_url=_base_url(provider, upstream),
                 # The recorded vLLM server used the older Chat spelling.
                 chat_reasoning_field="reasoning_content" if scenario == "reasoning_raw" else None,
             )
@@ -2351,6 +2372,7 @@ async def test_chat_rejects_unrepresentable_assistant_part_order(content, match)
                 endpoint="chat/completions",
                 provider="vllm",
                 api_key="test-api-key",
+                base_url=_base_url("vllm", "chat/completions"),
             )
 
 
@@ -2923,6 +2945,7 @@ async def _assert_request_parity(
     expected_body = deepcopy(_read_cassette(upstream_path)["request"]["body"]) | expected_additions
     if downstream == upstream:
         expected_body["stream"] = stream
+    provider = provider or _provider_from_cassette_path(upstream_path)
 
     async with _get_http_client(
         [upstream_path],
@@ -2933,8 +2956,9 @@ async def _assert_request_parity(
         result = await _coordinator(Molto(http_client=http_client), downstream)(
             body=body,
             endpoint=upstream,
-            provider=provider or _provider_from_cassette_path(upstream_path),
+            provider=provider,
             api_key="test-api-key",
+            base_url=_base_url(provider, upstream),
         )
         if stream:
             events = [event async for event in result]

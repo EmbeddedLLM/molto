@@ -339,6 +339,7 @@ class MessagesClient(
             api_key=self._api_key,
             base_url=self.resolve_base_url(self._base_url),
             http_client=self._http_client,
+            max_retries=self._max_retries,
         )
 
     async def native_events(

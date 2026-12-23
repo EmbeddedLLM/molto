@@ -2,7 +2,7 @@
 
 Each supported provider/protocol pair has its own explicit upstream client. Each class implements one protocol, and thin subclasses share the protocol implementation. The shared Responses and Chat Completions clients ignore output extensions they do not model; a provider client validates only its own extensions. Prefer Responses when it supports the desired model and capabilities, then Messages, then Chat Completions. `molto.upstream.registry.LLM_CLIENTS` selects the client for both native and translated routes. Both require a registered provider/endpoint pair, including when an explicit `base_url` is supplied. Unsupported pairs fail before HTTP. Neither path switches protocols.
 
-Choose a registered pair explicitly: OpenRouter uses `endpoint="responses"`, Gemini uses `endpoint="chat/completions"`, and Anthropic uses `endpoint="messages"`. A custom URL changes the destination of that registered client; it does not register another protocol. SDK resource paths are appended to the base URL, and Bedrock requires an explicit regional destination.
+Choose a registered pair explicitly: OpenRouter uses `endpoint="responses"`, Gemini uses `endpoint="chat/completions"`, and Anthropic uses `endpoint="messages"`. A custom URL changes the destination of that registered client; it does not register another protocol. SDK resource paths are appended to the base URL, and Bedrock requires an explicit regional destination. vLLM is self-hosted and has no default destination, so `provider="vllm"` requires an explicit `base_url` on all three protocols. A call without one raises `ValueError` before HTTP.
 
 ## Selected protocols and configuration
 
@@ -65,6 +65,7 @@ Translated Responses function tools default omitted or `null` `strict` to `true`
 ## Migration notes
 
 - Native and translated calls now require a registered provider/endpoint pair. An explicit `base_url` no longer enables unregistered native fallback.
+- Conversational calls with `provider="vllm"` now require an explicit `base_url`. A call without one previously went to `api.openai.com`, or to `api.anthropic.com` for `endpoint="messages"`, and now raises `ValueError` before HTTP.
 - Compatible-server callers using `provider="openai"` must select `provider="openrouter"` or `provider="gemini"` for those providers' translated extensions, and select their registered endpoint.
 - Translated Responses function-tool `strict: null` previously became upstream `false` and now becomes `true`. Omitted `strict` also defaults to `true`; explicit `false` and supplied schemas remain unchanged. Molto neither normalizes strict schemas nor retries with non-strict tools.
 - Responses now preserves Fireworks summary labels. Chat and Messages continuation through Fireworks or OpenRouter can return that unlabeled text as raw reasoning.

@@ -4113,7 +4113,11 @@ async def test_shared_chat_client_ignores_unknown_extra_content(placement, coord
         )
     ) as client:
         result = await getattr(client, coordinator)(
-            body=body, endpoint="chat/completions", provider="vllm", api_key="test"
+            body=body,
+            endpoint="chat/completions",
+            provider="vllm",
+            api_key="test",
+            base_url="https://vllm.example/v1",
         )
         if stream:
             async with result:

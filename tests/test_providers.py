@@ -267,6 +267,30 @@ _STREAMING_BODIES = {
 }
 
 
+@pytest.mark.parametrize("endpoint", ["responses", "chat/completions", "messages"])
+@pytest.mark.parametrize("coordinator", ["responses", "chat_completions", "messages"])
+async def test_vllm_requires_base_url_on_every_conversational_route(
+    coordinator: str, endpoint: str
+) -> None:
+    """Ensures a vLLM call without `base_url` fails before HTTP on native and translated routes.
+
+    vLLM is self-hosted and has no default destination.
+    Its clients inherited the default of their protocol,
+    so the request went to `api.openai.com` or `api.anthropic.com`.
+    """
+
+    def reached_http(request: httpx.Request) -> httpx.Response:
+        pytest.fail(f"A vLLM call without base_url was sent to {request.url}")
+
+    async with Molto(
+        http_client=httpx.AsyncClient(transport=httpx.MockTransport(reached_http))
+    ) as molto:
+        with pytest.raises(ValueError, match="explicit base_url"):
+            await getattr(molto, coordinator)(
+                body=_STREAMING_BODIES[coordinator], endpoint=endpoint, provider="vllm"
+            )
+
+
 @pytest.mark.parametrize("provider", [None, "openai"])
 @pytest.mark.parametrize("coordinator", ["responses", "chat_completions", "messages"])
 async def test_coordinators_reject_unsupported_endpoints(

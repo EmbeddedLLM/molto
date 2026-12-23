@@ -18,7 +18,7 @@ from molto.upstream.anthropic import AnthropicMessagesClient
 from molto.upstream.openai import OpenAIResponsesClient
 from molto.utils.io import json_loads
 from molto.utils.test import assert_stream_lifecycle, collect_sdk_response
-from tests.core.test_interface import _get_http_client, _read_cassette
+from tests.core.test_interface import _base_url, _get_http_client, _read_cassette
 from tests.core.test_web_search import (
     _history,
     _messages_semantics,
@@ -455,7 +455,11 @@ async def test_search_metadata_reaches_other_upstream_routes(endpoint: str, prov
     async with AsyncClient(transport=MockTransport(reject)) as http_client:
         with pytest.raises((OpenAIBadRequestError, AnthropicBadRequestError), match="rejected"):
             await Molto(http_client=http_client).responses(
-                body=body, endpoint=endpoint, provider=provider, api_key="test-api-key"
+                body=body,
+                endpoint=endpoint,
+                provider=provider,
+                api_key="test-api-key",
+                base_url=_base_url(provider, endpoint),
             )
     assert len(requests) == 1
     sent = json_loads(requests[0].content)
