@@ -319,6 +319,18 @@ async def test_partial_non_streaming_error_retains_received_bytes(
     assert source.closed
 
 
+def test_recording_is_visible_only_when_complete(monkeypatch, recording_dir):
+    """Ensures a driver that waits for the `.yaml` file cannot read a half-written recording."""
+
+    def dump(recording, file, **options):
+        assert not list(recording_dir.glob("*.yaml"))
+        file.write("complete: true")
+
+    monkeypatch.setattr(recorder_proxy, "yaml_dump", dump)
+    recorder_proxy.save_recording({}, "exchange")
+    assert read_recording(recording_dir) == {"complete": True}
+
+
 def test_standalone_proxy_disables_credential_bearing_access_logs(monkeypatch, recording_dir):
     """Ensures standalone startup cannot expose query credentials through Uvicorn access logs."""
     captured = {}

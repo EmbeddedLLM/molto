@@ -21,6 +21,7 @@ from pydantic import BaseModel, ValidationError, create_model
 from molto import Molto
 from molto.providers import LLMProvider
 from molto.types.anthropic_messages import AnthropicMessagesCreateRequest
+from molto.types.exceptions import UnsupportedInput
 from molto.types.openai_chat_completions import OpenAIChatCompletionsCreateRequest
 from molto.types.openai_responses import OpenAIResponsesCreateRequest
 from molto.upstream.anthropic import AnthropicMessagesClient
@@ -43,6 +44,7 @@ _REQUEST_MODELS = {
     "messages": AnthropicMessagesCreateRequest,
 }
 _TRANSLATED_ROUTES = tuple(permutations(PROTOCOLS, 2))
+_TIMESTAMP = "2026-12-21T00:00:00Z"
 
 
 def _first_message(body: dict[str, Any], protocol: Protocol) -> dict[str, Any]:
@@ -267,6 +269,87 @@ async def test_translated_requests_reject_unknown_top_level_fields(
     async with _get_http_client([], requests=requests) as http_client:
         with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
             await _coordinator(Molto(http_client=http_client), downstream)(
+                body=body, endpoint=upstream, api_key="test-api-key"
+            )
+    assert not requests
+
+
+@pytest.mark.parametrize("upstream", ["chat/completions", "messages"])
+@pytest.mark.parametrize(
+    ("additions", "history", "match"),
+    [
+        ({"service_tier": "ultrafast"}, [], r"request fields.*\['service_tier'\]"),
+        ({"reasoning": {"mode": "pro"}}, [], r"reasoning\.mode"),
+        (
+            {"reasoning": {"experimental": {"persistent": {"deadline": "24h"}}}},
+            [],
+            r"reasoning\.experimental",
+        ),
+        ({"tools": [{"type": "clock"}]}, [], "Unsupported Responses tool type: clock"),
+        (
+            {},
+            [{"type": "clock_call", "id": "cc_1", "call_id": "call_1"}],
+            "Unsupported Responses input type: clock_call",
+        ),
+        (
+            {},
+            [
+                {
+                    "type": "clock_call_output",
+                    "id": "cco_1",
+                    "call_id": "call_1",
+                    "output": _TIMESTAMP,
+                }
+            ],
+            "Unsupported Responses input type: clock_call_output",
+        ),
+        (
+            {},
+            [
+                {
+                    "type": "reasoning_deadline",
+                    "id": "rd_1",
+                    "deadline": _TIMESTAMP,
+                    "reason": "activated",
+                }
+            ],
+            "Unsupported Responses input type: reasoning_deadline",
+        ),
+        (
+            {},
+            [{"type": "current_time_reminder", "id": "ctr_1", "current_time": _TIMESTAMP}],
+            "Unsupported Responses input type: current_time_reminder",
+        ),
+    ],
+    ids=[
+        "ultrafast",
+        "pro_mode",
+        "persistent_reasoning",
+        "clock_tool",
+        "clock_call",
+        "clock_call_output",
+        "reasoning_deadline",
+        "current_time_reminder",
+    ],
+)
+async def test_translated_responses_reject_native_only_features(
+    upstream: Protocol, additions: dict[str, Any], history: list[dict[str, Any]], match: str
+) -> None:
+    """Ensures Ultrafast, Pro mode, and persistent reasoning inputs fail before transport.
+
+    Covers `service_tier`, `reasoning.mode`, `reasoning.experimental`, the `clock` tool,
+    and the `clock_call`, `clock_call_output`, `reasoning_deadline`, and `current_time_reminder` items.
+    Neither Chat Completions nor Anthropic Messages has an equivalent field,
+    so translating them would silently drop the caller's tier, reasoning mode,
+    clock tool, or persistent reasoning state.
+    """
+    path = _matched_cassette_path("simple_text", "responses", "stream-00.yaml")
+    body = deepcopy(_read_cassette(path)["request"]["body"]) | additions
+    body["input"] = [*body["input"], *history]
+    requests: list[Request] = []
+    async with _get_http_client([], requests=requests) as http_client:
+        with pytest.raises(UnsupportedInput, match=match):
+            await Molto(http_client=http_client).responses(
                 body=body, endpoint=upstream, api_key="test-api-key"
             )
     assert not requests

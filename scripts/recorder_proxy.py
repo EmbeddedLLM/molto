@@ -94,8 +94,12 @@ def save_recording(recording: dict[str, Any], filename: str):
     """Save recording to file."""
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     filepath = OUTPUT_DIR / filename
-    with open(filepath.with_suffix(".yaml"), "w", encoding="utf-8") as f:
+    # A streaming client can finish before its recording is written,
+    # so the `.yaml` name must appear only once the file is complete.
+    partial = filepath.with_suffix(".partial")
+    with open(partial, "w", encoding="utf-8") as f:
         yaml_dump(recording, f, allow_unicode=True, encoding="utf-8")
+    partial.replace(filepath.with_suffix(".yaml"))
 
 
 @asynccontextmanager

@@ -917,15 +917,15 @@ async def test_discovered_native_runners_forward_provider(
 
 
 async def _native_result(
-    scenario: str, protocol: Literal["responses", "chat/completions"], mode: Mode
+    scenario: str, protocol: Literal["responses", "chat/completions"], mode: Mode, turn: int = 0
 ) -> tuple[dict[str, Any], Any]:
-    """Replay a single-turn native OpenAI recording through Molto and return its request and result.
+    """Replay one turn of a native OpenAI recording through Molto and return its request and result.
 
     The replay transport rejects any outgoing body that differs from the recording, so
     each caller also proves the native options were forwarded exactly.
     """
     conversation = select_conversation(NATIVE_CONVERSATIONS, scenario, protocol, mode)
-    (cassette_path,) = conversation.paths
+    cassette_path = conversation.paths[turn]
     body = deepcopy(_read_cassette(cassette_path)["request"]["body"])
     async with _get_http_client([cassette_path], protocol) as http_client:
         coordinator = _coordinator(Molto(http_client=http_client), protocol)
@@ -1094,6 +1094,55 @@ async def test_native_responses_required_tool_choice_returns_a_function_call(mod
     assert call.type == "function_call"
     assert call.name in {tool["name"] for tool in body["tools"]}
     assert isinstance(json_loads(call.arguments), dict)
+
+
+@pytest.mark.parametrize("mode", ["stream", "non_stream"])
+async def test_native_responses_ultrafast_service_tier_is_echoed(mode: Mode) -> None:
+    """Ensures a native Responses Ultrafast request is forwarded and served on that tier."""
+    body, response = await _native_result("service_tier_ultrafast", "responses", mode)
+    assert response.service_tier == body["service_tier"] == "ultrafast"
+    assert response.status == "completed"
+
+
+@pytest.mark.parametrize("mode", ["stream", "non_stream"])
+async def test_native_responses_pro_mode_is_echoed(mode: Mode) -> None:
+    """Ensures a native Responses Pro mode request is forwarded and echoed with its effort."""
+    body, response = await _native_result("reasoning_mode_pro", "responses", mode)
+    assert response.reasoning.mode == body["reasoning"]["mode"] == "pro"
+    assert response.reasoning.effort == body["reasoning"]["effort"]
+    assert response.status == "completed"
+
+
+@pytest.mark.parametrize("mode", ["stream", "non_stream"])
+async def test_native_responses_persistent_reasoning_items_round_trip_as_history(
+    mode: Mode,
+) -> None:
+    """Ensures native persistent reasoning items are returned and forwarded back as history.
+
+    The second turn sends the first turn's input and output, including encrypted reasoning,
+    back unchanged. Replaying it through Molto proves that history was forwarded exactly,
+    and the response must again contain the persistent reasoning and clock items.
+    """
+    first_path, _ = select_conversation(
+        NATIVE_CONVERSATIONS, "persistent_reasoning", "responses", mode
+    ).paths
+    body, response = await _native_result("persistent_reasoning", "responses", mode, turn=1)
+    first_output = _completed_responses_body(first_path)["output"]
+    assert any(item.get("encrypted_content") for item in first_output)
+    *history, follow_up = body["input"]
+    assert history == [*_read_cassette(first_path)["request"]["body"]["input"], *first_output]
+    assert follow_up["role"] == "user"
+    assert response.status == "completed"
+    assert {
+        "reasoning_deadline",
+        "current_time_reminder",
+        "clock_call",
+        "clock_call_output",
+        "message",
+    } <= {item.type for item in response.output}
+    (call,) = [item for item in response.output if item.type == "clock_call"]
+    (call_output,) = [item for item in response.output if item.type == "clock_call_output"]
+    assert call_output.call_id == call.call_id
 
 
 def _assert_matched_response(
