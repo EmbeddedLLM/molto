@@ -110,6 +110,7 @@ Conversational methods, `Molto.embeddings()`, and `Molto.rerank()` accept the sa
 - `base_url` (optional) selects only the HTTP destination.
 - `extra_body` (optional) merges provider extensions into the projected upstream body.
 - `extra_headers` (optional) adds upstream headers after Molto removes client credentials and transport-specific fields.
+- `max_retries` (optional, keyword-only) sets how many times the provider SDK retries a failed upstream request. It defaults to 2. Pass `max_retries=0` when your application retries failed calls itself.
 
 ## Error handling
 

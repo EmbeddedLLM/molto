@@ -48,7 +48,12 @@ from molto.types.openai_responses import (
     OpenAIResponsesStreamEvent,
 )
 from molto.types.rerank import BaseRerankRequest, RerankResponse
-from molto.upstream.base import BaseHTTPClient, BaseLLMClient, BasePostClient
+from molto.upstream.base import (
+    DEFAULT_MAX_RETRIES,
+    BaseHTTPClient,
+    BaseLLMClient,
+    BasePostClient,
+)
 from molto.upstream.registry import EMBEDDING_CLIENTS, LLM_CLIENTS, RERANK_CLIENTS
 from molto.utils.io import request_to_dict
 from molto.utils.telemetry import (
@@ -363,6 +368,8 @@ class Molto:
         base_url: str | None = None,
         extra_body: Mapping[str, Any] | None = None,
         extra_headers: Mapping[str, str] | None = None,
+        *,
+        max_retries: int = DEFAULT_MAX_RETRIES,
     ) -> OpenAIEmbeddingsResponse:
         """Create dense embeddings with an OpenAI-shaped request and result.
 
@@ -386,6 +393,7 @@ class Molto:
             base_url,
             extra_body,
             extra_headers,
+            max_retries,
         )
 
     async def rerank(
@@ -397,6 +405,8 @@ class Molto:
         base_url: str | None = None,
         extra_body: Mapping[str, Any] | None = None,
         extra_headers: Mapping[str, str] | None = None,
+        *,
+        max_retries: int = DEFAULT_MAX_RETRIES,
     ) -> RerankResponse:
         """Rerank documents with a Cohere v2 Rerank request and result.
 
@@ -423,6 +433,7 @@ class Molto:
             base_url,
             extra_body,
             extra_headers,
+            max_retries,
         )
 
     async def _post_route(
@@ -438,6 +449,7 @@ class Molto:
         base_url: str | None,
         extra_body: Mapping[str, Any] | None,
         extra_headers: Mapping[str, str] | None,
+        max_retries: int,
     ) -> Any:
         """Route one embedding or rerank request through its registered `BasePostClient`.
 
@@ -465,6 +477,7 @@ class Molto:
             base_url=base_url,
             extra_body=extra_body,
             extra_headers=_upstream_headers(extra_headers),
+            max_retries=max_retries,
         )
         try:
             if endpoint == native_endpoint:
@@ -505,6 +518,7 @@ class Molto:
         base_url: str | None,
         extra_body: Mapping[str, Any] | None,
         extra_headers: Mapping[str, str] | None,
+        max_retries: int,
     ) -> tuple[BaseLLMClient, ClientCapabilities]:
         """Select a registered client and resolve its translation capabilities."""
         client_type = LLM_CLIENTS.get((provider, endpoint))
@@ -524,6 +538,7 @@ class Molto:
             base_url=base_url,
             extra_body=extra_body,
             extra_headers=_upstream_headers(extra_headers),
+            max_retries=max_retries,
             chat_reasoning_field=chat_reasoning_field,
             extra_content_namespace=extra_content_namespace,
         )
@@ -539,6 +554,7 @@ class Molto:
         extra_body: Mapping[str, Any] | None = None,
         extra_headers: Mapping[str, str] | None = None,
         *,
+        max_retries: int = DEFAULT_MAX_RETRIES,
         chat_reasoning_field: ChatReasoningField | None = None,
         extra_content_namespace: str | None = None,
     ) -> MoltoStream[OpenAIResponsesStreamEvent] | OpenAIResponsesResponse:
@@ -557,6 +573,8 @@ class Molto:
             extra_body: Additional fields merged into the upstream request body.
             extra_headers: Additional upstream headers. Client credentials and transport
                 headers are removed before the provider request.
+            max_retries: How many times the provider SDK retries a failed upstream request.
+                Defaults to 2, as in both provider SDKs. Set to 0 when the caller retries itself.
             chat_reasoning_field: Preferred Chat reasoning alias during translation.
                 Set to "reasoning_content" for older vLLM servers.
             extra_content_namespace: Chat `extra_content` key that carries the thought
@@ -574,6 +592,7 @@ class Molto:
             base_url=base_url,
             extra_body=extra_body,
             extra_headers=extra_headers,
+            max_retries=max_retries,
         )
         # The selected client resolves the destination exactly as it will before transport.
         route = ResolvedRoute(
@@ -630,6 +649,7 @@ class Molto:
         extra_body: Mapping[str, Any] | None = None,
         extra_headers: Mapping[str, str] | None = None,
         *,
+        max_retries: int = DEFAULT_MAX_RETRIES,
         chat_reasoning_field: ChatReasoningField | None = None,
         extra_content_namespace: str | None = None,
     ) -> MoltoStream[OpenAIChatCompletionsStreamChunk] | OpenAIChatCompletionsResponse:
@@ -651,6 +671,7 @@ class Molto:
             base_url=base_url,
             extra_body=extra_body,
             extra_headers=extra_headers,
+            max_retries=max_retries,
         )
         # The selected client resolves the destination exactly as it will before transport.
         route = ResolvedRoute(
@@ -710,6 +731,7 @@ class Molto:
         extra_headers: Mapping[str, str] | None = None,
         citation_policy: CitationPolicy = "drop",
         *,
+        max_retries: int = DEFAULT_MAX_RETRIES,
         chat_reasoning_field: ChatReasoningField | None = None,
         extra_content_namespace: str | None = None,
     ) -> MoltoStream[AnthropicMessagesStreamEvent] | AnthropicMessagesResponse:
@@ -736,6 +758,7 @@ class Molto:
             base_url=base_url,
             extra_body=extra_body,
             extra_headers=extra_headers,
+            max_retries=max_retries,
         )
         # The selected client resolves the destination exactly as it will before transport.
         route = ResolvedRoute(

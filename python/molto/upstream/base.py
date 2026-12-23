@@ -39,6 +39,10 @@ from molto.types.rerank import (
     RerankResult,
 )
 
+# The retry limit of a call that passes no `max_retries`.
+# The OpenAI and Anthropic SDKs use the same default.
+DEFAULT_MAX_RETRIES = 2
+
 
 class BaseHTTPClient:
     """Request-scoped transport borrowing the facade's shared HTTP client."""
@@ -56,6 +60,7 @@ class BaseHTTPClient:
         base_url: str | None = None,
         extra_body: Mapping[str, Any] | None = None,
         extra_headers: Mapping[str, str] | None = None,
+        max_retries: int = DEFAULT_MAX_RETRIES,
     ) -> None:
         if self.REQUIRES_BASE_URL and not base_url:
             raise ValueError(f"{type(self).__name__} requires an explicit base_url.")
@@ -64,6 +69,7 @@ class BaseHTTPClient:
         self._base_url = base_url
         self._extra_body = extra_body
         self._extra_headers = extra_headers
+        self._max_retries = max_retries
         self.response_headers = Headers()
 
     @classmethod
@@ -106,6 +112,7 @@ class BaseHTTPClient:
                 "OpenAI-Project": omit,
             },
             http_client=self._http_client,
+            max_retries=self._max_retries,
         )
 
     def _make_authentication_request(self, path: str) -> Request:
@@ -159,6 +166,7 @@ class BaseLLMClient[
         base_url: str | None = None,
         extra_body: Mapping[str, Any] | None = None,
         extra_headers: Mapping[str, str] | None = None,
+        max_retries: int = DEFAULT_MAX_RETRIES,
         chat_reasoning_field: ChatReasoningField | None = None,
         extra_content_namespace: str | None = None,
     ) -> None:
@@ -168,6 +176,7 @@ class BaseLLMClient[
             base_url=base_url,
             extra_body=extra_body,
             extra_headers=extra_headers,
+            max_retries=max_retries,
         )
         self._capabilities = self._build_capabilities(
             chat_reasoning_field=chat_reasoning_field,

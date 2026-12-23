@@ -43,4 +43,5 @@ class BedrockMessagesClient(MessagesClient):
             default_headers={"Authorization": omit},
             base_url=self._base_url,
             http_client=self._http_client,
+            max_retries=self._max_retries,
         )

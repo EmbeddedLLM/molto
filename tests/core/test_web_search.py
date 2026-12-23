@@ -36,6 +36,7 @@ from tests.core.test_interface import (
     PROTOCOLS,
     RESPONSES_MESSAGES_PROTOCOLS,
     Protocol,
+    _base_url,
     _completed_responses_body,
     _coordinator,
     _get_http_client,
@@ -617,7 +618,11 @@ async def test_chat_search_raw_reasoning_starts_with_assistant_role():
         [responses_path], "responses", expected_body=expected_request
     ) as http_client:
         stream = await Molto(http_client=http_client).chat_completions(
-            body=chat_body, endpoint="responses", provider="vllm", api_key="test-api-key"
+            body=chat_body,
+            endpoint="responses",
+            provider="vllm",
+            api_key="test-api-key",
+            base_url=_base_url("vllm", "responses"),
         )
         actual = [event async for event in stream]
 
