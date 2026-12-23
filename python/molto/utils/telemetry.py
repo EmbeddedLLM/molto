@@ -22,7 +22,14 @@ from opentelemetry.trace import Span
 from opentelemetry.util.types import AttributeValue
 from pydantic import BaseModel
 
-from molto.providers import LLMEndpoint, LLMProvider
+from molto.providers import (
+    EmbeddingEndpoint,
+    EmbeddingProvider,
+    LLMEndpoint,
+    LLMProvider,
+    RerankEndpoint,
+    RerankProvider,
+)
 from molto.types.anthropic_messages import AnthropicMessagesResponse, AnthropicMessagesStreamEvent
 from molto.types.exceptions import APIException
 from molto.types.normalized import (
@@ -38,16 +45,20 @@ from molto.types.openai_chat_completions import (
     OpenAIChatCompletionsResponse,
     OpenAIChatCompletionsStreamChunk,
 )
+from molto.types.openai_embeddings import OpenAIEmbeddingsResponse
 from molto.types.openai_responses import OpenAIResponsesResponse, OpenAIResponsesStreamEvent
+from molto.types.rerank import RerankResponse
 from molto.upstream.openai import responses_web_search_requests
 from molto.version import __version__
 
 # Keys follow the GenAI semantic conventions. They are plain strings rather than
 # imports from `opentelemetry-semantic-conventions`, which exposes GenAI keys only
 # from a private, Development-status module that lags the current spec.
+GEN_AI_EMBEDDINGS_DIMENSION_COUNT = "gen_ai.embeddings.dimension.count"
 GEN_AI_OPERATION_NAME = "gen_ai.operation.name"
 GEN_AI_PROVIDER_NAME = "gen_ai.provider.name"
 GEN_AI_REQUEST_CHOICE_COUNT = "gen_ai.request.choice.count"
+GEN_AI_REQUEST_ENCODING_FORMATS = "gen_ai.request.encoding_formats"
 GEN_AI_REQUEST_FREQUENCY_PENALTY = "gen_ai.request.frequency_penalty"
 GEN_AI_REQUEST_MAX_TOKENS = "gen_ai.request.max_tokens"
 GEN_AI_REQUEST_MODEL = "gen_ai.request.model"
@@ -60,6 +71,9 @@ GEN_AI_REQUEST_TOP_P = "gen_ai.request.top_p"
 SERVER_ADDRESS = "server.address"
 SERVER_PORT = "server.port"
 MOLTO_DOWNSTREAM_PROTOCOL = "molto.downstream.protocol"
+# The conventions define no rerank operation, so its counts are Molto's own keys.
+MOLTO_RERANK_DOCUMENT_COUNT = "molto.rerank.document.count"
+MOLTO_RERANK_TOP_N = "molto.rerank.top_n"
 MOLTO_ROUTE = "molto.route"
 MOLTO_UPSTREAM_ENDPOINT = "molto.upstream.endpoint"
 GEN_AI_RESPONSE_FINISH_REASONS = "gen_ai.response.finish_reasons"
@@ -72,6 +86,8 @@ GEN_AI_USAGE_OUTPUT_TOKENS = "gen_ai.usage.output_tokens"
 GEN_AI_USAGE_REASONING_OUTPUT_TOKENS = "gen_ai.usage.reasoning.output_tokens"
 # The conventions define no web-search or server-tool usage count, so this one is Molto's.
 MOLTO_USAGE_WEB_SEARCH_REQUESTS = "molto.usage.web_search_requests"
+# Cohere bills rerank in search units instead of tokens; the conventions define no such count.
+MOLTO_USAGE_SEARCH_UNITS = "molto.usage.search_units"
 ERROR_TYPE = "error.type"
 HTTP_RESPONSE_STATUS_CODE = "http.response.status_code"
 MOLTO_ERROR_PHASE = "molto.error.phase"
@@ -82,9 +98,11 @@ FIRST_TOKEN_EVENT = "molto.first_token"
 # attribute can hold request or completion content (docs/conversational/observability.md).
 ATTRIBUTE_KEYS = frozenset(
     {
+        GEN_AI_EMBEDDINGS_DIMENSION_COUNT,
         GEN_AI_OPERATION_NAME,
         GEN_AI_PROVIDER_NAME,
         GEN_AI_REQUEST_CHOICE_COUNT,
+        GEN_AI_REQUEST_ENCODING_FORMATS,
         GEN_AI_REQUEST_FREQUENCY_PENALTY,
         GEN_AI_REQUEST_MAX_TOKENS,
         GEN_AI_REQUEST_MODEL,
@@ -97,6 +115,8 @@ ATTRIBUTE_KEYS = frozenset(
         SERVER_ADDRESS,
         SERVER_PORT,
         MOLTO_DOWNSTREAM_PROTOCOL,
+        MOLTO_RERANK_DOCUMENT_COUNT,
+        MOLTO_RERANK_TOP_N,
         MOLTO_ROUTE,
         MOLTO_UPSTREAM_ENDPOINT,
         GEN_AI_RESPONSE_FINISH_REASONS,
@@ -108,6 +128,7 @@ ATTRIBUTE_KEYS = frozenset(
         GEN_AI_USAGE_OUTPUT_TOKENS,
         GEN_AI_USAGE_REASONING_OUTPUT_TOKENS,
         MOLTO_USAGE_WEB_SEARCH_REQUESTS,
+        MOLTO_USAGE_SEARCH_UNITS,
         ERROR_TYPE,
         HTTP_RESPONSE_STATUS_CODE,
         MOLTO_ERROR_PHASE,
@@ -124,9 +145,16 @@ StreamOutcome = Literal["completed", "closed", "cancelled", "error", "abandoned"
 # the `None` values.
 MaybeAttributes: TypeAlias = dict[str, AttributeValue | None]
 
-# The cross-vendor operation type for every coordinator, not Molto's protocol name:
-# backends recognize LLM spans by well-known operation names.
-OPERATION_CHAT = "chat"
+# The cross-vendor operation type, not Molto's protocol name: backends recognize spans by
+# well-known operation names. Every conversational protocol is a `chat` operation. The
+# conventions define no rerank operation yet, so `rerank` is a custom value, as they allow.
+_OPERATIONS: dict[LLMEndpoint | EmbeddingEndpoint | RerankEndpoint, str] = {
+    "responses": "chat",
+    "chat/completions": "chat",
+    "messages": "chat",
+    "embeddings": "embeddings",
+    "rerank": "rerank",
+}
 
 # Downstream request fields holding the output-token limit, in precedence order.
 # Chat Completions still accepts the deprecated `max_tokens`. The first field with an
@@ -141,7 +169,7 @@ _DEFAULT_PORTS = {"http": 80, "https": 443}
 # Well-known `gen_ai.provider.name` values that differ from Molto's provider names.
 # Backends group spans by these values, so a provider with a convention value must use it.
 # Providers without one are reported unchanged, as the conventions allow.
-_GEN_AI_PROVIDER_NAMES: dict[LLMProvider, str] = {
+_GEN_AI_PROVIDER_NAMES: dict[LLMProvider | EmbeddingProvider | RerankProvider, str] = {
     "bedrock": "aws.bedrock",
     "gemini": "gcp.gemini",
 }
@@ -155,7 +183,8 @@ def get_tracer() -> trace.Tracer:
 def span_name(attributes: Mapping[str, AttributeValue]) -> str:
     """Name a span `{operation} {model}`, or `{operation}` when the request has no model."""
     model = attributes.get(GEN_AI_REQUEST_MODEL)
-    return f"{OPERATION_CHAT} {model}" if model else OPERATION_CHAT
+    operation = attributes[GEN_AI_OPERATION_NAME]
+    return f"{operation} {model}" if model else f"{operation}"
 
 
 @dataclass(frozen=True)
@@ -169,9 +198,9 @@ class ResolvedRoute:
         base_url: Effective upstream base URL: the caller's, or the client's default.
     """
 
-    protocol: LLMEndpoint
-    endpoint: LLMEndpoint
-    provider: LLMProvider
+    protocol: LLMEndpoint | EmbeddingEndpoint | RerankEndpoint
+    endpoint: LLMEndpoint | EmbeddingEndpoint | RerankEndpoint
+    provider: LLMProvider | EmbeddingProvider | RerankProvider
     base_url: str
 
 
@@ -186,7 +215,7 @@ def start_attributes(
         streaming: Whether the coordinator streams the call, decided by its own rule.
     """
     attributes: dict[str, AttributeValue] = {
-        GEN_AI_OPERATION_NAME: OPERATION_CHAT,
+        GEN_AI_OPERATION_NAME: _OPERATIONS[route.protocol],
         GEN_AI_PROVIDER_NAME: _GEN_AI_PROVIDER_NAMES.get(route.provider, route.provider),
         MOLTO_DOWNSTREAM_PROTOCOL: route.protocol,
         MOLTO_UPSTREAM_ENDPOINT: route.endpoint,
@@ -197,7 +226,23 @@ def start_attributes(
     model = _field(body, "model")
     if isinstance(model, str) and model:
         attributes[GEN_AI_REQUEST_MODEL] = model
-    for name in _MAX_TOKENS_FIELDS[route.protocol]:
+    if route.protocol == "embeddings":
+        attributes |= _embeddings_request_attributes(body)
+    elif route.protocol == "rerank":
+        attributes |= _rerank_request_attributes(body)
+    else:
+        attributes |= _chat_request_attributes(route.protocol, body)
+    if streaming:
+        attributes[GEN_AI_REQUEST_STREAM] = True
+    attributes.update(_server_attributes(route.base_url))
+    return attributes
+
+
+def _chat_request_attributes(
+    protocol: LLMEndpoint, body: Mapping[str, Any] | BaseModel
+) -> dict[str, AttributeValue]:
+    attributes: dict[str, AttributeValue] = {}
+    for name in _MAX_TOKENS_FIELDS[protocol]:
         value = _field(body, name)
         if _is_int(value):
             attributes[GEN_AI_REQUEST_MAX_TOKENS] = value
@@ -226,9 +271,33 @@ def start_attributes(
     choice_count = _field(body, "n")
     if _is_int(choice_count) and choice_count != 1:
         attributes[GEN_AI_REQUEST_CHOICE_COUNT] = choice_count
-    if streaming:
-        attributes[GEN_AI_REQUEST_STREAM] = True
-    attributes.update(_server_attributes(route.base_url))
+    return attributes
+
+
+def _embeddings_request_attributes(
+    body: Mapping[str, Any] | BaseModel,
+) -> dict[str, AttributeValue]:
+    attributes: dict[str, AttributeValue] = {}
+    dimensions = _field(body, "dimensions")
+    if _is_int(dimensions):
+        attributes[GEN_AI_EMBEDDINGS_DIMENSION_COUNT] = dimensions
+    encoding_format = _field(body, "encoding_format")
+    if isinstance(encoding_format, str) and encoding_format:
+        attributes[GEN_AI_REQUEST_ENCODING_FORMATS] = [encoding_format]
+    return attributes
+
+
+def _rerank_request_attributes(
+    body: Mapping[str, Any] | BaseModel,
+) -> dict[str, AttributeValue]:
+    attributes: dict[str, AttributeValue] = {}
+    top_n = _field(body, "top_n")
+    if _is_int(top_n):
+        attributes[MOLTO_RERANK_TOP_N] = top_n
+    # Only an array has a document count; vLLM also accepts one multimodal object.
+    documents = _field(body, "documents")
+    if isinstance(documents, list | tuple):
+        attributes[MOLTO_RERANK_DOCUMENT_COUNT] = len(documents)
     return attributes
 
 
@@ -476,6 +545,35 @@ def messages_response_attributes(message: AnthropicMessagesResponse) -> MaybeAtt
         GEN_AI_RESPONSE_MODEL: getattr(message, "model", None),
         GEN_AI_RESPONSE_FINISH_REASONS: [stop_reason] if stop_reason else None,
         **usage.attributes(),
+    }
+
+
+def embeddings_response_attributes(response: OpenAIEmbeddingsResponse) -> MaybeAttributes:
+    """Return end attributes for an embedding response; embeddings have no output tokens."""
+    usage = getattr(response, "usage", None)
+    return {
+        GEN_AI_RESPONSE_MODEL: getattr(response, "model", None),
+        **usage_attributes(getattr(usage, "prompt_tokens", None), None),
+    }
+
+
+def rerank_response_attributes(response: RerankResponse) -> MaybeAttributes:
+    """Return end attributes for a rerank response, omitting what the provider does not report."""
+    billed = response.meta.billed_units if response.meta is not None else None
+    input_tokens = billed.input_tokens if billed is not None else None
+    if input_tokens is not None:
+        # Cohere's schema types billed units as floats, but the convention's count is an integer.
+        input_tokens = int(input_tokens)
+    else:
+        # vLLM reports tokens in a `usage` extension, which the response keeps as a dictionary.
+        usage = getattr(response, "usage", None)
+        input_tokens = usage.get("prompt_tokens") if isinstance(usage, dict) else None
+    return {
+        GEN_AI_RESPONSE_ID: response.id,
+        # Cohere v2 has no model field, so it is an extension that some providers return.
+        GEN_AI_RESPONSE_MODEL: getattr(response, "model", None),
+        MOLTO_USAGE_SEARCH_UNITS: billed.search_units if billed is not None else None,
+        **usage_attributes(input_tokens, None),
     }
 
 
