@@ -8,8 +8,8 @@ import httpx
 import pytest
 from anthropic import AnthropicError, omit
 from anthropic import AuthenticationError as AnthropicAuthenticationError
-from openai import AsyncOpenAI, OpenAIError
 from openai import AuthenticationError as OpenAIAuthenticationError
+from openai import OpenAIError
 from openai.lib.streaming.chat import ChatCompletionStreamState
 from pydantic import SecretStr
 
@@ -677,24 +677,15 @@ async def test_gemini_anonymous_single_call_continuation_is_unambiguous():
 )
 async def test_gemini_indexed_chunks_retain_native_fidelity(calls):
     """Ensures already indexed output retains SDK parity without Molto identity validation."""
+    body = {"model": "example", "messages": [{"role": "user", "content": "Hi"}], "stream": True}
     events = [
         tool_chunk(calls),
         tool_chunk([{"id": "call-a", "index": 0, "function": {"arguments": "}"}}]),
         tool_chunk([], "tool_calls"),
     ]
+    async with gemini_http(events) as transport:
+        reference = await sdk_result(transport, "chat/completions", body)
     async with Molto(http_client=gemini_http(events)) as molto:
-        result = await molto.chat_completions(
-            {"model": "example", "messages": [{"role": "user", "content": "Hi"}], "stream": True},
-            provider="gemini",
-            api_key="key",
-        )
+        result = await molto.chat_completions(body, provider="gemini", api_key="key")
         actual = [event.model_dump() async for event in result]
-    async with AsyncOpenAI(
-        api_key="key", base_url="https://example.test", http_client=gemini_http(events)
-    ) as sdk:
-        reference = await sdk.chat.completions.create(
-            model="example", messages=[{"role": "user", "content": "Hi"}], stream=True
-        )
-        async with reference:
-            expected = [event.model_dump() async for event in reference]
-    assert actual == expected
+    assert actual == [event.model_dump() for event in reference]
