@@ -5,11 +5,15 @@ from typing import Any
 
 import pytest
 from httpx import AsyncClient, MockTransport, Request, Response
-from openai import AsyncOpenAI
 
 from molto import Molto
 from molto.utils.io import dumps_sse, json_loads, load_sse
-from molto.utils.test import assert_stream_lifecycle, collect_sdk_response, get_coordinator
+from molto.utils.test import (
+    assert_stream_lifecycle,
+    collect_sdk_response,
+    get_coordinator,
+    sdk_result,
+)
 from tests.core.test_interface import (
     PROTOCOLS,
     Protocol,
@@ -86,11 +90,9 @@ async def test_synthetic_incomplete_responses_preserve_sdk_text_usage_and_reason
         return Response(200, json=terminal)
 
     async with AsyncClient(transport=MockTransport(handler)) as http_client:
-        sdk = AsyncOpenAI(api_key="test-api-key", http_client=http_client)
-        reference = await sdk.responses.create(**expected_body)
+        reference = await sdk_result(http_client, "responses", expected_body)
         if upstream_stream:
-            async with reference:
-                reference_events = [event async for event in reference]
+            reference_events = reference
             assert reference_events[-1].type == "response.incomplete"
             reference = reference_events[-1].response
     assert reference.status == "incomplete"

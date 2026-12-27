@@ -6,11 +6,8 @@ from pathlib import Path
 from typing import Any, Literal, cast
 
 import pytest
-from anthropic import AsyncAnthropic
-from anthropic import AsyncStream as AnthropicAsyncStream
 from anthropic import BadRequestError as AnthropicBadRequestError
 from httpx import AsyncClient, MockTransport, Request, Response
-from openai import AsyncOpenAI, AsyncStream
 from openai import BadRequestError as OpenAIBadRequestError
 from pydantic import BaseModel, ValidationError
 
@@ -779,27 +776,7 @@ async def _assert_native_stream_matches_provider_sdk(cassette_path: Path, protoc
     request_body = deepcopy(cassette["request"]["body"])
 
     async with _get_http_client([cassette_path], protocol) as http_client:
-        if protocol == "messages":
-            sdk_client = AsyncAnthropic(
-                api_key="test-api-key",
-                base_url="https://api.anthropic.com",
-                http_client=http_client,
-            )
-            sdk_stream = await sdk_client.messages.create(**request_body)
-            assert isinstance(sdk_stream, AnthropicAsyncStream)
-        else:
-            sdk_client = AsyncOpenAI(
-                api_key="test-api-key",
-                base_url="https://api.openai.com/v1",
-                http_client=http_client,
-            )
-            if protocol == "responses":
-                sdk_stream = await sdk_client.responses.create(**request_body)
-            else:
-                sdk_stream = await sdk_client.chat.completions.create(**request_body)
-            assert isinstance(sdk_stream, AsyncStream)
-        async with sdk_stream:
-            sdk_events = [event async for event in sdk_stream]
+        sdk_events = await sdk_result(http_client, protocol, request_body)
 
     async with _get_http_client([cassette_path], protocol) as http_client:
         client = Molto(http_client=http_client)
@@ -827,32 +804,11 @@ async def test_native_non_streaming_responses_match_provider_sdk(conversation: C
         deepcopy(_read_cassette(cassette_path)["request"]["body"])
         for cassette_path in cassette_paths
     ]
-    sdk_responses = []
-
     async with _get_http_client(cassette_paths, protocol) as http_client:
-        if protocol == "messages":
-            sdk_client = AsyncAnthropic(
-                api_key="test-api-key",
-                base_url="https://api.anthropic.com",
-                http_client=http_client,
-            )
-            for request_body in request_bodies:
-                sdk_response = await sdk_client.messages.create(**request_body)
-                assert not isinstance(sdk_response, AnthropicAsyncStream)
-                sdk_responses.append(sdk_response)
-        else:
-            sdk_client = AsyncOpenAI(
-                api_key="test-api-key",
-                base_url="https://api.openai.com/v1",
-                http_client=http_client,
-            )
-            for request_body in request_bodies:
-                if protocol == "responses":
-                    sdk_response = await sdk_client.responses.create(**request_body)
-                else:
-                    sdk_response = await sdk_client.chat.completions.create(**request_body)
-                assert not isinstance(sdk_response, AsyncStream)
-                sdk_responses.append(sdk_response)
+        sdk_responses = [
+            await sdk_result(http_client, protocol, request_body)
+            for request_body in request_bodies
+        ]
 
     async with _get_http_client(cassette_paths, protocol) as http_client:
         client = Molto(http_client=http_client)
@@ -1335,10 +1291,9 @@ async def test_native_incomplete_responses_preserve_text_and_usage(stream: bool)
     )
     body = deepcopy(_read_cassette(cassette_path)["request"]["body"])
     async with _get_http_client([cassette_path]) as http_client:
-        sdk = AsyncOpenAI(api_key="test-api-key", http_client=http_client)
-        expected = await sdk.responses.create(**body)
+        expected = await sdk_result(http_client, "responses", body)
         if stream:
-            expected_events = [event async for event in expected]
+            expected_events = expected
             assert expected_events[-1].type == "response.incomplete"
             expected = expected_events[-1].response
 
@@ -1437,8 +1392,7 @@ async def test_incomplete_responses_translate_to_chat_with_text_and_usage(stream
     cassette_path = CASSETTE_DIR / "errors/incomplete_response" / "openai-responses-stream-00.yaml"
     recorded_body = deepcopy(_read_cassette(cassette_path)["request"]["body"])
     async with _get_http_client([cassette_path]) as http_client:
-        sdk = AsyncOpenAI(api_key="test-api-key", http_client=http_client)
-        expected_events = [event async for event in await sdk.responses.create(**recorded_body)]
+        expected_events = await sdk_result(http_client, "responses", recorded_body)
     assert expected_events[-1].type == "response.incomplete"
     expected = expected_events[-1].response
     assert expected.output_text and expected.usage.output_tokens > 0
@@ -1684,9 +1638,7 @@ async def test_responses_native_stream_preserves_omitted_cache_write_tokens():
     # This matched fixture exercises compatibility, but has no faithful provider
     # original establishing the omission's provenance.
     async with _get_http_client([cassette_path], "responses") as http_client:
-        sdk = AsyncOpenAI(api_key="test-api-key", http_client=http_client)
-        async with await sdk.responses.create(**request_body) as sdk_stream:
-            sdk_events = [event async for event in sdk_stream]
+        sdk_events = await sdk_result(http_client, "responses", request_body)
     sdk_completed = next(event for event in sdk_events if event.type == "response.completed")
     assert sdk_completed.response.usage.input_tokens_details.cache_write_tokens is None
     expected = [event.model_dump(mode="json", exclude_unset=True) for event in sdk_events]

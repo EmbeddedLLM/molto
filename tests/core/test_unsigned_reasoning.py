@@ -3,14 +3,17 @@
 from itertools import permutations
 
 import pytest
-from anthropic import AsyncAnthropic
 from httpx import AsyncClient, MockTransport, Request, Response
-from openai import AsyncOpenAI
 
 from molto import Molto
 from molto.types.exceptions import UnsupportedInput
 from molto.utils.io import dumps_sse, json_loads, load_sse
-from molto.utils.test import assert_stream_lifecycle, collect_sdk_response, get_coordinator
+from molto.utils.test import (
+    assert_stream_lifecycle,
+    collect_sdk_response,
+    get_coordinator,
+    sdk_result,
+)
 from tests.core.test_interface import (
     PROTOCOLS,
     Protocol,
@@ -123,16 +126,9 @@ async def test_unsigned_reasoning_output_and_history_match_sdk(
         return Response(200, text=payload, headers={"content-type": "text/event-stream"})
 
     async with AsyncClient(transport=MockTransport(handler)) as http_client:
-        if upstream == "messages":
-            sdk = AsyncAnthropic(api_key="test-api-key", http_client=http_client)
-            create = sdk.messages.create
-        else:
-            sdk = AsyncOpenAI(api_key="test-api-key", http_client=http_client)
-            create = (
-                sdk.responses.create if upstream == "responses" else sdk.chat.completions.create
-            )
-        async with await create(**expected_request) as sdk_stream:
-            reference = collect_sdk_response(upstream, [event async for event in sdk_stream])
+        reference = collect_sdk_response(
+            upstream, await sdk_result(http_client, upstream, expected_request)
+        )
 
         client = Molto(http_client=http_client)
         result = await get_coordinator(client, downstream)(
@@ -220,8 +216,9 @@ async def test_unsigned_reasoning_output_and_history_match_sdk(
                     {"role": "user", "content": [{"type": "text", "text": "Follow up"}]},
                 ]
             )
-        async with await create(**expected_request) as sdk_stream:
-            reference = collect_sdk_response(upstream, [event async for event in sdk_stream])
+        reference = collect_sdk_response(
+            upstream, await sdk_result(http_client, upstream, expected_request)
+        )
         followup = await get_coordinator(client, downstream)(
             body=history_body, endpoint=upstream, provider=provider, api_key="test-api-key"
         )
@@ -275,11 +272,10 @@ async def test_openrouter_summary_projects_downstream(downstream, stream, popula
         return Response(200, text=payload, headers={"content-type": "text/event-stream"})
 
     async with AsyncClient(transport=MockTransport(handler)) as transport:
-        sdk = AsyncOpenAI(api_key="test-key", http_client=transport)
-        async with await sdk.responses.create(
-            input="Question", model="test-model", stream=True
-        ) as source:
-            expected = collect_sdk_response("responses", [event async for event in source])
+        request = {"input": "Question", "model": "test-model", "stream": True}
+        expected = collect_sdk_response(
+            "responses", await sdk_result(transport, "responses", request)
+        )
         result = await get_coordinator(Molto(http_client=transport), downstream)(
             _body(downstream, stream),
             provider="openrouter",
