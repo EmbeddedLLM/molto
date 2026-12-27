@@ -5,7 +5,7 @@ from contextlib import aclosing
 from typing import Any, ClassVar, NoReturn
 
 from httpx import URL, AsyncClient, Headers, Request
-from openai import APIStatusError, AsyncOpenAI, OpenAIError, omit
+from openai import APIError, APIStatusError, AsyncOpenAI, OpenAIError, omit
 from openai import AuthenticationError as OpenAIAuthenticationError
 from openai import NotFoundError as OpenAINotFoundError
 from openai.types import Embedding
@@ -105,12 +105,26 @@ class BaseHTTPClient:
 class BaseOpenAISDKClient(BaseHTTPClient):
     """OpenAI SDK transport for Responses, Chat Completions, embeddings, and rerank."""
 
+    MISSING_API_KEY_MESSAGE: ClassVar[str | None] = None
+    PATH: str
+    # Some providers send no `context_length_exceeded` code for an input over the context limit.
+    # A phrase from a recorded error message identifies it, as on Anthropic Messages.
+    # The phrase is matched against the whole body because openai 3.x builds
+    # `error.message` only from an `error.message` or `message` field,
+    # which Voyage AI's `detail` and Infinity's string `error` are not.
+    # If the provider changes the wording, the error keeps no normalized cause.
+    CONTEXT_LENGTH_PHRASE: ClassVar[str | None] = None
+
     def _make_sdk_client(self) -> AsyncOpenAI:
-        # The OpenAI SDK reports a missing key itself, but always names OPENAI_API_KEY.
-        # Molto keeps that message for OpenAI, matching the native SDK.
-        # Other providers fail here first, so the message names their own variable.
-        if self.REQUIRED_API_KEY not in (None, "OPENAI_API_KEY") and not self._api_key:
-            raise OpenAIError(f"Missing credentials. Set {self.REQUIRED_API_KEY} or pass api_key.")
+        if not self._api_key:
+            # Embeddings and rerank always reject an empty key before SDK construction.
+            # Conversational routes retain the SDK's OpenAI message or name the hosted key.
+            if self.MISSING_API_KEY_MESSAGE is not None:
+                raise OpenAIError(self.MISSING_API_KEY_MESSAGE)
+            if self.REQUIRED_API_KEY not in (None, "OPENAI_API_KEY"):
+                raise OpenAIError(
+                    f"Missing credentials. Set {self.REQUIRED_API_KEY} or pass api_key."
+                )
         return AsyncOpenAI(
             api_key=self._api_key,
             base_url=self.resolve_base_url(self._base_url),
@@ -123,6 +137,37 @@ class BaseOpenAISDKClient(BaseHTTPClient):
             },
             http_client=self._http_client,
         )
+
+    def _handle_error(self, error: Exception) -> NoReturn:
+        if (
+            isinstance(error, OpenAIError)
+            and not isinstance(error, APIError)
+            and str(error).startswith("Missing credentials.")
+        ):
+            raise AuthenticationError(
+                str(error),
+                response=None,
+                body=None,
+                request=self._make_authentication_request(self.PATH.lstrip("/")),
+            ) from error
+        if isinstance(error, APIStatusError):
+            error_type = None
+            phrase = self.CONTEXT_LENGTH_PHRASE
+            if error.code == "context_length_exceeded" or (
+                phrase is not None and phrase in str(error.body)
+            ):
+                error_type = ContextLengthExceededError
+            elif error.code == "model_not_found":
+                error_type = ModelNotFoundError
+            elif isinstance(error, OpenAIAuthenticationError):
+                error_type = AuthenticationError
+            elif isinstance(error, OpenAINotFoundError):
+                error_type = ResourceNotFoundError
+            if error_type is not None:
+                raise error_type(
+                    error.message, response=error.response, body=error.body
+                ) from error
+        raise error
 
 
 class BaseLLMClient[
@@ -245,47 +290,9 @@ class BaseLLMClient[
 
 
 class BasePostClient(BaseOpenAISDKClient):
-    """One JSON request and one JSON response: credentials, transport, and error normalization."""
+    """Shared transport for embedding and rerank requests with a single JSON response."""
 
-    PATH: str
-    # Some providers send no `context_length_exceeded` code for an input over the context limit.
-    # A phrase from a recorded error message identifies it, as on Anthropic Messages.
-    # The phrase is matched against the whole body because openai 3.x builds
-    # `error.message` only from an `error.message` or `message` field,
-    # which Voyage AI's `detail` and Infinity's string `error` are not.
-    # If the provider changes the wording, the error keeps no normalized cause.
-    CONTEXT_LENGTH_PHRASE: ClassVar[str | None] = None
-
-    def _make_sdk_client(self) -> AsyncOpenAI:
-        if not self._api_key:
-            error = OpenAIError("Missing credentials. Supply a provider API key.")
-            raise AuthenticationError(
-                str(error),
-                response=None,
-                body=None,
-                request=self._make_authentication_request(self.PATH.lstrip("/")),
-            ) from error
-        return super()._make_sdk_client()
-
-    def _handle_error(self, error: Exception) -> NoReturn:
-        if isinstance(error, APIStatusError):
-            error_type = None
-            phrase = self.CONTEXT_LENGTH_PHRASE
-            if error.code == "context_length_exceeded" or (
-                phrase is not None and phrase in str(error.body)
-            ):
-                error_type = ContextLengthExceededError
-            elif error.code == "model_not_found":
-                error_type = ModelNotFoundError
-            elif isinstance(error, OpenAIAuthenticationError):
-                error_type = AuthenticationError
-            elif isinstance(error, OpenAINotFoundError):
-                error_type = ResourceNotFoundError
-            if error_type is not None:
-                raise error_type(
-                    error.message, response=error.response, body=error.body
-                ) from error
-        raise error
+    MISSING_API_KEY_MESSAGE = "Missing credentials. Supply a provider API key."
 
     async def _post(self, body: dict[str, Any]) -> Any:
         """Send one JSON request and return the parsed JSON body for the caller to validate.

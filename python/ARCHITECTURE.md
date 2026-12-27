@@ -127,7 +127,9 @@ Adapters and upstream clients do not depend on each other. Protocol-specific coo
 
 `BaseHTTPClient` owns shared HTTP transport configuration and URL joining. It holds each client's `REQUEST_MODEL` and splits a native body into SDK parameters and `extra_body`. `BaseLLMClient` adds `ClientCapabilities` and event lifecycle methods.
 
-Responses, Chat Completions, and `BasePostClient` share `BaseOpenAISDKClient._make_sdk_client()`, which builds an `AsyncOpenAI` wrapper. `MessagesClient._make_sdk_client()` builds an `AsyncAnthropic` wrapper, and `BedrockMessagesClient` overrides it for Bedrock authentication. Every SDK wrapper borrows the facade's HTTP client. Only `Molto.aclose()` closes it.
+Responses, Chat Completions, embeddings, and rerank share `BaseOpenAISDKClient._make_sdk_client()` and `_handle_error()`. The factory builds an `AsyncOpenAI` wrapper. The error handler normalizes missing credentials and HTTP status errors, using the client's `PATH` for the intended request URL when credentials are missing. Responses also handles errors raised during streaming.
+
+`MessagesClient._make_sdk_client()` builds an `AsyncAnthropic` wrapper, and `BedrockMessagesClient` overrides it for Bedrock authentication. Every SDK wrapper borrows the facade's HTTP client. Only `Molto.aclose()` closes it.
 
 ## Error translation
 
@@ -145,7 +147,7 @@ Embedding routes have their own `EmbeddingEndpoint` and `EmbeddingProvider` type
 
 The native `embeddings` route follows the conversational native routes. A dictionary body is not validated by Molto: unknown top-level properties travel through the SDK's `extra_body`, explicit nulls stay, and the SDK and provider own validation. Translated routes validate the body with their strict request model, which rejects unknown fields so that no option disappears silently. Extra body fields remain request-scoped upstream transport options, applied after projection under the restrictions in the embedding guide.
 
-`BasePostClient` checks credentials before SDK construction and adds error normalization and the generic `_post()` transport for operations with one JSON request and one JSON response. `BaseEmbeddingsClient` extends it with the shared embedding output checks. Each protocol and provider has its own module. `EmbeddingsClient` and `OpenAIEmbeddingsClient` are in `openai.py`, `VLLMEmbeddingsClient` is in `vllm.py`, and `infinity.py`, `cohere.py`, and `voyageai.py` hold the other clients.
+`BasePostClient` supplies the missing-key message for embeddings and rerank and the generic `_post()` transport for operations with one JSON request and one JSON response. `BaseEmbeddingsClient` extends it with the shared embedding output checks. Each protocol and provider has its own module. `EmbeddingsClient` and `OpenAIEmbeddingsClient` are in `openai.py`, `VLLMEmbeddingsClient` is in `vllm.py`, and `infinity.py`, `cohere.py`, and `voyageai.py` hold the other clients.
 
 The native embedding client delegates to `AsyncOpenAI.embeddings.create()` and returns its parsed response directly. In particular, omission of `encoding_format` remains omitted at the method boundary, allowing the SDK to request base64 and decode it to float32 values. Explicit base64 remains a string. Native indices, order, usage, model identity, and provider extensions remain intact. The SDK builds its models without validation, so the client validates each item as an `EmbeddingVector` and requires distinct indices from zero. It does not compare the count or dimensions with the request, because `extra_body` may replace them.
 

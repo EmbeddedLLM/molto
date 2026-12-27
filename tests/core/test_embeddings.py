@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 from httpx import AsyncClient, MockTransport, Request, Response
-from openai import APIStatusError, AsyncOpenAI, AuthenticationError
+from openai import APIStatusError, AsyncOpenAI, AuthenticationError, OpenAIError
 from openai.resources.embeddings import AsyncEmbeddings
 from openai.types import CreateEmbeddingResponse
 from pydantic import SecretStr, ValidationError
@@ -17,6 +17,7 @@ from pydantic import SecretStr, ValidationError
 from molto import Molto
 from molto.configs import ENV_CONFIG
 from molto.types.embeddings import CohereEmbeddingsCreateRequest
+from molto.types.exceptions import AuthenticationError as NormalizedAuthenticationError
 from molto.types.exceptions import UnsupportedInput
 from molto.types.openai_embeddings import (
     OpenAIEmbeddingsCreateRequest,
@@ -421,8 +422,19 @@ async def test_embeddings_missing_credentials_do_not_fall_back_to_sdk_environmen
     async with Molto(
         http_client=AsyncClient(transport=MockTransport(lambda _: pytest.fail()))
     ) as molto:
-        with pytest.raises(AuthenticationError):
-            await molto.embeddings({"model": "example", "input": "text"})
+        with pytest.raises(AuthenticationError) as error:
+            await molto.embeddings(
+                {"model": "example", "input": "text"}, base_url="https://gateway.test/v1/"
+            )
+    assert error.value.status_code == 401
+    assert str(error.value.request.url) == "https://gateway.test/v1/embeddings"
+    cause = error.value.__cause__
+    assert isinstance(cause, NormalizedAuthenticationError)
+    assert cause.response is None
+    assert cause.request is error.value.request
+    assert type(cause.__cause__) is OpenAIError
+    assert error.value.message == cause.message == str(cause.__cause__)
+    assert error.value.message == "Missing credentials. Supply a provider API key."
 
 
 async def test_embeddings_cancellation_does_not_close_shared_client() -> None:
@@ -470,12 +482,11 @@ async def test_embedding_routes_select_provider_protocol_client(
     class SelectedClient(Exception):
         pass
 
-    async def check_client(self, *args):
+    def check_client(self):
         assert type(self) is client_type
         raise SelectedClient
 
-    method = "native_response" if endpoint == "embeddings" else "response"
-    monkeypatch.setattr(client_type, method, check_client)
+    monkeypatch.setattr(client_type, "_make_sdk_client", check_client)
     async with Molto(
         http_client=AsyncClient(transport=MockTransport(lambda _: pytest.fail()))
     ) as molto:

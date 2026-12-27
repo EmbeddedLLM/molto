@@ -19,7 +19,7 @@ Recognition uses error codes and SDK classes (`isinstance`, including subclasses
 | Normalized exception | Upstream protocol | Upstream SDK exception | Recognition rule |
 | --- | --- | --- | --- |
 | `AuthenticationError` | all | protocol `AuthenticationError` | SDK class |
-| `AuthenticationError` | OpenAI Responses and Chat Completions | `openai.OpenAIError`, excluding `openai.APIError` | message starts with `Missing credentials.` |
+| `AuthenticationError` | Responses, Chat Completions, embeddings, and rerank | `openai.OpenAIError`, excluding `openai.APIError` | message starts with `Missing credentials.` |
 | `AuthenticationError` | Anthropic Messages | `TypeError`, including subclasses | message starts with `"Could not resolve authentication method.` |
 | `ContextLengthExceededError` | OpenAI Responses and Chat Completions | `openai.APIStatusError` | `code == "context_length_exceeded"` |
 | `ContextLengthExceededError` | OpenAI Responses | `openai.APIError` excluding `APIStatusError` | `code == "context_length_exceeded"`, with the stream response supplied for preservation |
@@ -57,9 +57,11 @@ To retain the stream response, `native_events()` passes `stream.response` to `_h
 
 ## Missing SDK credentials
 
-Molto deliberately raises the downstream SDK's `AuthenticationError` instead of the native SDK's local `OpenAIError` or `TypeError`, on every route. The SDK constructor requires HTTP metadata, so the error carries a synthetic `401` response and an unsent `POST` request targeting the effective upstream URL. The original message is preserved; the body and normalized cause's response remain `None`. Only this credential discrepancy synthesizes request/response metadata; no HTTP call occurs.
+Molto converts a local missing-credential `OpenAIError` or `TypeError` into the downstream SDK's `AuthenticationError`. The SDK constructor requires HTTP metadata, so the error carries a synthetic `401` response and an unsent `POST` request targeting the effective upstream URL. The original message is preserved. The body and normalized cause's response remain `None`. No HTTP call occurs.
 
 The upstream client constructs the intended request using its effective base URL and endpoint, preserving SDK path-prefix and trailing-slash behavior. The adapter wraps it in the synthetic response.
+
+Bedrock Messages checks for the Bedrock key before constructing the Anthropic SDK client. A missing key raises Molto's `AuthenticationError` directly, with the intended request and no SDK cause or synthetic response.
 
 ## Embeddings
 
