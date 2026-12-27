@@ -29,9 +29,11 @@ from molto.utils.test import (
     assert_contains_expected,
     assert_responses_stream_invariants,
     collect_sdk_response,
+    get_coordinator,
     reconstructable_anthropic_event,
     reconstructable_chat_completions_chunks,
     reconstructable_responses_event,
+    sdk_result,
 )
 from tests.cassette_discovery import (
     MATCHED_CONVERSATIONS,
@@ -687,11 +689,7 @@ async def test_transport_options_and_response_headers(
         },
     ) as http_client:
         client = Molto(http_client=http_client)
-        coordinator = {
-            "responses": client.responses,
-            "chat/completions": client.chat_completions,
-            "messages": client.messages,
-        }[downstream]
+        coordinator = get_coordinator(client, downstream)
         request_body = deepcopy(_read_cassette(downstream_path)["request"]["body"])
         if translated and not stream:
             request_body["stream"] = False
@@ -805,11 +803,7 @@ async def _assert_native_stream_matches_provider_sdk(cassette_path: Path, protoc
 
     async with _get_http_client([cassette_path], protocol) as http_client:
         client = Molto(http_client=http_client)
-        coordinator = {
-            "responses": client.responses,
-            "chat/completions": client.chat_completions,
-            "messages": client.messages,
-        }[protocol]
+        coordinator = get_coordinator(client, protocol)
         molto_stream = await coordinator(
             body=request_body,
             endpoint=protocol,
@@ -862,11 +856,7 @@ async def test_native_non_streaming_responses_match_provider_sdk(conversation: C
 
     async with _get_http_client(cassette_paths, protocol) as http_client:
         client = Molto(http_client=http_client)
-        coordinator = {
-            "responses": client.responses,
-            "chat/completions": client.chat_completions,
-            "messages": client.messages,
-        }[protocol]
+        coordinator = get_coordinator(client, protocol)
         molto_responses = [
             await coordinator(
                 body=request_body,
@@ -928,7 +918,7 @@ async def _native_result(
     (cassette_path,) = conversation.paths
     body = deepcopy(_read_cassette(cassette_path)["request"]["body"])
     async with _get_http_client([cassette_path], protocol) as http_client:
-        coordinator = _coordinator(Molto(http_client=http_client), protocol)
+        coordinator = get_coordinator(Molto(http_client=http_client), protocol)
         result = await coordinator(
             body=body,
             endpoint=protocol,
@@ -1427,7 +1417,7 @@ async def test_translated_upstream_stream_without_terminal_event_raises(
 
     async with _get_http_client([truncated_path], upstream, translated=True) as http_client:
         with pytest.raises(ValueError) as error:
-            result = await _coordinator(Molto(http_client=http_client), downstream)(
+            result = await get_coordinator(Molto(http_client=http_client), downstream)(
                 body=body,
                 endpoint=upstream,
                 provider=_provider_from_cassette_path(recorded_path),
@@ -1657,11 +1647,7 @@ async def _assert_matched_non_stream(
         requests=requests,
     ) as http_client:
         client = Molto(http_client=http_client)
-        coordinator = {
-            "responses": client.responses,
-            "chat/completions": client.chat_completions,
-            "messages": client.messages,
-        }[downstream]
+        coordinator = get_coordinator(client, downstream)
         history = None
         for downstream_path, reference_path in zip(
             case.downstream.paths, case.reference.paths, strict=True
@@ -1746,7 +1732,7 @@ async def _assert_stream_events(
         continued=continued,
         requests=requests,
     ) as http_client:
-        client = Molto(http_client=http_client)
+        coordinator = get_coordinator(Molto(http_client=http_client), downstream)
         history = None
         for downstream_path, upstream_path in cassette_path_pairs:
             cassette = _read_cassette(downstream_path)
@@ -1760,11 +1746,6 @@ async def _assert_stream_events(
                 if continued
                 else deepcopy(cassette["request"]["body"])
             )
-            coordinator = {
-                "responses": client.responses,
-                "chat/completions": client.chat_completions,
-                "messages": client.messages,
-            }[downstream]
             response = await coordinator(
                 body=request_body,
                 endpoint=upstream,
@@ -2657,11 +2638,7 @@ async def test_error_matched(case: RouteCase, turn: int):
         translated=downstream != upstream,
     ) as http_client:
         client = Molto(http_client=http_client)
-        coordinator = {
-            "responses": client.responses,
-            "chat/completions": client.chat_completions,
-            "messages": client.messages,
-        }[downstream]
+        coordinator = get_coordinator(client, downstream)
         with pytest.raises(error_type) as exc_info:
             await coordinator(
                 body=deepcopy(downstream_cassette["request"]["body"]),
@@ -2890,14 +2867,6 @@ _OPENAI_PROMPT_CACHE: dict[str, Any] = {
 _MESSAGES_PROMPT_CACHE: dict[str, Any] = {"cache_control": {"type": "ephemeral"}}
 
 
-def _coordinator(client: Molto, protocol: Protocol):
-    return {
-        "responses": client.responses,
-        "chat/completions": client.chat_completions,
-        "messages": client.messages,
-    }[protocol]
-
-
 def _simple_text_cassette(protocol: Protocol) -> Path:
     return _matched_cassette_path("simple_text", protocol, "stream-00.yaml")
 
@@ -2930,7 +2899,7 @@ async def _assert_request_parity(
         translated=downstream != upstream,
         expected_body=expected_body,
     ) as http_client:
-        result = await _coordinator(Molto(http_client=http_client), downstream)(
+        result = await get_coordinator(Molto(http_client=http_client), downstream)(
             body=body,
             endpoint=upstream,
             provider=provider or _provider_from_cassette_path(upstream_path),
@@ -2952,18 +2921,7 @@ async def _assert_request_parity(
     # Reuse the recorded response without rewriting fixtures: these tests exercise
     # request projection and stream fidelity, not the provider's acceptance of the modified input.
     async with _get_http_client([downstream_path], downstream, expected_body=body) as http_client:
-        if downstream == "messages":
-            sdk_stream = await AsyncAnthropic(
-                api_key="test-api-key", http_client=http_client
-            ).messages.create(**body)
-        else:
-            sdk_client = AsyncOpenAI(api_key="test-api-key", http_client=http_client)
-            if downstream == "responses":
-                sdk_stream = await sdk_client.responses.create(**body)
-            else:
-                sdk_stream = await sdk_client.chat.completions.create(**body)
-        async with sdk_stream:
-            sdk_events = [event async for event in sdk_stream]
+        sdk_events = await sdk_result(http_client, downstream, body)
 
     if downstream == upstream:
         assert [type(event) for event in events] == [type(event) for event in sdk_events]
@@ -3051,7 +3009,7 @@ async def _assert_prompt_cache_rejected(
 
     async with _get_http_client([]) as http_client:
         with pytest.raises(UnsupportedInput, match=match):
-            await _coordinator(Molto(http_client=http_client), downstream)(
+            await get_coordinator(Molto(http_client=http_client), downstream)(
                 body=body,
                 endpoint=upstream,
                 provider=_provider_from_cassette_path(upstream_path),

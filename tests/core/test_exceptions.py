@@ -30,6 +30,7 @@ from molto.types.exceptions import (
     ResourceNotFoundError,
 )
 from molto.utils.io import json_loads, read_yaml
+from molto.utils.test import get_coordinator
 from tests.cassette_discovery import (
     Mode,
     RouteCase,
@@ -257,11 +258,7 @@ async def test_error_scenario(scenario: ErrorScenario, case: RouteCase, turn: in
     events = []
     async with http_client:
         client = Molto(http_client=http_client)
-        coordinator = {
-            "responses": client.responses,
-            "chat/completions": client.chat_completions,
-            "messages": client.messages,
-        }[downstream]
+        coordinator = get_coordinator(client, downstream)
         with pytest.raises(expected_error_type) as exc_info:
             stream = await coordinator(
                 body=body,
@@ -440,11 +437,7 @@ async def test_missing_credentials(
         assert requests == []
 
         client = Molto(http_client=http_client)
-        coordinator = {
-            "responses": client.responses,
-            "chat/completions": client.chat_completions,
-            "messages": client.messages,
-        }[downstream]
+        coordinator = get_coordinator(client, downstream)
         with pytest.raises(expected_error_type) as exc_info:
             await coordinator(
                 body=bodies[downstream],
@@ -521,11 +514,7 @@ async def test_non_streaming_error_scenario(scenario: ErrorScenario, case: Route
 
     async with http_client:
         client = Molto(http_client=http_client)
-        coordinator = {
-            "responses": client.responses,
-            "chat/completions": client.chat_completions,
-            "messages": client.messages,
-        }[downstream]
+        coordinator = get_coordinator(client, downstream)
         with pytest.raises(expected_error_type) as exc_info:
             await coordinator(
                 body=request_body,

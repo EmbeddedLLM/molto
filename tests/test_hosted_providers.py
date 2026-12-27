@@ -20,6 +20,7 @@ from molto.utils.io import dumps_sse, json_loads, read_yaml
 from molto.utils.test import (
     assert_stream_lifecycle,
     collect_sdk_response,
+    get_coordinator,
     reconstructable_chat_completions_chunks,
     reconstructable_responses_event,
 )
@@ -190,7 +191,7 @@ async def test_hosted_native_destination_auth_and_sdk_parity(
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as transport:
         async with Molto(http_client=transport) as molto:
-            actual = await getattr(molto, endpoint.replace("/", "_"))(
+            actual = await get_coordinator(molto, endpoint)(
                 body,
                 endpoint=endpoint,
                 provider=provider,
@@ -254,7 +255,7 @@ async def test_bedrock_messages_translation_matches_openai_sdk(downstream, strea
     async with Molto(
         http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler))
     ) as molto:
-        actual = await getattr(molto, downstream.replace("/", "_"))(
+        actual = await get_coordinator(molto, downstream)(
             body,
             endpoint="messages",
             provider="bedrock",

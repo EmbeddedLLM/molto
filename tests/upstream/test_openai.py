@@ -66,7 +66,7 @@ from molto.upstream.openai import (
 )
 from molto.upstream.registry import LLM_CLIENTS
 from molto.upstream.vllm import VLLMResponsesClient
-from molto.utils.test import collect_sdk_response
+from molto.utils.test import collect_sdk_response, get_coordinator
 
 OPENAI_CAPABILITIES = OpenAIResponsesClient._build_capabilities()
 VLLM_CAPABILITIES = VLLMResponsesClient._build_capabilities()
@@ -3911,11 +3911,7 @@ async def test_unknown_responses_stream_error_passes_through(downstream, status,
             body["max_tokens"] = 16
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http_client:
         client = Molto(http_client=http_client)
-        coordinator = {
-            "responses": client.responses,
-            "chat/completions": client.chat_completions,
-            "messages": client.messages,
-        }[downstream]
+        coordinator = get_coordinator(client, downstream)
         with pytest.raises(APIError) as exc_info:
             stream = await coordinator(body=body, endpoint="responses", api_key="test-key")
             async with stream:

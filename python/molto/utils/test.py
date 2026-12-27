@@ -3,8 +3,10 @@ from __future__ import annotations
 from itertools import pairwise
 from typing import Any
 
+from anthropic import AsyncAnthropic
 from anthropic.lib.streaming._messages import accumulate_event
 from httpx import AsyncClient, MockTransport, Request, Response
+from openai import AsyncOpenAI
 from openai.lib.streaming.chat import ChatCompletionStreamState
 from pydantic import BaseModel
 
@@ -43,6 +45,35 @@ _RECONSTRUCTIBLE_CHAT_COMPLETIONS_FIELDS = {
 }
 
 _ANTHROPIC_EVENT_ADAPTER = AnthropicMessagesStreamEventAdapter
+
+
+def get_coordinator(client: Molto, protocol: LLMEndpoint):
+    """Select the public Molto method for the downstream protocol under test."""
+    return {
+        "responses": client.responses,
+        "chat/completions": client.chat_completions,
+        "messages": client.messages,
+    }[protocol]
+
+
+async def sdk_result(
+    http_client: AsyncClient,
+    protocol: LLMEndpoint,
+    body: dict[str, Any],
+    *,
+    extra_body: dict[str, Any] | None = None,
+) -> BaseModel | list[BaseModel]:
+    """Return the SDK's native response or parsed stream events independently of Molto."""
+    if protocol == "messages":
+        create = AsyncAnthropic(api_key="test-api-key", http_client=http_client).messages.create
+    else:
+        sdk = AsyncOpenAI(api_key="test-api-key", http_client=http_client)
+        create = sdk.responses.create if protocol == "responses" else sdk.chat.completions.create
+    result = await create(**body, extra_body=extra_body)
+    if body.get("stream"):
+        async with result:
+            return [event async for event in result]
+    return result
 
 
 def collect_sdk_response(protocol: LLMEndpoint, events: list[BaseModel]) -> BaseModel:
