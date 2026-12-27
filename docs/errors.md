@@ -1,6 +1,6 @@
 # Errors
 
-Upstream clients normalize recognized SDK failures as `APIException`; downstream adapters project them into their SDK namespace. Native and translated routes use the same cause chain:
+For conversational requests, Molto translates recognized upstream SDK errors into exceptions from the SDK for the API you called. Native and translated routes use the same cause chain.
 
 ```text
 downstream SDK exception
@@ -8,7 +8,15 @@ downstream SDK exception
     caused by original upstream SDK exception
 ```
 
-Inspect `error.__cause__` for the portable error category. Unknown errors pass through unchanged.
+For example, suppose Anthropic rejects the API key with HTTP `401` when you run `await molto.responses(body, endpoint="messages")`. You catch `openai.AuthenticationError` because you called the OpenAI Responses API.
+
+```text
+openai.AuthenticationError
+    caused by molto.types.exceptions.AuthenticationError
+    caused by anthropic.AuthenticationError
+```
+
+If you catch the exception as `error`, `error.__cause__` is Molto's normalized error and `error.__cause__.__cause__` is the original Anthropic exception. Unknown errors pass through unchanged.
 
 Native routes leave request validation to the SDK and provider. Invalid arguments may therefore raise a local SDK error before HTTP, such as Anthropic's `TypeError` for missing or null `max_tokens`. These failures are not converted to Pydantic `ValidationError` or synthesized HTTP errors.
 
@@ -61,7 +69,7 @@ Molto converts a local missing-credential `OpenAIError` or `TypeError` into the 
 
 The upstream client constructs the intended request using its effective base URL and endpoint, preserving SDK path-prefix and trailing-slash behavior. The adapter wraps it in the synthetic response.
 
-Bedrock Messages checks for the Bedrock key before constructing the Anthropic SDK client. A missing key raises Molto's `AuthenticationError` directly, with the intended request and no SDK cause or synthetic response.
+Bedrock Messages checks for the Bedrock key before constructing the Anthropic SDK client. If the key is missing, there is no underlying SDK exception, so Molto raises `molto.types.exceptions.AuthenticationError` directly. The error carries the intended request and has no synthetic response.
 
 ## Embeddings
 
