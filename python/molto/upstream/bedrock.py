@@ -27,7 +27,7 @@ class BedrockMessagesClient(MessagesClient):
     REQUIRED_API_KEY = "AWS_BEARER_TOKEN_BEDROCK"
     REQUIRES_BASE_URL = True
 
-    def _make_anthropic_client(self) -> AsyncAnthropic:
+    def _make_sdk_client(self) -> AsyncAnthropic:
         if not self._api_key:
             raise AuthenticationError(
                 f"Missing credentials. Set {self.REQUIRED_API_KEY} or pass api_key.",

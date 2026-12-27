@@ -89,6 +89,22 @@ class BaseHTTPClient:
             "extra_headers": self._extra_headers,
         }
 
+    def _make_authentication_request(self, path: str) -> Request:
+        # Only for missing SDK credentials, which fail before an HTTP request is sent.
+        # The downstream SDK AuthenticationError requires a response with a request;
+        # this unsent request supplies its intended URL for our synthetic 401 response.
+        # HTTP and stream errors retain their real requests instead. Match SDK path
+        # appending here, including custom base prefixes and trailing slashes.
+        base_url = URL(self.resolve_base_url(self._base_url))
+        raw_path = base_url.raw_path
+        if not raw_path.endswith(b"/"):
+            raw_path += b"/"
+        return Request("POST", base_url.copy_with(raw_path=raw_path + path.encode()))
+
+
+class BaseOpenAISDKClient(BaseHTTPClient):
+    """OpenAI SDK transport for Responses, Chat Completions, embeddings, and rerank."""
+
     def _make_sdk_client(self) -> AsyncOpenAI:
         # The OpenAI SDK reports a missing key itself, but always names OPENAI_API_KEY.
         # Molto keeps that message for OpenAI, matching the native SDK.
@@ -107,18 +123,6 @@ class BaseHTTPClient:
             },
             http_client=self._http_client,
         )
-
-    def _make_authentication_request(self, path: str) -> Request:
-        # Only for missing SDK credentials, which fail before an HTTP request is sent.
-        # The downstream SDK AuthenticationError requires a response with a request;
-        # this unsent request supplies its intended URL for our synthetic 401 response.
-        # HTTP and stream errors retain their real requests instead. Match SDK path
-        # appending here, including custom base prefixes and trailing slashes.
-        base_url = URL(self.resolve_base_url(self._base_url))
-        raw_path = base_url.raw_path
-        if not raw_path.endswith(b"/"):
-            raw_path += b"/"
-        return Request("POST", base_url.copy_with(raw_path=raw_path + path.encode()))
 
 
 class BaseLLMClient[
@@ -240,7 +244,7 @@ class BaseLLMClient[
         raise NotImplementedError
 
 
-class BasePostClient(BaseHTTPClient):
+class BasePostClient(BaseOpenAISDKClient):
     """One JSON request and one JSON response: credentials, transport, and error normalization."""
 
     PATH: str
@@ -252,7 +256,7 @@ class BasePostClient(BaseHTTPClient):
     # If the provider changes the wording, the error keeps no normalized cause.
     CONTEXT_LENGTH_PHRASE: ClassVar[str | None] = None
 
-    def _sdk_client(self) -> AsyncOpenAI:
+    def _make_sdk_client(self) -> AsyncOpenAI:
         if not self._api_key:
             error = OpenAIError("Missing credentials. Supply a provider API key.")
             raise AuthenticationError(
@@ -261,7 +265,7 @@ class BasePostClient(BaseHTTPClient):
                 body=None,
                 request=self._make_authentication_request(self.PATH.lstrip("/")),
             ) from error
-        return self._make_sdk_client()
+        return super()._make_sdk_client()
 
     def _handle_error(self, error: Exception) -> NoReturn:
         if isinstance(error, APIStatusError):
@@ -289,7 +293,7 @@ class BasePostClient(BaseHTTPClient):
         The body may be any JSON value, such as Infinity's bare rerank array.
         """
         try:
-            return await self._sdk_client().post(
+            return await self._make_sdk_client().post(
                 self.PATH,
                 body=body,
                 cast_to=object,

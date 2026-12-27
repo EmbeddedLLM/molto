@@ -334,7 +334,7 @@ class MessagesClient(
     REQUEST_MODEL = AnthropicMessagesCreateRequest
     THINKING = "summary"
 
-    def _make_anthropic_client(self) -> AsyncAnthropic:
+    def _make_sdk_client(self) -> AsyncAnthropic:
         return AsyncAnthropic(
             api_key=self._api_key,
             base_url=self.resolve_base_url(self._base_url),
@@ -345,7 +345,7 @@ class MessagesClient(
         self, request: AnthropicMessagesCreateRequest | dict[str, Any]
     ) -> AsyncIterator[AnthropicMessagesStreamEvent]:
         try:
-            sdk_client = self._make_anthropic_client()
+            sdk_client = self._make_sdk_client()
             stream = await sdk_client.messages.create(
                 **self._request_kwargs(request),
             )
@@ -362,7 +362,7 @@ class MessagesClient(
         self, request: AnthropicMessagesCreateRequest | dict[str, Any]
     ) -> AnthropicMessagesResponse:
         try:
-            sdk_client = self._make_anthropic_client()
+            sdk_client = self._make_sdk_client()
             response = await sdk_client.messages.create(
                 **self._request_kwargs(request),
             )

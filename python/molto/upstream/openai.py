@@ -70,7 +70,7 @@ from molto.types.openai_embeddings import (
     OpenAIEmbeddingsResponse,
 )
 from molto.types.openai_responses import OpenAIResponsesCreateRequest, OpenAIResponsesResponse
-from molto.upstream.base import BaseEmbeddingsClient, BaseLLMClient
+from molto.upstream.base import BaseEmbeddingsClient, BaseLLMClient, BaseOpenAISDKClient
 from molto.utils.web_search import (
     citation_from_responses,
     citation_to_responses,
@@ -401,7 +401,8 @@ class _ChatToolCallState:
 
 
 class ResponsesClient(
-    BaseLLMClient[OpenAIResponsesCreateRequest, ResponseStreamEvent, OpenAIResponsesResponse]
+    BaseLLMClient[OpenAIResponsesCreateRequest, ResponseStreamEvent, OpenAIResponsesResponse],
+    BaseOpenAISDKClient,
 ):
     """Shared Responses transport for native and normalized streaming paths.
 
@@ -953,7 +954,8 @@ class ChatCompletionsClient(
         OpenAIChatCompletionsCreateRequest,
         OpenAIChatCompletionsStreamChunk,
         OpenAIChatCompletionsResponse,
-    ]
+    ],
+    BaseOpenAISDKClient,
 ):
     """Shared Chat Completions transport for native and normalized streaming paths.
 
@@ -1688,7 +1690,8 @@ class EmbeddingsClient(BaseEmbeddingsClient):
 
     async def native_response(self, body: dict[str, Any]) -> OpenAIEmbeddingsResponse:
         try:
-            response = await self._sdk_client().embeddings.create(**self._request_kwargs(body))
+            sdk_client = self._make_sdk_client()
+            response = await sdk_client.embeddings.create(**self._request_kwargs(body))
         except Exception as error:
             self._handle_error(error)
         # Native passthrough does not validate the request, and `extra_body` may replace

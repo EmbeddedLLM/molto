@@ -8,8 +8,7 @@ from molto.providers import (
     RerankEndpoint,
     RerankProvider,
 )
-from molto.upstream.anthropic import AnthropicMessagesClient
-from molto.upstream.base import BaseLLMClient
+from molto.upstream.anthropic import AnthropicMessagesClient, MessagesClient
 from molto.upstream.bedrock import (
     BedrockChatCompletionsClient,
     BedrockMessagesClient,
@@ -21,10 +20,12 @@ from molto.upstream.gemini import GeminiChatCompletionsClient
 from molto.upstream.infinity import InfinityEmbeddingsClient, InfinityRerankClient
 from molto.upstream.jina import JinaRerankClient
 from molto.upstream.openai import (
+    ChatCompletionsClient,
     EmbeddingsClient,
     OpenAIChatCompletionsClient,
     OpenAIEmbeddingsClient,
     OpenAIResponsesClient,
+    ResponsesClient,
 )
 from molto.upstream.openrouter import OpenRouterResponsesClient
 from molto.upstream.together import TogetherAIChatCompletionsClient, TogetherAIResponsesClient
@@ -37,7 +38,10 @@ from molto.upstream.vllm import (
 )
 from molto.upstream.voyageai import VoyageAIEmbeddingsClient, VoyageAIRerankClient
 
-LLM_CLIENTS: dict[tuple[LLMProvider, LLMEndpoint], type[BaseLLMClient]] = {
+LLM_CLIENTS: dict[
+    tuple[LLMProvider, LLMEndpoint],
+    type[ResponsesClient | ChatCompletionsClient | MessagesClient],
+] = {
     ("openai", "responses"): OpenAIResponsesClient,
     ("openai", "chat/completions"): OpenAIChatCompletionsClient,
     ("anthropic", "messages"): AnthropicMessagesClient,

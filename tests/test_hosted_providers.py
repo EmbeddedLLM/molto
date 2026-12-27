@@ -373,19 +373,19 @@ async def test_direct_hosted_client_defaults_and_missing_credentials(
 ):
     """Ensures direct clients own their URL and reject unrelated SDK credentials without the facade."""
     monkeypatch.setenv("OPENAI_API_KEY", "unrelated-key")
+    client_type = LLM_CLIENTS[provider, endpoint]
     async with httpx.AsyncClient() as transport:
         kwargs = {}
         if provider == "bedrock":
             with pytest.raises(ValueError, match="explicit"):
-                LLM_CLIENTS[provider, endpoint](transport, **kwargs)
+                client_type(transport)
             kwargs["base_url"] = base
-        client = LLM_CLIENTS[provider, endpoint](transport, **kwargs)
-        factory = "_make_anthropic_client" if endpoint == "messages" else "_make_sdk_client"
+        client = client_type(transport, **kwargs)
         error_type = AuthenticationError if endpoint == "messages" else OpenAIError
-        with pytest.raises(error_type, match=LLM_CLIENTS[provider, endpoint].REQUIRED_API_KEY):
-            getattr(client, factory)()
-        selected = LLM_CLIENTS[provider, endpoint](transport, api_key="selected-key", **kwargs)
-        sdk = getattr(selected, factory)()
+        with pytest.raises(error_type, match=client.REQUIRED_API_KEY):
+            client._make_sdk_client()
+        selected = client_type(transport, api_key="selected-key", **kwargs)
+        sdk = selected._make_sdk_client()
         assert str(sdk.base_url).rstrip("/") == base
         if endpoint == "messages":
             assert sdk.default_headers["X-Api-Key"] == "selected-key"
