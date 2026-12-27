@@ -44,6 +44,7 @@ class BaseHTTPClient:
     """Request-scoped transport borrowing the facade's shared HTTP client."""
 
     DEFAULT_BASE_URL: str
+    PATH: str
     REQUEST_MODEL: type[BaseModel]
     REQUIRED_API_KEY: str | None = None
     REQUIRES_BASE_URL = False
@@ -89,24 +90,31 @@ class BaseHTTPClient:
             "extra_headers": self._extra_headers,
         }
 
-    def _make_authentication_request(self, path: str) -> Request:
-        # Only for missing SDK credentials, which fail before an HTTP request is sent.
-        # The downstream SDK AuthenticationError requires a response with a request;
-        # this unsent request supplies its intended URL for our synthetic 401 response.
-        # HTTP and stream errors retain their real requests instead. Match SDK path
-        # appending here, including custom base prefixes and trailing slashes.
+    def _require_api_key(self, error_type: type[Exception]) -> str:
+        # Both SDKs can accept unrelated environment credentials even with an empty
+        # key. Reject it before construction so the request cannot reach HTTP.
+        if self._api_key:
+            return self._api_key
+        if self.REQUIRED_API_KEY:
+            raise error_type(f"Missing credentials. Set {self.REQUIRED_API_KEY} or pass api_key.")
+        raise error_type("Missing credentials. Pass api_key.")
+
+    def _missing_credentials(self, error: Exception) -> AuthenticationError:
+        # No request was sent. The adapter needs the intended URL for the synthetic
+        # 401, including any path prefix and trailing slashes preserved by the SDK.
         base_url = URL(self.resolve_base_url(self._base_url))
         raw_path = base_url.raw_path
         if not raw_path.endswith(b"/"):
             raw_path += b"/"
-        return Request("POST", base_url.copy_with(raw_path=raw_path + path.encode()))
+        url = base_url.copy_with(raw_path=raw_path + self.PATH.lstrip("/").encode())
+        return AuthenticationError(
+            str(error), response=None, body=None, request=Request("POST", url)
+        )
 
 
 class BaseOpenAISDKClient(BaseHTTPClient):
     """OpenAI SDK transport for Responses, Chat Completions, embeddings, and rerank."""
 
-    MISSING_API_KEY_MESSAGE: ClassVar[str | None] = None
-    PATH: str
     # Some providers send no `context_length_exceeded` code for an input over the context limit.
     # A phrase from a recorded error message identifies it, as on Anthropic Messages.
     # The phrase is matched against the whole body because openai 3.x builds
@@ -116,22 +124,14 @@ class BaseOpenAISDKClient(BaseHTTPClient):
     CONTEXT_LENGTH_PHRASE: ClassVar[str | None] = None
 
     def _make_sdk_client(self) -> AsyncOpenAI:
-        if not self._api_key:
-            # Embeddings and rerank always reject an empty key before SDK construction.
-            # Conversational routes retain the SDK's OpenAI message or name the hosted key.
-            if self.MISSING_API_KEY_MESSAGE is not None:
-                raise OpenAIError(self.MISSING_API_KEY_MESSAGE)
-            if self.REQUIRED_API_KEY not in (None, "OPENAI_API_KEY"):
-                raise OpenAIError(
-                    f"Missing credentials. Set {self.REQUIRED_API_KEY} or pass api_key."
-                )
+        api_key = self._require_api_key(OpenAIError)
         return AsyncOpenAI(
-            api_key=self._api_key,
+            api_key=api_key,
             base_url=self.resolve_base_url(self._base_url),
             default_headers={
                 # Preserve Molto's explicit credential boundary instead of merging
                 # OpenAI account settings from the SDK's environment variables.
-                "Authorization": f"Bearer {self._api_key}",
+                "Authorization": f"Bearer {api_key}",
                 "OpenAI-Organization": omit,
                 "OpenAI-Project": omit,
             },
@@ -144,12 +144,7 @@ class BaseOpenAISDKClient(BaseHTTPClient):
             and not isinstance(error, APIError)
             and str(error).startswith("Missing credentials.")
         ):
-            raise AuthenticationError(
-                str(error),
-                response=None,
-                body=None,
-                request=self._make_authentication_request(self.PATH.lstrip("/")),
-            ) from error
+            raise self._missing_credentials(error) from error
         if isinstance(error, APIStatusError):
             error_type = None
             phrase = self.CONTEXT_LENGTH_PHRASE
@@ -291,8 +286,6 @@ class BaseLLMClient[
 
 class BasePostClient(BaseOpenAISDKClient):
     """Shared transport for embedding and rerank requests with a single JSON response."""
-
-    MISSING_API_KEY_MESSAGE = "Missing credentials. Supply a provider API key."
 
     async def _post(self, body: dict[str, Any]) -> Any:
         """Send one JSON request and return the parsed JSON body for the caller to validate.

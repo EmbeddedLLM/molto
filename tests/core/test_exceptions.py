@@ -5,9 +5,9 @@ from pathlib import Path
 from typing import Any, Literal
 
 import pytest
+from anthropic import AnthropicError, AsyncAnthropic
 from anthropic import APIError as AnthropicAPIError
 from anthropic import APIStatusError as AnthropicAPIStatusError
-from anthropic import AsyncAnthropic
 from anthropic import AuthenticationError as AnthropicAuthenticationError
 from anthropic import BadRequestError as AnthropicBadRequestError
 from anthropic import NotFoundError as AnthropicNotFoundError
@@ -374,7 +374,7 @@ async def test_error_scenario(scenario: ErrorScenario, case: RouteCase, turn: in
 async def test_missing_credentials(
     downstream, upstream, api_key, stream, base_url, expected_urls, monkeypatch
 ):
-    """Ensures missing keys fail locally with SDK causes and credential-free intended URLs."""
+    """Ensures missing keys fail locally with provider-specific guidance and the intended URL."""
     for name in (
         "OPENAI_API_KEY",
         "OPENAI_ADMIN_KEY",
@@ -413,12 +413,18 @@ async def test_missing_credentials(
         raise AssertionError("Missing credentials must fail before HTTP transport")
 
     http_client = AsyncClient(transport=MockTransport(fail_on_request))
+    # Molto rejects an empty key before the SDK can select another authentication method.
     sdk_error_type = TypeError if upstream == "messages" else OpenAIError
+    cause_type, key_name = (
+        (AnthropicError, "ANTHROPIC_API_KEY")
+        if upstream == "messages"
+        else (OpenAIError, "OPENAI_API_KEY")
+    )
     expected_error_type = (
         AnthropicAuthenticationError if downstream == "messages" else OpenAIAuthenticationError
     )
     async with http_client:
-        with pytest.raises(sdk_error_type) as sdk_exc_info:
+        with pytest.raises(sdk_error_type):
             if upstream == "messages":
                 sdk = AsyncAnthropic(
                     http_client=http_client, api_key="", max_retries=0, base_url=base_url
@@ -452,10 +458,9 @@ async def test_missing_credentials(
     normalized_error = error.__cause__
     assert type(normalized_error) is AuthenticationError
     original_error = normalized_error.__cause__
-    assert type(original_error) is type(sdk_exc_info.value) is sdk_error_type
-    assert (
-        error.message == normalized_error.message == str(original_error) == str(sdk_exc_info.value)
-    )
+    assert type(original_error) is cause_type
+    assert error.message == normalized_error.message == str(original_error)
+    assert error.message == f"Missing credentials. Set {key_name} or pass api_key."
     assert error.body is normalized_error.body is None
     assert normalized_error.response is None
     assert error.status_code == error.response.status_code == 401
@@ -467,6 +472,33 @@ async def test_missing_credentials(
     assert error.request_id is None
     assert original_error.__cause__ is None
     assert requests == []
+
+
+@pytest.mark.parametrize("endpoint", PROTOCOLS)
+@pytest.mark.parametrize("provider", [None, "vllm"])
+async def test_sdk_environment_cannot_replace_missing_key(endpoint, provider, monkeypatch):
+    """Ensures SDK admin credentials and custom authorization headers cannot enable HTTP."""
+    monkeypatch.setenv("OPENAI_ADMIN_KEY", "unrelated-key")
+    monkeypatch.setenv("ANTHROPIC_CUSTOM_HEADERS", "Authorization: Bearer unrelated-key")
+    monkeypatch.setattr(ENV_CONFIG, "openai_api_key", SecretStr(""))
+    monkeypatch.setattr(ENV_CONFIG, "anthropic_api_key", SecretStr(""))
+
+    def unexpected(request):
+        pytest.fail("Request without a resolved API key reached HTTP")
+
+    # Omitting the vLLM key intentionally selects the self-hosted placeholder.
+    async with Molto(http_client=AsyncClient(transport=MockTransport(unexpected))) as client:
+        with pytest.raises(OpenAIAuthenticationError) as exc_info:
+            await client.responses(
+                {"model": "test", "input": "Hello", "max_output_tokens": 16},
+                provider=provider,
+                endpoint=endpoint,
+                api_key="" if provider == "vllm" else None,
+                base_url="https://gateway.example/v1",
+            )
+    assert exc_info.value.status_code == 401
+    if provider == "vllm":
+        assert exc_info.value.message == "Missing credentials. Pass api_key."
 
 
 @pytest.mark.parametrize(("scenario", "case", "turn"), _error_cases("non_stream"))

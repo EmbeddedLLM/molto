@@ -434,7 +434,7 @@ async def test_embeddings_missing_credentials_do_not_fall_back_to_sdk_environmen
     assert cause.request is error.value.request
     assert type(cause.__cause__) is OpenAIError
     assert error.value.message == cause.message == str(cause.__cause__)
-    assert error.value.message == "Missing credentials. Supply a provider API key."
+    assert error.value.message == "Missing credentials. Set OPENAI_API_KEY or pass api_key."
 
 
 async def test_embeddings_cancellation_does_not_close_shared_client() -> None:

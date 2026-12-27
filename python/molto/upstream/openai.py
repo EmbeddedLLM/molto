@@ -880,8 +880,9 @@ class ResponsesClient(
             and not isinstance(error, APIStatusError)
             and error.code == "context_length_exceeded"
         ):
-            # SSE errors carry only the SDK's credential-stripped request. Use it to
-            # sanitize the stream response and its redirect history before retaining it.
+            # The stream response and its redirect history still hold the API key.
+            # The verified OpenAI SDK versions provide the private _error_response
+            # helper to copy them using the credential-stripped request from the error.
             raise ContextLengthExceededError(
                 error.message,
                 response=_error_response(response, error.request),

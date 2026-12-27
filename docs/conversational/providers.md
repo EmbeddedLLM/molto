@@ -14,7 +14,7 @@ Choose a registered pair explicitly: OpenRouter uses `endpoint="responses"`, Gem
 | Bedrock | `BedrockResponsesClient`, `BedrockMessagesClient`, `BedrockChatCompletionsClient` | Explicit regional URL required | `AWS_BEARER_TOKEN_BEDROCK` or `BEDROCK_API_KEY` |
 | Gemini | `GeminiChatCompletionsClient` | `https://generativelanguage.googleapis.com/v1beta/openai` | `GEMINI_API_KEY` |
 
-An explicit `api_key` overrides the configured provider key; hosted clients reject an empty key locally. Missing provider keys cannot fall back to OpenAI credentials. An explicit `base_url` overrides the default without changing the provider or protocol. Authentication and account headers supplied through `extra_headers` cannot override the selected upstream identity.
+An explicit `api_key` overrides the configured provider key. Molto rejects an empty key locally, even when `OPENAI_ADMIN_KEY` is set. Messages clients ignore `Authorization` and `X-Api-Key` in `ANTHROPIC_CUSTOM_HEADERS` and preserve unrelated headers. Authentication and account headers supplied through `extra_headers` cannot override the selected upstream identity. An explicit `base_url` overrides the default without changing the provider or protocol.
 
 Bedrock accepts either credential name from the environment or `.env`. `AWS_BEARER_TOKEN_BEDROCK` takes precedence when both names are configured, including across those sources. For the same name, the environment overrides `.env`.
 

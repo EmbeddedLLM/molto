@@ -6,8 +6,10 @@ from typing import get_args
 
 import httpx
 import pytest
-from anthropic import AsyncAnthropic, omit
+from anthropic import AnthropicError, omit
+from anthropic import AuthenticationError as AnthropicAuthenticationError
 from openai import AsyncOpenAI, OpenAIError
+from openai import AuthenticationError as OpenAIAuthenticationError
 from openai.lib.streaming.chat import ChatCompletionStreamState
 from pydantic import SecretStr
 
@@ -23,6 +25,7 @@ from molto.utils.test import (
     get_coordinator,
     reconstructable_chat_completions_chunks,
     reconstructable_responses_event,
+    sdk_result,
 )
 
 DESTINATIONS = [
@@ -206,26 +209,37 @@ async def test_hosted_native_destination_auth_and_sdk_parity(
     async with httpx.AsyncClient(
         transport=httpx.MockTransport(lambda _: response(recording))
     ) as transport:
-        sdk = (
-            AsyncAnthropic(api_key="sdk-key", http_client=transport)
-            if endpoint == "messages"
-            else AsyncOpenAI(api_key="sdk-key", http_client=transport)
-        )
-        create = (
-            sdk.messages.create
-            if endpoint == "messages"
-            else sdk.responses.create
-            if endpoint == "responses"
-            else sdk.chat.completions.create
-        )
-        expected = await create(**expected_body)
-        if stream:
-            async with expected:
-                expected = [event.model_dump() async for event in expected]
-        else:
-            expected = expected.model_dump()
+        expected = await sdk_result(transport, endpoint, expected_body)
+        expected = [event.model_dump() for event in expected] if stream else expected.model_dump()
     assert actual == expected
     assert len(requests) == 1
+
+
+@pytest.mark.parametrize("provider", ["anthropic", "bedrock", "vllm"])
+async def test_messages_uses_only_the_selected_key(provider, monkeypatch):
+    """Ensures SDK custom headers cannot replace or supplement the selected Messages key."""
+    monkeypatch.setenv(
+        "ANTHROPIC_CUSTOM_HEADERS",
+        "Authorization: Bearer unrelated\nauthorization: Bearer unrelated\n"
+        "X-Api-Key: unrelated\nx-api-key: unrelated\nX-Application: retained",
+    )
+    recording = cassette("messages", False)
+
+    def handler(request):
+        assert request.headers.get_list("x-api-key") == ["selected-key"]
+        assert "authorization" not in request.headers
+        assert request.headers["x-application"] == "retained"
+        return response(recording)
+
+    async with Molto(
+        http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    ) as client:
+        await client.messages(
+            recording["request"]["body"],
+            provider=provider,
+            api_key="selected-key",
+            base_url="https://example.test/anthropic",
+        )
 
 
 @pytest.mark.parametrize("downstream", ["responses", "chat/completions"])
@@ -269,11 +283,7 @@ async def test_bedrock_messages_translation_matches_openai_sdk(downstream, strea
     async with httpx.AsyncClient(
         transport=httpx.MockTransport(lambda _: response(reference))
     ) as transport:
-        sdk = AsyncOpenAI(api_key="sdk-key", http_client=transport)
-        create = sdk.responses.create if downstream == "responses" else sdk.chat.completions.create
-        expected = await create(**reference["request"]["body"])
-        async with expected:
-            expected = [event async for event in expected]
+        expected = await sdk_result(transport, downstream, reference["request"]["body"])
 
     if stream:
         if downstream == "responses":
@@ -355,16 +365,25 @@ async def test_missing_provider_credentials_never_use_other_accounts(
     def unexpected(request):
         pytest.fail("Missing provider credential reached HTTP")
 
+    expected_type = (
+        AnthropicAuthenticationError if downstream == "messages" else OpenAIAuthenticationError
+    )
     async with Molto(
         http_client=httpx.AsyncClient(transport=httpx.MockTransport(unexpected))
     ) as molto:
         with pytest.raises(
-            Exception, match=LLM_CLIENTS[provider, endpoint].REQUIRED_API_KEY
+            expected_type, match=LLM_CLIENTS[provider, endpoint].REQUIRED_API_KEY
         ) as error:
             await getattr(molto, downstream)(
                 body, endpoint=endpoint, provider=provider, base_url=base
             )
-    assert type(error.value).__name__ == "AuthenticationError"
+    assert type(error.value) is expected_type
+    assert error.value.status_code == 401
+    cause = error.value.__cause__
+    assert type(cause) is AuthenticationError
+    assert cause.response is None
+    assert cause.request is error.value.request
+    assert type(cause.__cause__) is (AnthropicError if endpoint == "messages" else OpenAIError)
     assert str(error.value.request.url) == base + path
 
 
@@ -382,7 +401,7 @@ async def test_direct_hosted_client_defaults_and_missing_credentials(
                 client_type(transport)
             kwargs["base_url"] = base
         client = client_type(transport, **kwargs)
-        error_type = AuthenticationError if endpoint == "messages" else OpenAIError
+        error_type = AnthropicError if endpoint == "messages" else OpenAIError
         with pytest.raises(error_type, match=client.REQUIRED_API_KEY):
             client._make_sdk_client()
         selected = client_type(transport, api_key="selected-key", **kwargs)
