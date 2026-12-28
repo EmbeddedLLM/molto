@@ -148,7 +148,20 @@ python -m pytest --cov="$molto_dir" --cov-report=term-missing \
 
 ## Publishing to PyPI
 
-The [Release Molto workflow](.github/workflows/release.yml) runs manually on `main`. Before the first release, restrict the GitHub `pypi` environment to `main` and add a required reviewer. Configure [PyPI Trusted Publishing](https://docs.pypi.org/trusted-publishers/adding-a-publisher/) for `EmbeddedLLM/molto`, workflow `release.yml`, environment `pypi`. Protect `v*` tags from updates and deletion.
+The [Release Molto workflow](.github/workflows/release.yml) runs manually on `main`.
+
+### Create the GitHub `pypi` environment
+
+Configure the [environment](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments) before the first publishing run. If the workflow creates it automatically, it starts without approval or branch restrictions.
+
+1. As a repository admin, open [Molto → Settings → Environments](https://github.com/EmbeddedLLM/molto/settings/environments). Select **New environment**, enter `pypi` and click **Configure environment**. If `pypi` already exists, open it.
+2. Enable **Required reviewers** and add a release maintainer or team. Enable **Prevent self-review** only if another reviewer is available to approve the run. Click **Save protection rules**.
+3. Under **Deployment branches and tags**, choose **Selected branches and tags**. Click **Add deployment branch or tag rule**, set **Ref type** to **Branch**, enter `main` and click **Add rule**. Verify that `main` is the only allowed branch and there are no tag rules. The workflow runs from `main` even after it creates the release tag.
+4. In [Molto's PyPI publishing settings](https://pypi.org/manage/project/molto/settings/publishing/), choose **GitHub**. Enter owner `EmbeddedLLM`, repository `molto`, workflow filename `release.yml` and environment `pypi`. Click **Add**. [Trusted Publishing](https://docs.pypi.org/trusted-publishers/adding-a-publisher/) uses short-lived credentials, so no PyPI token is needed in GitHub secrets.
+
+Separately, protect `v*` tags against updates and deletion in the repository rulesets.
+
+### Release a version
 
 1. Bump `__version__` in [python/molto/version.py](python/molto/version.py) in a pull request. After merging, wait for CI and lint to pass on `main`.
 2. In **Actions → Release Molto → Run workflow**, select `main` and enter the version without the `v` prefix (for example, `0.1.0` or `0.1.0rc1`). Leave **Publish** unchecked to build and check the wheel and source distribution without tagging or publishing.
