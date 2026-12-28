@@ -4,6 +4,7 @@ from collections.abc import AsyncIterator, Mapping
 from contextlib import aclosing
 from typing import Any, ClassVar, NoReturn
 
+from anthropic import AsyncAnthropic
 from httpx import URL, AsyncClient, Headers, Request
 from openai import APIError, APIStatusError, AsyncOpenAI, OpenAIError, omit
 from openai import AuthenticationError as OpenAIAuthenticationError
@@ -257,6 +258,11 @@ class BaseLLMClient[
         Implementations must delegate failures to `_handle_error()` so the native
         path normalizes known errors to the same IR causes as `events()`.
         """
+        raise NotImplementedError
+
+    @abstractmethod
+    def _make_sdk_client(self) -> AsyncOpenAI | AsyncAnthropic:
+        """Build the protocol's SDK wrapper using the shared HTTP client."""
         raise NotImplementedError
 
     @abstractmethod
