@@ -704,6 +704,12 @@ class SpanRecorder:
             {key: value for key, value in attributes.items() if value is not None}
         )
 
+    def record_response[ResponseT](
+        self, attributes: Callable[[ResponseT], MaybeAttributes], response: ResponseT
+    ) -> None:
+        """Set the attributes of a complete response, unless extracting them fails."""
+        record_safely(lambda value: self.set_known(attributes(value)), response)
+
     def record_normalized(self, event: ModelResponseStreamEvent) -> None:
         self.set_known(normalized_event_attributes(event))
         if is_normalized_content_delta(event):

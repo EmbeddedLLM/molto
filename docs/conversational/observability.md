@@ -213,7 +213,7 @@ The conventions define no rerank operation yet; [a proposal](https://github.com/
 
 Rerank usage depends on the provider. In the committed recordings, VoyageAI, Jina AI, and vLLM report tokens, Cohere reports only search units, and Infinity reports neither usage nor a model. An unreported value is omitted, never recorded as zero.
 
-A request that a translated route rejects, for example because it has an unknown field, still ends a span with `ERROR` status. An unsupported route, a body that is not a dictionary or the route's request model, or a missing required `base_url` raises before the span starts.
+A request that a translated route rejects, for example because it has an unknown field, still ends a span with `ERROR` status. An unsupported route, a body that is not a dictionary or the route's request model, a missing required `base_url`, or `organization` or `project` with a provider other than OpenAI raises before the span starts.
 
 ## Content and privacy
 

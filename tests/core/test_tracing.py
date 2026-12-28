@@ -1675,6 +1675,13 @@ HTTP_SPAN_CASES = [
         False,
         "matched/simple_text/openai-responses-stream-00",
     ),
+    HttpSpanCase(
+        "embeddings",
+        "embeddings",
+        "../embeddings/matched/documents_base64/openai-embeddings",
+        False,
+    ),
+    HttpSpanCase("rerank", "rerank", "../rerank/matched/default/cohere-rerank", False),
 ]
 
 
@@ -1814,16 +1821,26 @@ async def test_global_httpx_instrumentation_ignores_custom_transports(
     assert len(exporter.get_finished_spans()) == 1
 
 
+ENGINE = "engine.example"
+
+
 class EmbeddingsOrRerankCase(NamedTuple):
     """One embedding or rerank route, its recordings, and the attributes only it reports."""
 
     method: str
     endpoint: str
     provider: str
-    model: str
     server: str
     attributes: dict[str, Any]
-    base_url: str | None = None
+
+    @property
+    def model(self) -> str:
+        return self.recording["request"]["body"]["model"]
+
+    @property
+    def base_url(self) -> str | None:
+        """The self-hosted engine's URL, or `None` to use the provider's default."""
+        return f"http://{ENGINE}:8000/v1" if self.server == ENGINE else None
 
     @property
     def recording(self) -> dict[str, Any]:
@@ -1843,56 +1860,23 @@ _EMBEDDING_ATTRIBUTES = {
     "gen_ai.usage.input_tokens": 16,
 }
 _RERANK_ATTRIBUTES = {"molto.rerank.top_n": 4, "molto.rerank.document.count": 4}
-_ENGINE_URL = "http://engine.example:8000/v1"
 EMBEDDINGS_OR_RERANK_CASES = [
     EmbeddingsOrRerankCase(
-        "embeddings",
-        "embeddings",
-        "openai",
-        "text-embedding-3-small",
-        "api.openai.com",
-        _EMBEDDING_ATTRIBUTES,
+        "embeddings", "embeddings", "openai", "api.openai.com", _EMBEDDING_ATTRIBUTES
+    ),
+    EmbeddingsOrRerankCase("embeddings", "embeddings", "infinity", ENGINE, _EMBEDDING_ATTRIBUTES),
+    EmbeddingsOrRerankCase("embeddings", "embeddings", "vllm", ENGINE, _EMBEDDING_ATTRIBUTES),
+    EmbeddingsOrRerankCase(
+        "embeddings", "cohere/embed", "cohere", "api.cohere.com", _EMBEDDING_ATTRIBUTES
     ),
     EmbeddingsOrRerankCase(
-        "embeddings",
-        "embeddings",
-        "infinity",
-        "text-embedding-3-small",
-        "engine.example",
-        _EMBEDDING_ATTRIBUTES,
-        _ENGINE_URL,
-    ),
-    EmbeddingsOrRerankCase(
-        "embeddings",
-        "embeddings",
-        "vllm",
-        "text-embedding-3-small",
-        "engine.example",
-        _EMBEDDING_ATTRIBUTES,
-        _ENGINE_URL,
-    ),
-    EmbeddingsOrRerankCase(
-        "embeddings",
-        "cohere/embed",
-        "cohere",
-        "text-embedding-3-small",
-        "api.cohere.com",
-        _EMBEDDING_ATTRIBUTES,
-    ),
-    EmbeddingsOrRerankCase(
-        "embeddings",
-        "voyage/embeddings",
-        "voyageai",
-        "text-embedding-3-small",
-        "api.voyageai.com",
-        _EMBEDDING_ATTRIBUTES,
+        "embeddings", "voyage/embeddings", "voyageai", "api.voyageai.com", _EMBEDDING_ATTRIBUTES
     ),
     # Cohere names no model and bills search units instead of tokens.
     EmbeddingsOrRerankCase(
         "rerank",
         "rerank",
         "cohere",
-        "rerank-v3.5",
         "api.cohere.com",
         _RERANK_ATTRIBUTES
         | {
@@ -1904,21 +1888,18 @@ EMBEDDINGS_OR_RERANK_CASES = [
         "rerank",
         "rerank",
         "vllm",
-        "BAAI/bge-reranker-base",
-        "engine.example",
+        ENGINE,
         _RERANK_ATTRIBUTES
         | {
             "gen_ai.response.id": "score-9a434808e7f4955f",
             "gen_ai.response.model": "BAAI/bge-reranker-base",
             "gen_ai.usage.input_tokens": 74,
         },
-        _ENGINE_URL,
     ),
     EmbeddingsOrRerankCase(
         "rerank",
         "voyage/rerank",
         "voyageai",
-        "rerank-2.5-lite",
         "api.voyageai.com",
         _RERANK_ATTRIBUTES
         | {"gen_ai.response.model": "rerank-2.5-lite", "gen_ai.usage.input_tokens": 43},
@@ -1927,7 +1908,6 @@ EMBEDDINGS_OR_RERANK_CASES = [
         "rerank",
         "jina/rerank",
         "jina",
-        "jina-reranker-v2-base-multilingual",
         "api.jina.ai",
         _RERANK_ATTRIBUTES
         | {
@@ -1936,15 +1916,7 @@ EMBEDDINGS_OR_RERANK_CASES = [
         },
     ),
     # Infinity reports neither a model nor usage.
-    EmbeddingsOrRerankCase(
-        "rerank",
-        "infinity/rerank",
-        "infinity",
-        "BAAI/bge-reranker-base",
-        "engine.example",
-        _RERANK_ATTRIBUTES,
-        _ENGINE_URL,
-    ),
+    EmbeddingsOrRerankCase("rerank", "infinity/rerank", "infinity", ENGINE, _RERANK_ATTRIBUTES),
 ]
 
 
@@ -1980,19 +1952,15 @@ async def _call_embeddings_or_rerank(
     case: EmbeddingsOrRerankCase,
     cassette: dict[str, Any],
     body: dict[str, Any],
-    *,
-    http_client: AsyncClient | None = None,
     **arguments: Any,
 ) -> None:
-    """Call the case's coordinator, replaying `cassette` unless a client is given."""
-    client = http_client or AsyncClient(transport=replay_transport(cassette))
-    async with Molto(http_client=client) as molto:
+    """Call the case's coordinator, replaying `cassette`; `arguments` override the defaults."""
+    async with Molto(http_client=AsyncClient(transport=replay_transport(cassette))) as molto:
         await getattr(molto, case.method)(
             body,
             endpoint=case.endpoint,
             provider=case.provider,
-            base_url=case.base_url,
-            **{"api_key": "test-key", **arguments},
+            **{"api_key": "test-key", "base_url": case.base_url, **arguments},
         )
 
 
@@ -2113,9 +2081,9 @@ async def test_missing_base_url_is_reported_before_an_invalid_body(
 
     The span needs the resolved destination, so the client is built before the body is validated.
     """
-    case = _embeddings_or_rerank_case("rerank", "infinity")._replace(base_url=None)
+    case = _embeddings_or_rerank_case("rerank", "infinity")
     with pytest.raises(ValueError, match="requires an explicit base_url"):
-        await _call_embeddings_or_rerank(case, case.recording, {"unknown_field": 1})
+        await _call_embeddings_or_rerank(case, case.recording, {"unknown_field": 1}, base_url=None)
 
     assert exporter.get_finished_spans() == ()
 
@@ -2136,21 +2104,3 @@ async def test_embeddings_or_rerank_ignores_a_native_stream_field(
     attributes = _molto_span(exporter).attributes
     assert "gen_ai.request.stream" not in attributes
     assert "molto.stream.outcome" not in attributes
-
-
-@pytest.mark.parametrize("case", EMBEDDINGS_OR_RERANK_CASES, ids=_embeddings_or_rerank_id)
-async def test_embeddings_or_rerank_http_span_nests_under_the_molto_span(
-    exporter: InMemorySpanExporter, tracer_provider: TracerProvider, case: EmbeddingsOrRerankCase
-):
-    """Ensures an instrumented client's HTTP span is a child of the embedding or rerank span."""
-    http_client = AsyncClient(transport=replay_transport(case.recording))
-    HTTPXClientInstrumentor.instrument_client(
-        http_client, tracer_provider=tracer_provider, meter_provider=NoOpMeterProvider()
-    )
-    await _call_embeddings_or_rerank(
-        case, case.recording, _embeddings_or_rerank_body(case), http_client=http_client
-    )
-
-    (http_span,) = _http_spans(exporter)
-    (molto_span,) = [span for span in exporter.get_finished_spans() if span is not http_span]
-    assert http_span.parent.span_id == molto_span.context.span_id

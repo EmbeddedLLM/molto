@@ -65,7 +65,6 @@ from molto.utils.telemetry import (
     get_tracer,
     messages_response_attributes,
     observe,
-    record_safely,
     rerank_response_attributes,
     responses_response_attributes,
     span_name,
@@ -280,8 +279,9 @@ async def _run_native[EventT, ResponseT: BaseModel](
     upstream: BaseLLMClient[Any, EventT, ResponseT],
     body: dict[str, Any],
     *,
+    recorder: SpanRecorder,
     record_event: Callable[[EventT], None],
-    record_response: Callable[[ResponseT], None],
+    response_attributes: Callable[[ResponseT], MaybeAttributes],
 ) -> MoltoStream[EventT] | ResponseT:
     """Pass a same-protocol request through, recording its native output on the span."""
     if _streams(body, native=True):
@@ -290,7 +290,7 @@ async def _run_native[EventT, ResponseT: BaseModel](
             upstream.response_headers,
         )
     response = await adapter.project_native_response(upstream.native_response(body))
-    record_safely(record_response, response)
+    recorder.record_response(response_attributes, response)
     return response
 
 
@@ -322,8 +322,6 @@ async def _traced[ResultT](
     route: ResolvedRoute,
     body: Mapping[str, Any] | BaseModel,
     call: Callable[[SpanRecorder], Awaitable[ResultT]],
-    *,
-    can_stream: bool = True,
 ) -> ResultT:
     """Run one coordinator call inside its span.
 
@@ -331,10 +329,12 @@ async def _traced[ResultT](
     span. It is current only while `call` sends the upstream request (the whole call
     when non-streaming, the prefetch when streaming), so instrumented `httpx` spans
     nest under it. `call` records end attributes through its `SpanRecorder`; a
-    returned stream ends the span itself. Pass `can_stream=False` for a coordinator that
-    never streams, so a `stream` field in its native body is not reported as streaming.
+    returned stream ends the span itself.
     """
-    streaming = can_stream and _streams(body, native=route.protocol == route.endpoint)
+    # Embeddings and rerank never stream, whatever `stream` value a native body carries.
+    streaming = route.protocol in DEFAULT_LLM_PROVIDER and _streams(
+        body, native=route.protocol == route.endpoint
+    )
     attributes = start_attributes(route, body, streaming=streaming)
     span = get_tracer().start_span(
         span_name(attributes), kind=SpanKind.CLIENT, attributes=attributes
@@ -508,14 +508,14 @@ class Molto:
                     response = await upstream.response(request)
             except Exception as error:
                 raise_openai_error(error)
-            record_safely(lambda result: recorder.set_known(response_attributes(result)), response)
+            recorder.record_response(response_attributes, response)
             return response
 
         # The selected client resolves the destination exactly as it will before transport.
         route = ResolvedRoute(
             native_endpoint, endpoint, provider, upstream.resolve_base_url(base_url)
         )
-        return await _traced(route, body, send, can_stream=False)
+        return await _traced(route, body, send)
 
     @staticmethod
     def _resolve_api_key(client_type: type[BaseHTTPClient], api_key: str | None) -> str:
@@ -654,10 +654,9 @@ class Molto:
                 adapter,
                 upstream,
                 body,
+                recorder=recorder,
                 record_event=recorder.record_responses_event,
-                record_response=lambda response: recorder.set_known(
-                    responses_response_attributes(response)
-                ),
+                response_attributes=responses_response_attributes,
             )
 
         request = OpenAIResponsesCreateRequest.model_validate(body)
@@ -738,10 +737,9 @@ class Molto:
                 adapter,
                 upstream,
                 body,
+                recorder=recorder,
                 record_event=recorder.record_chat_completions_chunk,
-                record_response=lambda response: recorder.set_known(
-                    chat_completions_response_attributes(response)
-                ),
+                response_attributes=chat_completions_response_attributes,
             )
 
         request = OpenAIChatCompletionsCreateRequest.model_validate(body)
@@ -829,10 +827,9 @@ class Molto:
                 adapter,
                 upstream,
                 body,
+                recorder=recorder,
                 record_event=recorder.record_messages_event,
-                record_response=lambda response: recorder.set_known(
-                    messages_response_attributes(response)
-                ),
+                response_attributes=messages_response_attributes,
             )
 
         request = AnthropicMessagesCreateRequest.model_validate(body)
