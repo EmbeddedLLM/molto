@@ -28,7 +28,7 @@ Recognition uses error codes and SDK classes (`isinstance`, including subclasses
 | --- | --- | --- | --- |
 | `AuthenticationError` | all | protocol `AuthenticationError` | SDK class |
 | `AuthenticationError` | Responses, Chat Completions, embeddings, and rerank | `openai.OpenAIError`, excluding `openai.APIError` | local error message starts with `Missing credentials.` |
-| `AuthenticationError` | Messages, including Bedrock | `anthropic.AnthropicError`, excluding `anthropic.APIError` | local error message starts with `Missing credentials.` |
+| `AuthenticationError` | Anthropic Messages | `anthropic.AnthropicError`, excluding `anthropic.APIError` | local error message starts with `Missing credentials.` |
 | `ContextLengthExceededError` | OpenAI Responses and Chat Completions | `openai.APIStatusError` | `code == "context_length_exceeded"` |
 | `ContextLengthExceededError` | OpenAI Responses | `openai.APIError` excluding `APIStatusError` | `code == "context_length_exceeded"`, with the stream response supplied for preservation |
 | `ContextLengthExceededError` | Anthropic Messages | `anthropic.BadRequestError` | SDK error message containing `prompt is too long:` |
