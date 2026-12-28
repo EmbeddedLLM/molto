@@ -109,7 +109,9 @@ Conversational methods, `Molto.embeddings()`, and `Molto.rerank()` accept the sa
 - `provider` (optional) selects the serving implementation and its capabilities.
 - `base_url` (optional) selects only the HTTP destination.
 - `extra_body` (optional) merges provider extensions into the projected upstream body.
-- `extra_headers` (optional) adds upstream headers after Molto removes client credentials and transport-specific fields.
+- `extra_headers` (optional) adds upstream headers after Molto removes client credentials, account selectors, and transport-specific fields.
+
+For OpenAI requests, pass `organization` and `project` as optional keyword arguments to select an account for a single call. See [OpenAI account selection](docs/conversational/providers.md#openai-account-selection).
 
 ## Error handling
 

@@ -44,11 +44,12 @@ Keep upstream clients specific to one supported wire protocol; never switch or o
 
 Create a fresh `BaseAdapter[NativeRequestT, NativeEventT, NativeResponseT]` subclass instance for each translated request, specifying its concrete native request, event, and response types. Call its public `normalize_request()` before `project_events()` or `project_response()` so it can retain the validated downstream model as `native_request`. Implement protocol-specific translation in `_normalize_request()`, `_project_events()`, and `_project_response()`: `_project_events()` consumes normalized events and yields downstream-native events, while `_project_response()` consumes that projected native event stream and returns the downstream-native response. Translate known IR failures into downstream-native exceptions in `_handle_error()`. Re-raise errors without a native equivalent. Do not override the public lifecycle methods or bypass their state and error handling. Same-protocol passthrough composes `project_native_events()` or `project_native_response()` so native failures receive the same downstream-native error projection.
 
-Every conversational upstream client must subclass `BaseLLMClient[NativeRequestT, NativeEventT, NativeResponseT]`, specify its concrete native types, and implement its native paths, normalized path, and error translation:
+Every conversational upstream client must subclass `BaseLLMClient[NativeRequestT, NativeEventT, NativeResponseT]` and specify its concrete native types. Each client must implement or inherit the following methods.
 
-- `native_events()` accepts an upstream-native request dictionary or request model, yields native SDK events, and delegates failures to `_handle_error()`;
-- `native_response()` accepts an upstream-native request dictionary or request model, returns a non-streaming SDK response, and delegates failures to `_handle_error()`;
-- `_events()` accepts a `NormalizedRequest` and yields normalized events, delegating transport to `native_events()`; and
+- `_make_sdk_client()` returns the concrete `AsyncOpenAI` or `AsyncAnthropic` wrapper borrowing Molto's HTTP client.
+- `native_events()` accepts an upstream-native request dictionary or request model, yields native SDK events, and delegates failures to `_handle_error()`.
+- `native_response()` accepts an upstream-native request dictionary or request model, returns a non-streaming SDK response, and delegates failures to `_handle_error()`.
+- `_events()` accepts a `NormalizedRequest` and yields normalized events, delegating transport to `native_events()`.
 - `_handle_error()` translates known upstream-native exceptions into IR exceptions and re-raises errors without an IR equivalent.
 
 The public `events()` wrapper owns error interception; do not override it. Clients do not retain adapter request state. Pass normalized requests explicitly and keep downstream-native request handling in the adapter.
@@ -65,8 +66,8 @@ Follow the [error contract and recognition rules](../docs/errors.md):
 - Recognize upstream categories by error codes and SDK classes, without checking HTTP status. Retain message checks where generic SDK classes and error types cannot distinguish the category. Match provider phrases on OpenAI-compatible routes against the error body, because the openai SDK message omits non-standard error fields.
 - Project HTTP errors by preserved status, retaining the upstream request, response, message, and body. On native routes, construct a fresh SDK exception; reusing the original cause would create a circular cause chain.
 - For recognized stream errors, pass the actual stream response to `_handle_error()` and retain it on the normalized cause. When the SDK's credential-stripped `error.request` differs from the response's request, retain the SDK's `_error_response(response, error.request)` copy instead, which also strips followed redirect hops. Project plain SDK `APIError`, not an HTTP status error.
-- Only missing credentials may synthesize HTTP metadata: the upstream client supplies the intended request using SDK URL-joining behavior; the adapter supplies a `401` response. Keep the normalized response and body `None`. Other normalized errors without a response pass through unchanged.
-- Document new recognition rules and cover every applicable route with [cassette-backed SDK parity](../tests/cassettes/README.md#error-cassettes). Assert the outward class, message/body, full cause chain, and real transport metadata. For local credentials, compare real SDK failures and intended URLs, asserting the deliberate discrepancy and zero HTTP calls.
+- Reject an empty resolved key before SDK construction. Raise Molto's `AuthenticationError` with an instance of the upstream SDK's base error class as its cause. Name the provider's `REQUIRED_API_KEY` when defined. Only missing credentials may synthesize HTTP metadata. The upstream client supplies the intended request using SDK URL joining, and the adapter supplies a `401` response. Keep the normalized response and body `None`. Other normalized errors without a response pass through unchanged.
+- Document new recognition rules and cover every applicable route with [cassette-backed SDK parity](../tests/cassettes/README.md#error-cassettes). Assert the outward class, message/body, full cause chain, and real transport metadata. For missing credentials, compare against the SDK's own local failure separately. Assert Molto's provider-specific message, exception chain, intended URL, and zero HTTP calls even with unrelated SDK credentials in the environment.
 
 ## OpenAI SDK schemas
 
@@ -167,7 +168,7 @@ The bypass belongs in the relevant coordinator; transport remains in the matchin
 
 ## OpenAI SDK transport
 
-Construct each short-lived `AsyncOpenAI` wrapper with Molto's injected `httpx.AsyncClient`, the resolved API key, and an explicit supplied or default base URL. Resolve an absent API key from the setting named by the client's `REQUIRED_API_KEY`. A client that names none, such as vLLM or Infinity, receives the fixed non-secret `DUMMY_KEY` credential. Suppress OpenAI organization and project environment headers for compatible providers.
+Construct each short-lived `AsyncOpenAI` wrapper with Molto's injected `httpx.AsyncClient`, the resolved API key, and an explicit supplied or default base URL. Resolve an absent API key from the setting named by the client's `REQUIRED_API_KEY`. A client that names none, such as vLLM or Infinity, receives the fixed non-secret `DUMMY_KEY` credential. Suppress OpenAI account IDs from the SDK environment on every route. Apply explicit `organization` and `project` arguments after filtering `extra_headers` and only for the resolved OpenAI provider.
 
 Treat coordinator `extra_body` and `extra_headers` as request-scoped upstream transport options, not native protocol body fields or normalized semantics. Strip client credentials, account selectors, connection-specific fields, request framing, and proxy topology headers before passing `extra_headers` to a provider SDK. Capture successful SDK response headers before consuming events and expose a copy on the returned `MoltoStream`; do not filter response headers in the library, because an HTTP adapter must apply filtering for its own downstream transport.
 

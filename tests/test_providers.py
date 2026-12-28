@@ -267,6 +267,36 @@ _STREAMING_BODIES = {
 }
 
 
+@pytest.mark.parametrize("selector", ["organization", "project"])
+@pytest.mark.parametrize(
+    ("method", "endpoint", "provider"),
+    [
+        ("responses", "responses", "fireworks"),
+        ("chat_completions", "chat/completions", "vllm"),
+        ("messages", "messages", None),
+        ("responses", "messages", "bedrock"),
+        ("embeddings", "embeddings", "infinity"),
+        ("embeddings", "cohere/embed", None),
+    ],
+)
+async def test_account_selection_requires_openai(method, endpoint, provider, selector):
+    """Ensure account selectors fail before HTTP on non-OpenAI routes, regardless of URL."""
+    body = _STREAMING_BODIES.get(method, {"model": "m", "input": "Hi"})
+    if endpoint == "cohere/embed":
+        body = {**body, "input_type": "search_query"}
+    transport = httpx.MockTransport(lambda _: pytest.fail("Account selection reached HTTP"))
+    async with Molto(http_client=httpx.AsyncClient(transport=transport)) as client:
+        with pytest.raises(ValueError, match="OpenAI"):
+            await getattr(client, method)(
+                body,
+                endpoint=endpoint,
+                provider=provider,
+                api_key="test-key",
+                base_url="https://api.openai.com/v1",
+                **{selector: "account-id"},
+            )
+
+
 @pytest.mark.parametrize("provider", [None, "openai"])
 @pytest.mark.parametrize("coordinator", ["responses", "chat_completions", "messages"])
 async def test_coordinators_reject_unsupported_endpoints(

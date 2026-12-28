@@ -14,7 +14,9 @@ Choose a registered pair explicitly: OpenRouter uses `endpoint="responses"`, Gem
 | Bedrock | `BedrockResponsesClient`, `BedrockMessagesClient`, `BedrockChatCompletionsClient` | Explicit regional URL required | `AWS_BEARER_TOKEN_BEDROCK` or `BEDROCK_API_KEY` |
 | Gemini | `GeminiChatCompletionsClient` | `https://generativelanguage.googleapis.com/v1beta/openai` | `GEMINI_API_KEY` |
 
-An explicit `api_key` overrides the configured provider key; hosted clients reject an empty key locally. Missing provider keys cannot fall back to OpenAI credentials. An explicit `base_url` overrides the default without changing the provider or protocol. Authentication and account headers supplied through `extra_headers` cannot override the selected upstream identity.
+An explicit `api_key` overrides the configured provider key. Molto rejects an empty key locally, even when `OPENAI_ADMIN_KEY` is set. Messages clients ignore `Authorization` and `X-Api-Key` in `ANTHROPIC_CUSTOM_HEADERS` and preserve unrelated headers. Authentication and account headers supplied through `extra_headers` cannot override the selected upstream identity. An explicit `base_url` overrides the default without changing the provider or protocol.
+
+For a vLLM server started with `--api-key`, pass `provider="vllm"`, the server's `base_url`, and the matching `api_key` to `molto.messages()`. The SDK appends `/v1/messages` to the base URL. Molto sends the key in both `X-Api-Key` and `Authorization: Bearer <key>` because vLLM checks the bearer token.
 
 Bedrock accepts either credential name from the environment or `.env`. `AWS_BEARER_TOKEN_BEDROCK` takes precedence when both names are configured, including across those sources. For the same name, the environment overrides `.env`.
 
@@ -34,6 +36,23 @@ response = await molto.responses(
 Select the upstream protocol explicitly when it differs from the public method. For example, `Molto.chat_completions(..., provider="openrouter", endpoint="responses")` translates Chat input through the Responses client. The existing method defaults remain unchanged.
 
 Protocol availability is documented by [Together](https://docs.together.ai/docs/inference/responses-api), [Fireworks](https://docs.fireworks.ai/api-reference/post-responses), [OpenRouter](https://openrouter.ai/docs/api_reference/responses/overview), [Bedrock](https://docs.aws.amazon.com/bedrock/latest/userguide/inference-responses-api.html), and [Gemini](https://ai.google.dev/gemini-api/docs/openai). Availability does not establish support for every model or feature. Together's Responses documentation lists GLM-5.2 and GLM-5.3 families; its Chat Completions recordings do not validate Responses for those Chat models. Together, Fireworks, and Bedrock expose separate Chat Completions clients to reach models and capabilities available through that protocol. Bedrock's [Chat Completions guide](https://docs.aws.amazon.com/bedrock/latest/userguide/inference-chat-completions.html) documents the regional runtime and Mantle destinations; callers must choose a destination supported by their model.
+
+## OpenAI account selection
+
+Pass `organization`, `project`, or both as keyword arguments to `responses()`, `chat_completions()`, `messages()`, or `embeddings()` when the resolved upstream provider is `openai`. For example, this Messages call uses OpenAI Responses upstream.
+
+```python
+message = await molto.messages(
+    body,
+    endpoint="responses",
+    organization="org-example",
+    project="proj_example",
+)
+```
+
+Molto sends the IDs in `OpenAI-Organization` and `OpenAI-Project` for that request only. It filters both names from `extra_headers` and suppresses account IDs from the OpenAI SDK environment. Omit either argument to leave that header unset.
+
+Supplying either ID for another provider raises `ValueError` before HTTP. An explicit `base_url` changes the destination independently of the provider, so use a trusted gateway when overriding OpenAI's URL. Avoid setting account headers on a shared `httpx.AsyncClient`, where they can reach other providers.
 
 ## Provider differences
 

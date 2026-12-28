@@ -3,15 +3,13 @@
 from copy import deepcopy
 
 import pytest
-from anthropic import AsyncAnthropic
-from openai import AsyncOpenAI
 
 from molto import Molto
 from molto.types.anthropic_messages import AnthropicMessagesCreateRequest
 from molto.types.openai_chat_completions import OpenAIChatCompletionsCreateRequest
+from molto.utils.test import get_coordinator, sdk_result
 from tests.core.test_interface import (
     Protocol,
-    _coordinator,
     _get_http_client,
     _matched_cassette_path,
     _read_cassette,
@@ -40,23 +38,13 @@ async def test_native_model_history_can_be_sent_twice(protocol: Protocol):
     request = request_model.model_validate(body)
 
     async with _get_http_client([path], protocol, expected_body=body) as http_client:
-        if protocol == "messages":
-            create = AsyncAnthropic(
-                api_key="test-api-key", http_client=http_client
-            ).messages.create
-        else:
-            create = AsyncOpenAI(
-                api_key="test-api-key", http_client=http_client
-            ).chat.completions.create
-        reference = await create(**body)
-        async with reference:
-            reference = [event async for event in reference]
+        reference = await sdk_result(http_client, protocol, body)
 
     requests = []
     async with _get_http_client(
         [path, path], protocol, expected_body=body, requests=requests
     ) as http_client:
-        coordinator = _coordinator(Molto(http_client=http_client), protocol)
+        coordinator = get_coordinator(Molto(http_client=http_client), protocol)
         for _ in range(2):
             result = await coordinator(body=request, endpoint=protocol, api_key="test-api-key")
             async with result:
