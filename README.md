@@ -148,9 +148,8 @@ python -m pytest --cov="$molto_dir" --cov-report=term-missing \
 
 ## Publishing to PyPI
 
-1. [Create `pypi`](https://github.com/EmbeddedLLM/molto/settings/environments) (`main` only, required reviewer). [Enable Trusted Publishing](https://pypi.org/manage/project/molto/settings/publishing/) for `EmbeddedLLM/molto`, `release.yml`, `pypi`.
-2. Merge a [version bump](python/molto/version.py) and wait for CI and lint to pass.
-3. Run [Release Molto](https://github.com/EmbeddedLLM/molto/actions/workflows/release.yml) on `main` with the version (no `v`). For a live release, check **Publish** and approve the deployment.
+1. Merge a [version bump](python/molto/version.py) and wait for CI and lint to pass.
+2. Run [Release Molto](https://github.com/EmbeddedLLM/molto/actions/workflows/release.yml) on `main` with the version (no `v`). For a live release, check **Publish** and approve the deployment.
 
 ## OpenAI schema monitoring
 
