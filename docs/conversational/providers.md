@@ -35,6 +35,23 @@ Select the upstream protocol explicitly when it differs from the public method. 
 
 Protocol availability is documented by [Together](https://docs.together.ai/docs/inference/responses-api), [Fireworks](https://docs.fireworks.ai/api-reference/post-responses), [OpenRouter](https://openrouter.ai/docs/api_reference/responses/overview), [Bedrock](https://docs.aws.amazon.com/bedrock/latest/userguide/inference-responses-api.html), and [Gemini](https://ai.google.dev/gemini-api/docs/openai). Availability does not establish support for every model or feature. Together's Responses documentation lists GLM-5.2 and GLM-5.3 families; its Chat Completions recordings do not validate Responses for those Chat models. Together, Fireworks, and Bedrock expose separate Chat Completions clients to reach models and capabilities available through that protocol. Bedrock's [Chat Completions guide](https://docs.aws.amazon.com/bedrock/latest/userguide/inference-chat-completions.html) documents the regional runtime and Mantle destinations; callers must choose a destination supported by their model.
 
+## OpenAI account selection
+
+Pass `organization`, `project`, or both as keyword arguments to `responses()`, `chat_completions()`, `messages()`, or `embeddings()` when the resolved upstream provider is `openai`. For example, this Messages call uses OpenAI Responses upstream.
+
+```python
+message = await molto.messages(
+    body,
+    endpoint="responses",
+    organization="org-example",
+    project="proj_example",
+)
+```
+
+Molto sends the IDs in `OpenAI-Organization` and `OpenAI-Project` for that request only. It filters both names from `extra_headers` and suppresses account IDs from the OpenAI SDK environment. Omit either argument to leave that header unset.
+
+Supplying either ID for another provider raises `ValueError` before HTTP. An explicit `base_url` changes the destination independently of the provider, so use a trusted gateway when overriding OpenAI's URL. Avoid setting account headers on a shared `httpx.AsyncClient`, where they can reach other providers.
+
 ## Provider differences
 
 The [reasoning guide](reasoning.md) describes reasoning classification, wire labels, signature routing, and the limits of collected Chat output.

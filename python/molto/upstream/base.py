@@ -1,4 +1,5 @@
 import base64
+import os
 from abc import ABC, abstractmethod
 from collections.abc import AsyncIterator, Mapping
 from contextlib import aclosing
@@ -77,6 +78,17 @@ class BaseHTTPClient:
         self.response_headers.clear()
         self.response_headers.update(headers)
 
+    @staticmethod
+    def _omit_custom_headers[T](variable: str, names: tuple[str, ...], omit: T) -> dict[str, T]:
+        # Both SDKs first merge environment headers by exact spelling. A case
+        # variant can survive a canonical override, so omit every matching name.
+        headers = {}
+        for line in os.getenv(variable, "").split("\n"):
+            name = line.partition(":")[0].strip()
+            if name.lower() in names:
+                headers[name] = omit
+        return headers
+
     def _request_kwargs(self, request: BaseModel | dict[str, Any]) -> dict[str, Any]:
         """Separate JSON body extensions from the SDK's named body arguments."""
         body = request.model_dump() if isinstance(request, BaseModel) else request
@@ -126,12 +138,15 @@ class BaseOpenAISDKClient(BaseHTTPClient):
 
     def _make_sdk_client(self) -> AsyncOpenAI:
         api_key = self._require_api_key(OpenAIError)
+        omitted = self._omit_custom_headers(
+            "OPENAI_CUSTOM_HEADERS", ("openai-organization", "openai-project"), omit
+        )
         return AsyncOpenAI(
             api_key=api_key,
             base_url=self.resolve_base_url(self._base_url),
             default_headers={
-                # Preserve Molto's explicit credential boundary instead of merging
-                # OpenAI account settings from the SDK's environment variables.
+                # Only the coordinator's request headers may select an OpenAI account.
+                **omitted,
                 "Authorization": f"Bearer {api_key}",
                 "OpenAI-Organization": omit,
                 "OpenAI-Project": omit,
@@ -250,6 +265,11 @@ class BaseLLMClient[
         )
 
     @abstractmethod
+    def _make_sdk_client(self) -> AsyncOpenAI | AsyncAnthropic:
+        """Build the protocol's SDK wrapper using the shared HTTP client."""
+        raise NotImplementedError
+
+    @abstractmethod
     def native_events(
         self, request: NativeRequestT | dict[str, Any]
     ) -> AsyncIterator[NativeEventT]:
@@ -258,11 +278,6 @@ class BaseLLMClient[
         Implementations must delegate failures to `_handle_error()` so the native
         path normalizes known errors to the same IR causes as `events()`.
         """
-        raise NotImplementedError
-
-    @abstractmethod
-    def _make_sdk_client(self) -> AsyncOpenAI | AsyncAnthropic:
-        """Build the protocol's SDK wrapper using the shared HTTP client."""
         raise NotImplementedError
 
     @abstractmethod

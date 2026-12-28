@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import os
 from collections.abc import AsyncIterator
 from contextlib import aclosing
 from dataclasses import dataclass
@@ -338,17 +337,13 @@ class MessagesClient(
 
     def _make_sdk_client(self) -> AsyncAnthropic:
         api_key = self._require_api_key(AnthropicError)
-        # The SDK merges custom headers by exact spelling before HTTP treats names
-        # case-insensitively. Suppress every spelling of an ambient credential.
-        headers = {}
-        for line in os.getenv("ANTHROPIC_CUSTOM_HEADERS", "").split("\n"):
-            name = line.partition(":")[0].strip()
-            if name.lower() in ("authorization", "x-api-key"):
-                headers[name] = omit
+        omitted = self._omit_custom_headers(
+            "ANTHROPIC_CUSTOM_HEADERS", ("authorization", "x-api-key"), omit
+        )
         return AsyncAnthropic(
             api_key=api_key,
             auth_token="",
-            default_headers={**headers, "Authorization": omit, "X-Api-Key": api_key},
+            default_headers={**omitted, "Authorization": omit, "X-Api-Key": api_key},
             base_url=self.resolve_base_url(self._base_url),
             http_client=self._http_client,
         )

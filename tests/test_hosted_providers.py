@@ -165,6 +165,11 @@ async def test_hosted_native_destination_auth_and_sdk_parity(
     monkeypatch.setenv("OPENAI_API_KEY", "unrelated")
     monkeypatch.setenv("OPENAI_ORG_ID", "unrelated")
     monkeypatch.setenv("OPENAI_PROJECT_ID", "unrelated")
+    monkeypatch.setenv(
+        "OPENAI_CUSTOM_HEADERS",
+        "OpenAI-Organization: first\nopenai-organization: second\n"
+        "OpenAI-Project: first\nOpenAI-PROJECT: second",
+    )
     monkeypatch.setenv("ANTHROPIC_API_KEY", "unrelated")
     monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", "unrelated")
     base = "https://custom.example/prefix" if override else base

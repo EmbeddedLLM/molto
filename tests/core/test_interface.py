@@ -651,7 +651,13 @@ async def test_transport_options_and_response_headers(
     upstream: Protocol,
     stream: bool,
 ):
+    """Ensure translated OpenAI calls use explicit account IDs and raw headers stay filtered."""
     translated = downstream != upstream
+    account = (
+        {"organization": "org-selected", "project": "proj-selected"}
+        if translated and upstream != "messages"
+        else {}
+    )
     mode = "stream" if stream or translated else "non_stream"
     variant = f"{mode}-00.yaml"
     downstream_path = _matched_cassette_path("simple_text", downstream, variant)
@@ -666,6 +672,7 @@ async def test_transport_options_and_response_headers(
         "Content-Length": "1",
         "Host": "client-facing.example",
         "OpenAI-Organization": "client-facing-organization",
+        "oPeNaI-pRoJeCt": "client-facing-project",
         "Proxy-Authorization": "Bearer client-facing-proxy-key",
         "Transfer-Encoding": "chunked",
         "X-Api-Key": "client-facing-api-key",
@@ -697,6 +704,7 @@ async def test_transport_options_and_response_headers(
             api_key="test-api-key",
             extra_body=extra_body,
             extra_headers=extra_headers,
+            **account,
         )
 
         if stream:
@@ -712,7 +720,8 @@ async def test_transport_options_and_response_headers(
     assert upstream_request.headers["accept"] != "client-facing/type"
     assert upstream_request.headers["accept-encoding"] != "client-facing-encoding"
     assert upstream_request.headers.get("connection") != "close, x-connection-specific"
-    assert "openai-organization" not in upstream_request.headers
+    assert upstream_request.headers.get("openai-organization") == account.get("organization")
+    assert upstream_request.headers.get("openai-project") == account.get("project")
     assert "proxy-authorization" not in upstream_request.headers
     assert "transfer-encoding" not in upstream_request.headers
     assert "x-connection-specific" not in upstream_request.headers
@@ -725,6 +734,32 @@ async def test_transport_options_and_response_headers(
     else:
         assert upstream_request.headers["authorization"] == "Bearer test-api-key"
         assert "x-api-key" not in upstream_request.headers
+
+
+@pytest.mark.parametrize("protocol", ["responses", "chat/completions"])
+@pytest.mark.parametrize("stream", [False, True])
+async def test_openai_account_selection_is_request_scoped(protocol, stream, monkeypatch):
+    """Ensure each selector is independent and preserves native SDK response and event parity."""
+    monkeypatch.setenv("OPENAI_ORG_ID", "ambient-org")
+    monkeypatch.setenv("OPENAI_PROJECT_ID", "ambient-project")
+    mode = "stream" if stream else "non_stream"
+    path = _matched_cassette_path("simple_text", protocol, f"{mode}-00.yaml")
+    body = _read_cassette(path)["request"]["body"]
+    async with _get_http_client([path], protocol) as transport:
+        expected = await sdk_result(transport, protocol, body)
+
+    requests: list[Request] = []
+    accounts = [{"organization": "org-selected"}, {"project": "proj-selected"}, {}]
+    async with _get_http_client([path] * len(accounts), protocol, requests=requests) as transport:
+        coordinator = get_coordinator(Molto(http_client=transport), protocol)
+        for account in accounts:
+            result = await coordinator(body, api_key="test-key", **account)
+            actual = [event async for event in result] if stream else result
+            assert actual == expected
+
+    for request, account in zip(requests, accounts, strict=True):
+        assert request.headers.get("openai-organization") == account.get("organization")
+        assert request.headers.get("openai-project") == account.get("project")
 
 
 @pytest.mark.parametrize("upstream", ["chat/completions", "messages"])
