@@ -25,6 +25,7 @@ from molto.utils.test import (
     get_coordinator,
     reconstructable_chat_completions_chunks,
     reconstructable_responses_event,
+    replay_transport,
     sdk_result,
 )
 
@@ -211,9 +212,7 @@ async def test_hosted_native_destination_auth_and_sdk_parity(
                 actual = [event.model_dump() async for event in actual]
             else:
                 actual = actual.model_dump()
-    async with httpx.AsyncClient(
-        transport=httpx.MockTransport(lambda _: response(recording))
-    ) as transport:
+    async with httpx.AsyncClient(transport=replay_transport(recording)) as transport:
         expected = await sdk_result(transport, endpoint, expected_body)
         expected = [event.model_dump() for event in expected] if stream else expected.model_dump()
     assert actual == expected
@@ -233,9 +232,7 @@ async def test_native_methods_reject_mismatched_stream_mode(provider, endpoint, 
     """Ensures each native method reports its protocol when the SDK returns the wrong mode."""
     recording = cassette(endpoint, stream)
     body = recording["request"]["body"]
-    async with httpx.AsyncClient(
-        transport=httpx.MockTransport(lambda _: response(recording))
-    ) as transport:
+    async with httpx.AsyncClient(transport=replay_transport(recording)) as transport:
         client = LLM_CLIENTS[provider, endpoint](transport, api_key="selected-key")
         if stream:
             with pytest.raises(

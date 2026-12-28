@@ -183,7 +183,6 @@ class BaseLLMClient[
 
     REQUEST_MODEL: type[NativeRequestT]
     PROTOCOL_NAME: ClassVar[str]
-    STREAM_TYPE: ClassVar[type[OpenAIAsyncStream] | type[AnthropicAsyncStream]]
     # How unlabeled Chat or Messages reasoning text from this client's models is
     # classified. `None` classifies by model name, for hosts with mixed model families.
     THINKING: ClassVar[ReasoningRepresentation | None]
@@ -278,14 +277,13 @@ class BaseLLMClient[
         response = None
         try:
             stream = await self._create(request)
-            if not isinstance(stream, self.STREAM_TYPE):
+            if not isinstance(stream, OpenAIAsyncStream | AnthropicAsyncStream):
                 raise TypeError(f"{self.PROTOCOL_NAME} request did not return a stream.")
             # OpenAI annotates this as httpx2, but both SDKs use our injected httpx client.
-            stream_response = cast(Response, stream.response)
+            response = cast(Response, stream.response)
             # The coordinator already holds this Headers instance when it prefetches the stream.
             self.response_headers.clear()
-            self.response_headers.update(stream_response.headers)
-            response = stream_response
+            self.response_headers.update(response.headers)
             async with stream:
                 async for event in stream:
                     yield event
@@ -296,12 +294,11 @@ class BaseLLMClient[
         """Return the SDK's non-streaming response."""
         try:
             response = await self._create(request)
-            if isinstance(response, self.STREAM_TYPE):
+            if isinstance(response, OpenAIAsyncStream | AnthropicAsyncStream):
                 raise TypeError(
                     f"{self.PROTOCOL_NAME} request did not return a non-streaming response."
                 )
-            # Each protocol can return only its own SDK's stream or its response model.
-            return cast(NativeResponseT, response)
+            return response
         except Exception as error:
             self._handle_error(error)
 

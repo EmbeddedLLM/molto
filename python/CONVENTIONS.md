@@ -51,7 +51,7 @@ Every conversational upstream client must subclass `BaseLLMClient[NativeRequestT
 - `_events()` accepts a `NormalizedRequest` and yields normalized events, delegating transport to `native_events()`.
 - `_handle_error()` translates known upstream-native exceptions into IR exceptions and re-raises errors without an IR equivalent. Its optional `response` keyword carries the HTTP response for errors raised after a stream opens.
 
-Set `PROTOCOL_NAME` for error messages and `STREAM_TYPE` to the SDK's asynchronous stream class. Inherit `native_events()` and `native_response()` from `BaseLLMClient` for result checks, header capture, stream cleanup and error handling. If a provider needs to repair native events, wrap `super().native_events()` with `aclosing()` as Gemini does.
+Set `PROTOCOL_NAME` for error messages. Inherit `native_events()` and `native_response()` from `BaseLLMClient` for result checks, header capture, stream cleanup and error handling. If a provider needs to repair native events, wrap `super().native_events()` with `aclosing()` as Gemini does.
 
 The public `events()` wrapper owns error interception; do not override it. Clients do not retain adapter request state. Pass normalized requests explicitly and keep downstream-native request handling in the adapter.
 

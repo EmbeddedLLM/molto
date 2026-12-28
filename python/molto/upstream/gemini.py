@@ -2,6 +2,7 @@
 
 from collections.abc import AsyncIterator
 from contextlib import aclosing
+from typing import Any
 
 from molto.types.normalized import TerminationReason
 from molto.types.openai_chat_completions import (
@@ -28,7 +29,7 @@ class GeminiChatCompletionsClient(ChatCompletionsClient):
         )
 
     async def native_events(
-        self, request: OpenAIChatCompletionsCreateRequest
+        self, request: OpenAIChatCompletionsCreateRequest | dict[str, Any]
     ) -> AsyncIterator[OpenAIChatCompletionsStreamChunk]:
         # Repair only missing indices. Association uses call IDs, never a chunk's
         # array positions; already indexed provider chunks retain native fidelity.

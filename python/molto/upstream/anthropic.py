@@ -5,7 +5,7 @@ from contextlib import aclosing
 from dataclasses import dataclass
 from typing import Any, ClassVar, NoReturn
 
-from anthropic import AnthropicError, APIStatusError, AsyncAnthropic, AsyncStream, omit
+from anthropic import AnthropicError, APIStatusError, AsyncAnthropic, omit
 from anthropic import AuthenticationError as AnthropicAuthenticationError
 from anthropic import BadRequestError as AnthropicBadRequestError
 from anthropic import NotFoundError as AnthropicNotFoundError
@@ -336,7 +336,6 @@ class MessagesClient(
     PATH = "/v1/messages"
     REQUEST_MODEL = AnthropicMessagesCreateRequest
     PROTOCOL_NAME = "Messages"
-    STREAM_TYPE = AsyncStream
     THINKING = "summary"
     BEARER_AUTH: ClassVar[bool] = False
 

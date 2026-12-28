@@ -426,7 +426,6 @@ class ResponsesClient(
     PATH = "/responses"
     REQUEST_MODEL = OpenAIResponsesCreateRequest
     PROTOCOL_NAME = "Responses"
-    STREAM_TYPE = AsyncStream
     THINKING = "summary"
 
     def _reasoning_part(self, item: Any) -> Thinking:
@@ -904,7 +903,6 @@ class ChatCompletionsClient(
     PATH = "/chat/completions"
     REQUEST_MODEL = OpenAIChatCompletionsCreateRequest
     PROTOCOL_NAME = "Chat Completions"
-    STREAM_TYPE = AsyncStream
     # History nulls are wire values and are forwarded as sent. A provider whose
     # input endpoint rejects them, although its own SDK output carries them, opts in.
     OMIT_NULL_MESSAGE_FIELDS = False
