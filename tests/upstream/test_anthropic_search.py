@@ -29,6 +29,7 @@ from molto.types.normalized import (
     WebSearchToolChoice,
 )
 from molto.upstream.anthropic import AnthropicMessagesClient
+from molto.utils.test import stub_native_events
 from tests.core.test_interface import _get_http_client, _read_cassette
 
 
@@ -427,13 +428,13 @@ async def test_search_stream_normalization(monkeypatch, error, delta_count):
         {"type": "message_stop"},
     ]
 
-    async def native_events(request):
-        for raw in raws:
-            yield AnthropicMessagesStreamEventAdapter.validate_python(raw)
-
     async with httpx.AsyncClient() as http_client:
         client = AnthropicMessagesClient(http_client, api_key="test")
-        monkeypatch.setattr(client, "native_events", native_events)
+        stub_native_events(
+            monkeypatch,
+            client,
+            map(AnthropicMessagesStreamEventAdapter.validate_python, raws),
+        )
         events = [
             event
             async for event in client.events(

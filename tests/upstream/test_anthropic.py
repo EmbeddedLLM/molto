@@ -1,4 +1,3 @@
-from collections.abc import AsyncIterator
 from time import time
 
 import httpx
@@ -13,7 +12,6 @@ from molto.adapters.anthropic import AnthropicMessagesAdapter
 from molto.types.anthropic_messages import (
     AnthropicMessagesCreateRequest,
     AnthropicMessagesResponse,
-    AnthropicMessagesStreamEvent,
     AnthropicMessagesStreamEventAdapter,
 )
 from molto.types.exceptions import (
@@ -50,10 +48,11 @@ from molto.types.normalized import (
     ToolReturn,
     UserInput,
 )
-from molto.upstream.anthropic import AnthropicMessagesClient
+from molto.upstream.anthropic import AnthropicMessagesClient, MessagesClient
 from molto.upstream.openai import OpenAIResponsesClient
 from molto.upstream.registry import LLM_CLIENTS
 from molto.upstream.vllm import VLLMMessagesClient, VLLMResponsesClient
+from molto.utils.test import stub_native_events
 
 VLLM_CAPABILITIES = VLLMResponsesClient._build_capabilities()
 
@@ -136,7 +135,8 @@ def test_adapter_classifies_ambiguous_thinking_history(
 async def test_events_merge_start_usage_without_mutating_started_parts(
     monkeypatch: pytest.MonkeyPatch,
 ):
-    native_events = [
+    """Ensures final usage includes cached input and the initial text part stays empty."""
+    native_events: list[dict] = [
         {
             "type": "message_start",
             "message": {
@@ -175,27 +175,8 @@ async def test_events_merge_start_usage_without_mutating_started_parts(
         {"type": "message_stop"},
     ]
 
-    async def stub_native_events(
-        native_request: AnthropicMessagesCreateRequest,
-    ) -> AsyncIterator[AnthropicMessagesStreamEvent]:
-        for event in native_events:
-            yield AnthropicMessagesStreamEventAdapter.validate_python(event)
-
     before = int(time())
-    async with httpx.AsyncClient() as http_client:
-        client = VLLMMessagesClient(http_client)
-        monkeypatch.setattr(client, "native_events", stub_native_events)
-        events = [
-            event
-            async for event in client.events(
-                NormalizedRequest(
-                    input=[UserInput(content=[TextInput(content="Hello")])],
-                    max_output_tokens=10,
-                    model="model",
-                    stream=True,
-                )
-            )
-        ]
+    events = await _collect_client_events(monkeypatch, native_events)
 
     part_start = next(event for event in events if isinstance(event, PartStartEvent))
     part_end = next(event for event in events if isinstance(event, PartEndEvent))
@@ -232,12 +213,12 @@ async def test_events_merge_start_usage_without_mutating_started_parts(
 )
 async def test_client_maps_streamed_signatures_to_ir(
     monkeypatch: pytest.MonkeyPatch,
-    client_type: type[AnthropicMessagesClient],
+    client_type: type[MessagesClient],
     thinking_delta: ThinkingDelta,
     thinking: Thinking,
 ):
     """Ensures both raw and summarized thinking retain the latest signature."""
-    native_events = [
+    native_events: list[dict] = [
         {
             "type": "message_start",
             "message": {
@@ -279,26 +260,7 @@ async def test_client_maps_streamed_signatures_to_ir(
         {"type": "message_stop"},
     ]
 
-    async def stub_native_events(
-        native_request: AnthropicMessagesCreateRequest,
-    ) -> AsyncIterator[AnthropicMessagesStreamEvent]:
-        for event in native_events:
-            yield AnthropicMessagesStreamEventAdapter.validate_python(event)
-
-    async with httpx.AsyncClient() as http_client:
-        client = client_type(http_client)
-        monkeypatch.setattr(client, "native_events", stub_native_events)
-        events = [
-            event
-            async for event in client.events(
-                NormalizedRequest(
-                    input=[UserInput(content=[TextInput(content="Hello")])],
-                    max_output_tokens=10,
-                    model="model",
-                    stream=True,
-                )
-            )
-        ]
+    events = await _collect_client_events(monkeypatch, native_events, client_type)
 
     part_start = next(event for event in events if isinstance(event, PartStartEvent))
     text_delta = next(
@@ -350,17 +312,15 @@ _MESSAGE_END_EVENTS = [
 async def _collect_client_events(
     monkeypatch: pytest.MonkeyPatch,
     native_events: list[dict],
-    client_type: type[AnthropicMessagesClient] = VLLMMessagesClient,
+    client_type: type[MessagesClient] = VLLMMessagesClient,
 ) -> list:
-    async def stub_native_events(
-        native_request: AnthropicMessagesCreateRequest,
-    ) -> AsyncIterator[AnthropicMessagesStreamEvent]:
-        for event in native_events:
-            yield AnthropicMessagesStreamEventAdapter.validate_python(event)
-
     async with httpx.AsyncClient() as http_client:
         client = client_type(http_client)
-        monkeypatch.setattr(client, "native_events", stub_native_events)
+        stub_native_events(
+            monkeypatch,
+            client,
+            map(AnthropicMessagesStreamEventAdapter.validate_python, native_events),
+        )
         return [
             event
             async for event in client.events(
@@ -391,26 +351,22 @@ async def _collect_client_events(
 )
 async def test_client_starts_non_empty_thinking_block_immediately(
     monkeypatch: pytest.MonkeyPatch,
-    client_type: type[AnthropicMessagesClient],
+    client_type: type[MessagesClient],
     content_block: dict,
     expected_part: Thinking,
 ) -> None:
-    # A thinking block that already carries text or a signature must not wait
-    # for deltas that may never arrive if the stream stalls or fails.
-    async def stub_native_events(
-        native_request: AnthropicMessagesCreateRequest,
-    ) -> AsyncIterator[AnthropicMessagesStreamEvent]:
-        yield AnthropicMessagesStreamEventAdapter.validate_python(
-            {
-                "type": "content_block_start",
-                "index": 0,
-                "content_block": content_block,
-            }
-        )
+    """Ensures thinking text or a signature starts a part without waiting for a delta."""
+    native_event = AnthropicMessagesStreamEventAdapter.validate_python(
+        {
+            "type": "content_block_start",
+            "index": 0,
+            "content_block": content_block,
+        }
+    )
 
     async with httpx.AsyncClient() as http_client:
         client = client_type(http_client)
-        monkeypatch.setattr(client, "native_events", stub_native_events)
+        stub_native_events(monkeypatch, client, [native_event])
         stream = client.events(
             NormalizedRequest(
                 input=[UserInput(content=[TextInput(content="Hello")])],
@@ -434,20 +390,17 @@ async def test_client_defers_completely_empty_thinking_block_start(
     produces nothing before it is rejected for missing `message_stop`.
     """
 
-    async def stub_native_events(
-        native_request: AnthropicMessagesCreateRequest,
-    ) -> AsyncIterator[AnthropicMessagesStreamEvent]:
-        yield AnthropicMessagesStreamEventAdapter.validate_python(
-            {
-                "type": "content_block_start",
-                "index": 0,
-                "content_block": {"type": "thinking", "thinking": "", "signature": ""},
-            }
-        )
+    native_event = AnthropicMessagesStreamEventAdapter.validate_python(
+        {
+            "type": "content_block_start",
+            "index": 0,
+            "content_block": {"type": "thinking", "thinking": "", "signature": ""},
+        }
+    )
 
     async with httpx.AsyncClient() as http_client:
         client = VLLMMessagesClient(http_client)
-        monkeypatch.setattr(client, "native_events", stub_native_events)
+        stub_native_events(monkeypatch, client, [native_event])
         stream = client.events(
             NormalizedRequest(
                 input=[UserInput(content=[TextInput(content="Hello")])],
@@ -1348,18 +1301,15 @@ async def test_client_forwards_same_provider_opaque_reasoning_state(
     monkeypatch: pytest.MonkeyPatch,
 ):
     """Ensures Messages preserves opaque continuation in nested request and streamed output."""
-    captured_requests: list[AnthropicMessagesCreateRequest] = []
-
-    async def stub_native_events(
-        native_request: AnthropicMessagesCreateRequest,
-    ) -> AsyncIterator[AnthropicMessagesStreamEvent]:
-        captured_requests.append(native_request)
-        for event in [_MESSAGE_START, *_MESSAGE_END_EVENTS]:
-            yield AnthropicMessagesStreamEventAdapter.validate_python(event)
+    native_events = [_MESSAGE_START, *_MESSAGE_END_EVENTS]
 
     async with httpx.AsyncClient() as http_client:
         client = VLLMMessagesClient(http_client)
-        monkeypatch.setattr(client, "native_events", stub_native_events)
+        captured_requests = stub_native_events(
+            monkeypatch,
+            client,
+            map(AnthropicMessagesStreamEventAdapter.validate_python, native_events),
+        )
         events = [
             event
             async for event in client.events(
@@ -1803,6 +1753,7 @@ def test_anthropic_client_ignores_responses_history_item_ids():
 
 
 async def test_client_normalizes_streamed_tool_call(monkeypatch: pytest.MonkeyPatch):
+    """Ensures streamed arguments form one tool call and preserve its ID and stop reason."""
     native_events = [
         {
             "type": "message_start",
@@ -1847,15 +1798,13 @@ async def test_client_normalizes_streamed_tool_call(monkeypatch: pytest.MonkeyPa
         {"type": "message_stop"},
     ]
 
-    async def stub_native_events(
-        native_request: AnthropicMessagesCreateRequest,
-    ) -> AsyncIterator[AnthropicMessagesStreamEvent]:
-        for event in native_events:
-            yield AnthropicMessagesStreamEventAdapter.validate_python(event)
-
     async with httpx.AsyncClient() as http_client:
         client = VLLMMessagesClient(http_client)
-        monkeypatch.setattr(client, "native_events", stub_native_events)
+        stub_native_events(
+            monkeypatch,
+            client,
+            map(AnthropicMessagesStreamEventAdapter.validate_python, native_events),
+        )
         events = [
             event
             async for event in client.events(
