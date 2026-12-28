@@ -2006,34 +2006,6 @@ async def test_error_recognition_uses_sdk_class(sdk_error_type, status, message,
     assert exc_info.value.body is error.body
 
 
-@pytest.mark.parametrize(
-    "error",
-    [
-        TypeError("Messages request did not return a stream."),
-        ValueError('"Could not resolve authentication method.'),
-    ],
-)
-async def test_missing_credentials_recognition_requires_type_and_message(error):
-    async with httpx.AsyncClient() as http_client:
-        client = AnthropicMessagesClient(http_client)
-        with pytest.raises(type(error)) as exc_info:
-            client._handle_error(error)
-    assert exc_info.value is error
-
-
-async def test_missing_credentials_recognizes_type_error_subclasses():
-    class CredentialsError(TypeError):
-        pass
-
-    error = CredentialsError('"Could not resolve authentication method.')
-    async with httpx.AsyncClient() as http_client:
-        client = AnthropicMessagesClient(http_client)
-        with pytest.raises(AuthenticationError) as exc_info:
-            client._handle_error(error)
-    assert exc_info.value.__cause__ is error
-    assert exc_info.value.response is None
-
-
 @pytest.mark.parametrize("mode", ["implicit", "explicit"])
 def test_cache_breakpoints_preserve_system_parts_and_inherit_lifetime(mode):
     """Ensures inherited cache lifetimes apply consistently without merging instruction parts."""

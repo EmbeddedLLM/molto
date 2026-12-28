@@ -989,9 +989,16 @@ async def test_spans_carry_no_content_headers_or_credentials(
     completion text cannot appear either.
     """
     body = {**_request_body(request_cassette), **_CONTENT_FIELDS[protocol]}
+    account = (
+        {"organization": CONTENT_MARKER, "project": CONTENT_MARKER}
+        if endpoint != "messages"
+        else {}
+    )
     async with Molto(http_client=_replay(response_cassette or request_cassette)) as molto:
         await _consume(
-            await getattr(molto, method)(body=body, endpoint=endpoint, **_MARKED_EXTENSIONS)
+            await getattr(molto, method)(
+                body=body, endpoint=endpoint, **account, **_MARKED_EXTENSIONS
+            )
         )
 
     _assert_carries_no_content(_molto_span(exporter))

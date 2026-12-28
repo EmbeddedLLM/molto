@@ -3,9 +3,9 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from contextlib import aclosing
 from dataclasses import dataclass
-from typing import Any, NoReturn
+from typing import Any, ClassVar, NoReturn
 
-from anthropic import APIStatusError, AsyncAnthropic, AsyncStream
+from anthropic import AnthropicError, APIStatusError, AsyncAnthropic, AsyncStream, omit
 from anthropic import AuthenticationError as AnthropicAuthenticationError
 from anthropic import BadRequestError as AnthropicBadRequestError
 from anthropic import NotFoundError as AnthropicNotFoundError
@@ -331,12 +331,23 @@ class MessagesClient(
     """
 
     DEFAULT_BASE_URL = "https://api.anthropic.com"
+    PATH = "/v1/messages"
     REQUEST_MODEL = AnthropicMessagesCreateRequest
     THINKING = "summary"
+    BEARER_AUTH: ClassVar[bool] = False
 
-    def _make_anthropic_client(self) -> AsyncAnthropic:
+    def _make_sdk_client(self) -> AsyncAnthropic:
+        api_key = self._require_api_key(AnthropicError)
+        omitted = self._omit_custom_headers(
+            "ANTHROPIC_CUSTOM_HEADERS", ("authorization", "x-api-key"), omit
+        )
         return AsyncAnthropic(
-            api_key=self._api_key,
+            api_key=api_key,
+            default_headers={
+                **omitted,
+                "Authorization": f"Bearer {api_key}" if self.BEARER_AUTH else omit,
+                "X-Api-Key": api_key,
+            },
             base_url=self.resolve_base_url(self._base_url),
             http_client=self._http_client,
         )
@@ -345,7 +356,7 @@ class MessagesClient(
         self, request: AnthropicMessagesCreateRequest | dict[str, Any]
     ) -> AsyncIterator[AnthropicMessagesStreamEvent]:
         try:
-            sdk_client = self._make_anthropic_client()
+            sdk_client = self._make_sdk_client()
             stream = await sdk_client.messages.create(
                 **self._request_kwargs(request),
             )
@@ -362,7 +373,7 @@ class MessagesClient(
         self, request: AnthropicMessagesCreateRequest | dict[str, Any]
     ) -> AnthropicMessagesResponse:
         try:
-            sdk_client = self._make_anthropic_client()
+            sdk_client = self._make_sdk_client()
             response = await sdk_client.messages.create(
                 **self._request_kwargs(request),
             )
@@ -922,44 +933,24 @@ class MessagesClient(
                 raise ValueError("Anthropic stream ended without a message stop event.")
 
     def _handle_error(self, error: Exception) -> NoReturn:
-        if isinstance(error, TypeError) and str(error).startswith(
-            '"Could not resolve authentication method.'
-        ):
-            raise AuthenticationError(
-                str(error),
-                response=None,
-                body=None,
-                request=self._make_authentication_request("v1/messages"),
-            ) from error
         if isinstance(error, APIStatusError):
             # Anthropic uses generic error types, so class-and-message checks
             # identify specific categories before broader SDK class fallbacks.
+            error_type = None
             if (
                 isinstance(error, AnthropicBadRequestError)
                 and "prompt is too long:" in error.message
             ):
-                raise ContextLengthExceededError(
-                    error.message,
-                    response=error.response,
-                    body=error.body,
-                ) from error
-            if isinstance(error, AnthropicNotFoundError) and "model:" in error.message:
-                raise ModelNotFoundError(
-                    error.message,
-                    response=error.response,
-                    body=error.body,
-                ) from error
-            if isinstance(error, AnthropicAuthenticationError):
-                raise AuthenticationError(
-                    error.message,
-                    response=error.response,
-                    body=error.body,
-                ) from error
-            if isinstance(error, AnthropicNotFoundError):
-                raise ResourceNotFoundError(
-                    error.message,
-                    response=error.response,
-                    body=error.body,
+                error_type = ContextLengthExceededError
+            elif isinstance(error, AnthropicNotFoundError):
+                error_type = (
+                    ModelNotFoundError if "model:" in error.message else ResourceNotFoundError
+                )
+            elif isinstance(error, AnthropicAuthenticationError):
+                error_type = AuthenticationError
+            if error_type is not None:
+                raise error_type(
+                    error.message, response=error.response, body=error.body
                 ) from error
         raise error
 

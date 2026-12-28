@@ -120,10 +120,18 @@ _INGRESS_TRANSPORT_HEADERS = frozenset(
 )
 
 
-def _upstream_headers(extra_headers: Mapping[str, str] | None) -> dict[str, str] | None:
-    """Remove client credentials and connection-specific headers before forwarding."""
-    if extra_headers is None:
+def _upstream_headers(
+    extra_headers: Mapping[str, str] | None,
+    *,
+    provider: str,
+    organization: str | None,
+    project: str | None,
+) -> dict[str, str] | None:
+    """Filter forwarded headers before applying explicit OpenAI account selection."""
+    if extra_headers is None and organization is None and project is None:
         return None
+    if provider != "openai" and (organization is not None or project is not None):
+        raise ValueError("organization and project require the OpenAI provider.")
     headers = Headers(extra_headers)
     connection_headers = {
         name.strip().lower()
@@ -134,7 +142,12 @@ def _upstream_headers(extra_headers: Mapping[str, str] | None) -> dict[str, str]
     excluded = (
         _CREDENTIAL_HEADERS | _HOP_BY_HOP_HEADERS | _INGRESS_TRANSPORT_HEADERS | connection_headers
     )
-    return {name: value for name, value in headers.items() if name.lower() not in excluded}
+    filtered = {name: value for name, value in headers.items() if name.lower() not in excluded}
+    if organization is not None:
+        filtered["OpenAI-Organization"] = organization
+    if project is not None:
+        filtered["OpenAI-Project"] = project
+    return filtered
 
 
 def _failure_outcome(error: BaseException) -> StreamOutcome:
@@ -369,6 +382,9 @@ class Molto:
         base_url: str | None = None,
         extra_body: Mapping[str, Any] | None = None,
         extra_headers: Mapping[str, str] | None = None,
+        *,
+        organization: str | None = None,
+        project: str | None = None,
     ) -> OpenAIEmbeddingsResponse:
         """Create dense embeddings with an OpenAI-shaped request and result.
 
@@ -379,6 +395,7 @@ class Molto:
         which add each provider's task and truncation controls.
         Translated results report the provider's input token count as usage. See
         `docs/embeddings/README.md` for supported forms and evidence limits.
+        `organization` and `project` select account IDs for OpenAI requests only.
         """
         return await self._run_embeddings_or_rerank(
             "embedding",
@@ -393,6 +410,8 @@ class Molto:
             base_url,
             extra_body,
             extra_headers,
+            organization=organization,
+            project=project,
         )
 
     async def rerank(
@@ -447,6 +466,9 @@ class Molto:
         base_url: str | None,
         extra_body: Mapping[str, Any] | None,
         extra_headers: Mapping[str, str] | None,
+        *,
+        organization: str | None = None,
+        project: str | None = None,
     ) -> Any:
         """Route one embedding or rerank request through its registered `BasePostClient`.
 
@@ -472,7 +494,9 @@ class Molto:
             api_key=self._resolve_api_key(client_type, api_key),
             base_url=base_url,
             extra_body=extra_body,
-            extra_headers=_upstream_headers(extra_headers),
+            extra_headers=_upstream_headers(
+                extra_headers, provider=provider, organization=organization, project=project
+            ),
         )
 
         async def send(recorder: SpanRecorder) -> Any:
@@ -519,6 +543,8 @@ class Molto:
         endpoint: LLMEndpoint,
         provider: LLMProvider,
         *,
+        organization: str | None,
+        project: str | None,
         chat_reasoning_field: ChatReasoningField | None = None,
         extra_content_namespace: str | None = None,
         api_key: str | None,
@@ -543,7 +569,9 @@ class Molto:
             api_key=self._resolve_api_key(client_type, api_key),
             base_url=base_url,
             extra_body=extra_body,
-            extra_headers=_upstream_headers(extra_headers),
+            extra_headers=_upstream_headers(
+                extra_headers, provider=provider, organization=organization, project=project
+            ),
             chat_reasoning_field=chat_reasoning_field,
             extra_content_namespace=extra_content_namespace,
         )
@@ -559,6 +587,8 @@ class Molto:
         extra_body: Mapping[str, Any] | None = None,
         extra_headers: Mapping[str, str] | None = None,
         *,
+        organization: str | None = None,
+        project: str | None = None,
         chat_reasoning_field: ChatReasoningField | None = None,
         extra_content_namespace: str | None = None,
     ) -> MoltoStream[OpenAIResponsesStreamEvent] | OpenAIResponsesResponse:
@@ -577,6 +607,8 @@ class Molto:
             extra_body: Additional fields merged into the upstream request body.
             extra_headers: Additional upstream headers. Client credentials and transport
                 headers are removed before the provider request.
+            organization: Organization ID for the OpenAI provider only.
+            project: Project ID for the OpenAI provider only.
             chat_reasoning_field: Preferred Chat reasoning alias during translation.
                 Set to "reasoning_content" for older vLLM servers.
             extra_content_namespace: Chat `extra_content` key that carries the thought
@@ -588,6 +620,8 @@ class Molto:
         upstream, capabilities = self._upstream_client(
             endpoint,
             resolved_provider,
+            organization=organization,
+            project=project,
             chat_reasoning_field=chat_reasoning_field,
             extra_content_namespace=extra_content_namespace,
             api_key=api_key,
@@ -650,6 +684,8 @@ class Molto:
         extra_body: Mapping[str, Any] | None = None,
         extra_headers: Mapping[str, str] | None = None,
         *,
+        organization: str | None = None,
+        project: str | None = None,
         chat_reasoning_field: ChatReasoningField | None = None,
         extra_content_namespace: str | None = None,
     ) -> MoltoStream[OpenAIChatCompletionsStreamChunk] | OpenAIChatCompletionsResponse:
@@ -657,7 +693,8 @@ class Molto:
 
         `endpoint` selects the wire protocol, `provider` selects the serving
         implementation and its capabilities, and `base_url` selects only the
-        HTTP destination.
+        HTTP destination. `organization` and `project` select account IDs for
+        OpenAI requests only.
         """
         resolved_provider = self._resolve_provider(endpoint, provider)
         if not isinstance(body, (dict, OpenAIChatCompletionsCreateRequest)):
@@ -665,6 +702,8 @@ class Molto:
         upstream, capabilities = self._upstream_client(
             endpoint,
             resolved_provider,
+            organization=organization,
+            project=project,
             chat_reasoning_field=chat_reasoning_field,
             extra_content_namespace=extra_content_namespace,
             api_key=api_key,
@@ -730,6 +769,8 @@ class Molto:
         extra_headers: Mapping[str, str] | None = None,
         citation_policy: CitationPolicy = "drop",
         *,
+        organization: str | None = None,
+        project: str | None = None,
         chat_reasoning_field: ChatReasoningField | None = None,
         extra_content_namespace: str | None = None,
     ) -> MoltoStream[AnthropicMessagesStreamEvent] | AnthropicMessagesResponse:
@@ -737,7 +778,8 @@ class Molto:
 
         `endpoint` selects the wire protocol, `provider` selects the serving
         implementation and its capabilities, and `base_url` selects only the
-        HTTP destination. With Responses upstream, `citation_policy="buffer"`
+        HTTP destination. `organization` and `project` select account IDs when
+        translating through OpenAI. With Responses upstream, `citation_policy="buffer"`
         withholds text until each part completes to preserve citation boundaries;
         `"auto"` buffers only when normalized tools or history signal possible
         citations, otherwise streaming text without citations. The default `"drop"`
@@ -750,6 +792,8 @@ class Molto:
         upstream, capabilities = self._upstream_client(
             endpoint,
             resolved_provider,
+            organization=organization,
+            project=project,
             chat_reasoning_field=chat_reasoning_field,
             extra_content_namespace=extra_content_namespace,
             api_key=api_key,

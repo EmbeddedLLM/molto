@@ -37,6 +37,7 @@ The request body has the same body fields as the pinned OpenAI SDK: required `mo
 | `provider` | Selects `openai`, `cohere`, `voyageai`, `infinity`, or `vllm`. When omitted, defaults to the canonical provider for the endpoint. |
 | `base_url` | Overrides only the destination and may include a deployment path prefix. Infinity and vLLM require it explicitly. |
 | `api_key` | Overrides the configured provider key. Self-hosted routes use the non-secret `DUMMY_KEY` credential when omitted. |
+| `organization`, `project` | Optional keyword arguments for [OpenAI account selection](../conversational/providers.md#openai-account-selection) on this call. Other embedding providers reject either argument with `ValueError`. |
 | `extra_body` | Applies upstream body extensions after request projection. Molto does not validate them; a caller who changes the input or output form through `extra_body` gives up Molto's guarantees for it. |
 | `extra_headers` | Adds request-scoped upstream headers after Molto removes credentials, account selectors, connection headers, and ingress transport headers. |
 
