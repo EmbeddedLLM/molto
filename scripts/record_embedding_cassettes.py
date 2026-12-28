@@ -258,17 +258,6 @@ def wait_for_proxy(proxy: subprocess.Popen, port: int, timeout: float = 30) -> N
     raise TimeoutError(f"Recorder proxy did not start on port {port}.")
 
 
-def wait_for_recording(incoming: Path, timeout: float = 30) -> Path:
-    """Return the one recording in `incoming`, which the proxy saves after a stream has ended."""
-    deadline = time.monotonic() + timeout
-    while not (recordings := list(incoming.glob("*.yaml"))):
-        if time.monotonic() >= deadline:
-            raise TimeoutError(f"The proxy did not save a recording within {timeout} seconds.")
-        time.sleep(0.05)
-    (recording,) = recordings
-    return recording
-
-
 def record_provider(
     *,
     target: str,
@@ -296,9 +285,9 @@ def record_provider(
         for path, call in calls.items():
             try:
                 call(f"http://127.0.0.1:{port}")
-            except Exception as error:  # The proxy also saves a failed exchange.
+            except Exception as error:  # The proxy has already saved the failed exchange.
                 print(f"{path}: {type(error).__name__}")
-            recording = wait_for_recording(incoming)
+            (recording,) = incoming.glob("*.yaml")
             raw = recording.read_bytes()
             # An explicit check, because `python -O` removes assertions.
             if secret.encode() in raw:
