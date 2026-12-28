@@ -52,6 +52,7 @@ from molto.types.normalized import (
 )
 from molto.types.openai_chat_completions import (
     OpenAIChatCompletionsCreateRequest,
+    OpenAIChatCompletionsCreateResult,
     OpenAIChatCompletionsResponse,
     OpenAIChatCompletionsStreamChunk,
     chat_reasoning_text,
@@ -424,6 +425,8 @@ class ResponsesClient(
     DEFAULT_BASE_URL = "https://api.openai.com/v1"
     PATH = "/responses"
     REQUEST_MODEL = OpenAIResponsesCreateRequest
+    PROTOCOL_NAME = "Responses"
+    STREAM_TYPE = AsyncStream
     THINKING = "summary"
 
     def _reasoning_part(self, item: Any) -> Thinking:
@@ -437,38 +440,11 @@ class ResponsesClient(
             signature=item.encrypted_content or None,
         )
 
-    async def native_events(
+    async def _create(
         self, request: OpenAIResponsesCreateRequest | dict[str, Any]
-    ) -> AsyncIterator[ResponseStreamEvent]:
-        upstream_response = None
-        try:
-            sdk_client = self._make_sdk_client()
-            stream = await sdk_client.responses.create(
-                **self._request_kwargs(request),
-            )
-            if not isinstance(stream, AsyncStream):
-                raise TypeError("Responses request did not return a stream.")
-            self._capture_response_headers(stream.response.headers)
-            upstream_response = stream.response
-            async with stream:
-                async for event in stream:
-                    yield event
-        except Exception as error:
-            self._handle_error(error, response=upstream_response)
-
-    async def native_response(
-        self, request: OpenAIResponsesCreateRequest | dict[str, Any]
-    ) -> OpenAIResponsesResponse:
-        try:
-            sdk_client = self._make_sdk_client()
-            response = await sdk_client.responses.create(
-                **self._request_kwargs(request),
-            )
-            if isinstance(response, AsyncStream):
-                raise TypeError("Responses request did not return a non-streaming response.")
-            return response
-        except Exception as error:
-            self._handle_error(error)
+    ) -> OpenAIResponsesResponse | AsyncStream[ResponseStreamEvent]:
+        sdk_client = self._make_sdk_client()
+        return await sdk_client.responses.create(**self._request_kwargs(request))
 
     @staticmethod
     def _append_assistant_items(
@@ -927,6 +903,8 @@ class ChatCompletionsClient(
     DEFAULT_BASE_URL = "https://api.openai.com/v1"
     PATH = "/chat/completions"
     REQUEST_MODEL = OpenAIChatCompletionsCreateRequest
+    PROTOCOL_NAME = "Chat Completions"
+    STREAM_TYPE = AsyncStream
     # History nulls are wire values and are forwarded as sent. A provider whose
     # input endpoint rejects them, although its own SDK output carries them, opts in.
     OMIT_NULL_MESSAGE_FIELDS = False
@@ -951,40 +929,11 @@ class ChatCompletionsClient(
             }
         return body
 
-    async def native_events(
+    async def _create(
         self, request: OpenAIChatCompletionsCreateRequest | dict[str, Any]
-    ) -> AsyncIterator[OpenAIChatCompletionsStreamChunk]:
-        try:
-            sdk_client = self._make_sdk_client()
-            stream = await sdk_client.chat.completions.create(
-                **self._request_kwargs(request),
-            )
-            if not isinstance(stream, AsyncStream):
-                raise TypeError("Chat Completions request did not return a stream.")
-            self._capture_response_headers(stream.response.headers)
-            async with stream:
-                async for chunk in stream:
-                    # The SDK already constructs ChatCompletionChunk instances. Trust that
-                    # boundary to avoid serializing and validating every streaming chunk twice.
-                    yield chunk
-        except Exception as error:
-            self._handle_error(error)
-
-    async def native_response(
-        self, request: OpenAIChatCompletionsCreateRequest | dict[str, Any]
-    ) -> OpenAIChatCompletionsResponse:
-        try:
-            sdk_client = self._make_sdk_client()
-            response = await sdk_client.chat.completions.create(
-                **self._request_kwargs(request),
-            )
-            if isinstance(response, AsyncStream):
-                raise TypeError(
-                    "Chat Completions request did not return a non-streaming response."
-                )
-            return response
-        except Exception as error:
-            self._handle_error(error)
+    ) -> OpenAIChatCompletionsCreateResult:
+        sdk_client = self._make_sdk_client()
+        return await sdk_client.chat.completions.create(**self._request_kwargs(request))
 
     @staticmethod
     def _assistant_messages(

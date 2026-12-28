@@ -123,7 +123,9 @@ Adapters and upstream clients do not depend on each other. Protocol-specific coo
 
 `BaseAdapter[NativeRequestT, NativeEventT, NativeResponseT]` owns the lifecycle of translated downstream requests and preserves the concrete downstream request, event, and response types in its interface. A coordinator creates a fresh adapter for each translated request and calls `normalize_request()` before `project_events()` or `project_response()`. Normalization retains the exact validated downstream model as `native_request`, allowing projection to consult native request fields without adding them to the normalized representation. Projection fails if normalization has not established that state. `project_events()` translates normalized output into downstream-native events; `project_response()` consumes that projected native event stream to build the complete downstream-native response. The public projection paths catch failures raised while consuming or projecting output and delegate them to `_handle_error()` so known IR errors can be expressed as downstream-native exceptions. Same-protocol passthrough skips request and output translation, but composes `project_native_events()` or `project_native_response()` around native output so failures reach the same `_handle_error()` contract.
 
-`BaseLLMClient[NativeRequestT, NativeEventT, NativeResponseT]` preserves the concrete upstream-native types. `native_events()` accepts a streaming request dictionary or request model in the upstream protocol and yields that protocol's native SDK events, while `native_response()` accepts the corresponding non-streaming request and returns its native SDK response. Both native paths delegate failures to `_handle_error()`. The public `events()` path accepts a `NormalizedRequest`, yields `ModelResponseStreamEvent` values from `_events()`, and delegates failures to the same `_handle_error()` so native and translated routes share IR error normalization before downstream projection. Concrete clients own these transformations and the provider transport required by those methods.
+`BaseLLMClient[NativeRequestT, NativeEventT, NativeResponseT]` owns the native request lifecycle. Both `native_events()` and `native_response()` pass a request dictionary or model to the protocol's `_create()` and check the result against its SDK's `STREAM_TYPE`. The streaming path captures response headers, yields native SDK events and closes the stream when iteration ends. The non-streaming path returns the SDK response model directly.
+
+Both paths delegate failures to `_handle_error()`. Once a stream opens, the handler also receives the HTTP response so the Responses client can preserve [stream error metadata](../docs/errors.md#responses-failures-during-streaming) with credentials stripped. The public `events()` path accepts a `NormalizedRequest`, yields `ModelResponseStreamEvent` values from the protocol's `_events()`, and delegates failures to the same handler.
 
 `BaseHTTPClient` owns shared HTTP transport configuration and URL joining. It holds each client's `REQUEST_MODEL` and splits a native body into SDK parameters and `extra_body`. `BaseLLMClient` adds `ClientCapabilities` and event lifecycle methods.
 
@@ -215,7 +217,7 @@ Molto.responses(endpoint="responses")
       v
 OpenAIResponsesClient.native_events()
       |
-      +-- AsyncOpenAI.responses.create()
+      +-- ResponsesClient._create() calls AsyncOpenAI.responses.create()
       +-- SDK-owned HTTP and SSE processing
       +-- direct SDK event yielding
       +-- narrow completed-usage compatibility normalization
@@ -252,7 +254,7 @@ OpenAIChatCompletionsClient.events()
       |
       +-- construct OpenAIChatCompletionsCreateRequest
       +-- delegate to native_events()
-      +-- stream through AsyncOpenAI.chat.completions.create()
+      +-- ChatCompletionsClient._create() calls AsyncOpenAI.chat.completions.create()
       +-- consume ChatCompletionChunk SDK models directly
       +-- emit normalized lifecycle and content events
       |

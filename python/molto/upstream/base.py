@@ -3,11 +3,13 @@ import os
 from abc import ABC, abstractmethod
 from collections.abc import AsyncIterator, Mapping
 from contextlib import aclosing
-from typing import Any, ClassVar, NoReturn
+from typing import Any, ClassVar, NoReturn, cast
 
 from anthropic import AsyncAnthropic
-from httpx import URL, AsyncClient, Headers, Request
+from anthropic import AsyncStream as AnthropicAsyncStream
+from httpx import URL, AsyncClient, Headers, Request, Response
 from openai import APIStatusError, AsyncOpenAI, OpenAIError, omit
+from openai import AsyncStream as OpenAIAsyncStream
 from openai import AuthenticationError as OpenAIAuthenticationError
 from openai import NotFoundError as OpenAINotFoundError
 from openai.types import Embedding
@@ -73,10 +75,6 @@ class BaseHTTPClient:
     def resolve_base_url(cls, base_url: str | None) -> str:
         """Return the HTTP destination for `base_url`, defaulting to the client's native URL."""
         return base_url or cls.DEFAULT_BASE_URL
-
-    def _capture_response_headers(self, headers: Headers) -> None:
-        self.response_headers.clear()
-        self.response_headers.update(headers)
 
     @staticmethod
     def _omit_custom_headers[T](variable: str, names: tuple[str, ...], omit: T) -> dict[str, T]:
@@ -155,7 +153,7 @@ class BaseOpenAISDKClient(BaseHTTPClient):
             http_client=self._http_client,
         )
 
-    def _handle_error(self, error: Exception) -> NoReturn:
+    def _handle_error(self, error: Exception, *, response: Response | None = None) -> NoReturn:
         if isinstance(error, APIStatusError):
             error_type = None
             phrase = self.CONTEXT_LENGTH_PHRASE
@@ -184,6 +182,8 @@ class BaseLLMClient[
     """Conversational transport and normalized event lifecycle."""
 
     REQUEST_MODEL: type[NativeRequestT]
+    PROTOCOL_NAME: ClassVar[str]
+    STREAM_TYPE: ClassVar[type[OpenAIAsyncStream] | type[AnthropicAsyncStream]]
     # How unlabeled Chat or Messages reasoning text from this client's models is
     # classified. `None` classifies by model name, for hosts with mixed model families.
     THINKING: ClassVar[ReasoningRepresentation | None]
@@ -265,20 +265,45 @@ class BaseLLMClient[
         raise NotImplementedError
 
     @abstractmethod
-    def native_events(
+    async def _create(
+        self, request: NativeRequestT | dict[str, Any]
+    ) -> NativeResponseT | OpenAIAsyncStream[NativeEventT] | AnthropicAsyncStream[NativeEventT]:
+        """Call the SDK resource, checking credentials before preparing request arguments."""
+        raise NotImplementedError
+
+    async def native_events(
         self, request: NativeRequestT | dict[str, Any]
     ) -> AsyncIterator[NativeEventT]:
-        """Stream events using the provider's native protocol.
+        """Yield SDK events and close the stream when iteration ends."""
+        response = None
+        try:
+            stream = await self._create(request)
+            if not isinstance(stream, self.STREAM_TYPE):
+                raise TypeError(f"{self.PROTOCOL_NAME} request did not return a stream.")
+            # OpenAI annotates this as httpx2, but both SDKs use our injected httpx client.
+            stream_response = cast(Response, stream.response)
+            # The coordinator already holds this Headers instance when it prefetches the stream.
+            self.response_headers.clear()
+            self.response_headers.update(stream_response.headers)
+            response = stream_response
+            async with stream:
+                async for event in stream:
+                    yield event
+        except Exception as error:
+            self._handle_error(error, response=response)
 
-        Implementations must delegate failures to `_handle_error()` so the native
-        path normalizes known errors to the same IR causes as `events()`.
-        """
-        raise NotImplementedError
-
-    @abstractmethod
     async def native_response(self, request: NativeRequestT | dict[str, Any]) -> NativeResponseT:
-        """Return a native response, delegating failures to `_handle_error()`."""
-        raise NotImplementedError
+        """Return the SDK's non-streaming response."""
+        try:
+            response = await self._create(request)
+            if isinstance(response, self.STREAM_TYPE):
+                raise TypeError(
+                    f"{self.PROTOCOL_NAME} request did not return a non-streaming response."
+                )
+            # Each protocol can return only its own SDK's stream or its response model.
+            return cast(NativeResponseT, response)
+        except Exception as error:
+            self._handle_error(error)
 
     async def events(self, request: NormalizedRequest) -> AsyncIterator[ModelResponseStreamEvent]:
         """Stream provider events translated to normalized events with error handling."""
@@ -295,8 +320,8 @@ class BaseLLMClient[
         raise NotImplementedError
 
     @abstractmethod
-    def _handle_error(self, error: Exception) -> NoReturn:
-        """Translate or re-raise an error raised while streaming normalized events."""
+    def _handle_error(self, error: Exception, *, response: Response | None = None) -> NoReturn:
+        """Normalize known failures, retaining the HTTP response for in-stream errors."""
         raise NotImplementedError
 
 

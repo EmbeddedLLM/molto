@@ -221,6 +221,33 @@ async def test_hosted_native_destination_auth_and_sdk_parity(
 
 
 @pytest.mark.parametrize(
+    ("provider", "endpoint", "protocol"),
+    [
+        ("openai", "responses", "Responses"),
+        ("openai", "chat/completions", "Chat Completions"),
+        ("anthropic", "messages", "Messages"),
+    ],
+)
+@pytest.mark.parametrize("stream", [False, True])
+async def test_native_methods_reject_mismatched_stream_mode(provider, endpoint, protocol, stream):
+    """Ensures each native method reports its protocol when the SDK returns the wrong mode."""
+    recording = cassette(endpoint, stream)
+    body = recording["request"]["body"]
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(lambda _: response(recording))
+    ) as transport:
+        client = LLM_CLIENTS[provider, endpoint](transport, api_key="selected-key")
+        if stream:
+            with pytest.raises(
+                TypeError, match=f"{protocol} request did not return a non-streaming response"
+            ):
+                await client.native_response(body)
+        else:
+            with pytest.raises(TypeError, match=f"{protocol} request did not return a stream"):
+                await anext(client.native_events(body))
+
+
+@pytest.mark.parametrize(
     ("provider", "authorization"),
     [("anthropic", []), ("bedrock", []), ("vllm", ["Bearer selected-key"])],
 )

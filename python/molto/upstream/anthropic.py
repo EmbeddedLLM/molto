@@ -17,6 +17,7 @@ from anthropic.types import (
     RawMessageStartEvent,
     RawMessageStopEvent,
 )
+from httpx import Response
 from pydantic import ValidationError
 from pydantic_ai.profiles.anthropic import (
     ANTHROPIC_THINKING_BUDGET_MAP,
@@ -27,6 +28,7 @@ from pydantic_core import from_json
 
 from molto.types.anthropic_messages import (
     AnthropicMessagesCreateRequest,
+    AnthropicMessagesCreateResult,
     AnthropicMessagesResponse,
     AnthropicMessagesStreamEvent,
 )
@@ -333,6 +335,8 @@ class MessagesClient(
     DEFAULT_BASE_URL = "https://api.anthropic.com"
     PATH = "/v1/messages"
     REQUEST_MODEL = AnthropicMessagesCreateRequest
+    PROTOCOL_NAME = "Messages"
+    STREAM_TYPE = AsyncStream
     THINKING = "summary"
     BEARER_AUTH: ClassVar[bool] = False
 
@@ -352,36 +356,11 @@ class MessagesClient(
             http_client=self._http_client,
         )
 
-    async def native_events(
+    async def _create(
         self, request: AnthropicMessagesCreateRequest | dict[str, Any]
-    ) -> AsyncIterator[AnthropicMessagesStreamEvent]:
-        try:
-            sdk_client = self._make_sdk_client()
-            stream = await sdk_client.messages.create(
-                **self._request_kwargs(request),
-            )
-            if not isinstance(stream, AsyncStream):
-                raise TypeError("Messages request did not return a stream.")
-            self._capture_response_headers(stream.response.headers)
-            async with stream:
-                async for event in stream:
-                    yield event
-        except Exception as error:
-            self._handle_error(error)
-
-    async def native_response(
-        self, request: AnthropicMessagesCreateRequest | dict[str, Any]
-    ) -> AnthropicMessagesResponse:
-        try:
-            sdk_client = self._make_sdk_client()
-            response = await sdk_client.messages.create(
-                **self._request_kwargs(request),
-            )
-            if isinstance(response, AsyncStream):
-                raise TypeError("Messages request did not return a non-streaming response.")
-            return response
-        except Exception as error:
-            self._handle_error(error)
+    ) -> AnthropicMessagesCreateResult:
+        sdk_client = self._make_sdk_client()
+        return await sdk_client.messages.create(**self._request_kwargs(request))
 
     @staticmethod
     def _translate_tool(
@@ -932,7 +911,7 @@ class MessagesClient(
             if not terminated:
                 raise ValueError("Anthropic stream ended without a message stop event.")
 
-    def _handle_error(self, error: Exception) -> NoReturn:
+    def _handle_error(self, error: Exception, *, response: Response | None = None) -> NoReturn:
         if isinstance(error, APIStatusError):
             # Anthropic uses generic error types, so class-and-message checks
             # identify specific categories before broader SDK class fallbacks.
