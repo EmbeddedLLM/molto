@@ -203,6 +203,9 @@ async def test_rerank_missing_cohere_key_fails_before_http(monkeypatch) -> None:
     async with Molto(http_client=_no_http()) as molto:
         with pytest.raises(OpenAIAuthenticationError) as error:
             await molto.rerank(BODY)
+    assert error.value.status_code == 401
+    assert str(error.value.request.url) == "https://api.cohere.com/v2/rerank"
+    assert error.value.message == "Missing credentials. Set COHERE_API_KEY or pass api_key."
     assert isinstance(error.value.__cause__, AuthenticationError)
 
 

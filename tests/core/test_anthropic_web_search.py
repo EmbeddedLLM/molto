@@ -4,7 +4,6 @@ from copy import deepcopy
 from pathlib import Path
 
 import pytest
-from anthropic import AsyncAnthropic
 from anthropic import BadRequestError as AnthropicBadRequestError
 from httpx import AsyncClient, MockTransport, Request, Response
 from openai import BadRequestError as OpenAIBadRequestError
@@ -59,10 +58,7 @@ def _responses_body(stream: bool):
 
 
 async def _sdk_events(path: Path = SEARCH):
-    async with _get_http_client([path], "messages") as http_client:
-        sdk = AsyncAnthropic(api_key="test-api-key", http_client=http_client)
-        async with await sdk.messages.create(**_read_cassette(path)["request"]["body"]) as stream:
-            return [event async for event in stream]
+    return await _sdk_result("messages", True, cassette_path=path)
 
 
 async def test_recorded_anthropic_search_preserves_native_sdk_events():

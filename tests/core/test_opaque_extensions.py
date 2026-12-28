@@ -3,14 +3,17 @@
 from copy import deepcopy
 
 import pytest
-from openai import AsyncOpenAI
 
 from molto import Molto
-from molto.utils.test import assert_stream_lifecycle, collect_sdk_response
+from molto.utils.test import (
+    assert_stream_lifecycle,
+    collect_sdk_response,
+    get_coordinator,
+    sdk_result,
+)
 from tests.core.test_interface import (
     PROTOCOLS,
     Protocol,
-    _coordinator,
     _get_http_client,
     _matched_cassette_path,
     _read_cassette,
@@ -35,7 +38,7 @@ async def test_opaque_extensions_preserve_sdk_output(upstream: Protocol, stream:
     async with _get_http_client(
         [upstream_path], upstream, expected_extra_body=extra_body
     ) as http_client:
-        result = await _coordinator(Molto(http_client=http_client), downstream)(
+        result = await get_coordinator(Molto(http_client=http_client), downstream)(
             body=body,
             endpoint=upstream,
             api_key="test-api-key",
@@ -52,11 +55,9 @@ async def test_opaque_extensions_preserve_sdk_output(upstream: Protocol, stream:
     reference_path = _matched_cassette_path("simple_text", "responses", "stream-00.yaml")
     reference_body = _read_cassette(reference_path)["request"]["body"]
     async with _get_http_client([reference_path]) as http_client:
-        sdk = AsyncOpenAI(api_key="test-api-key", http_client=http_client)
-        async with await sdk.responses.create(**reference_body) as reference_stream:
-            reference = collect_sdk_response(
-                "responses", [event async for event in reference_stream]
-            )
+        reference = collect_sdk_response(
+            "responses", await sdk_result(http_client, "responses", reference_body)
+        )
 
     text = (
         "".join(block.text for block in result.content if block.type == "text")

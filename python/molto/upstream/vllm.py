@@ -25,6 +25,8 @@ class VLLMMessagesClient(MessagesClient):
 
     REQUIRES_BASE_URL = True
     THINKING = "raw"
+    # With --api-key, vLLM checks only the bearer token, even on /v1/messages.
+    BEARER_AUTH = True
 
 
 class VLLMEmbeddingsClient(EmbeddingsClient):

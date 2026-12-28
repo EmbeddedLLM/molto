@@ -1,9 +1,11 @@
 import base64
+import os
 from abc import ABC, abstractmethod
 from collections.abc import AsyncIterator, Mapping
 from contextlib import aclosing
 from typing import Any, ClassVar, NoReturn
 
+from anthropic import AsyncAnthropic
 from httpx import URL, AsyncClient, Headers, Request
 from openai import APIStatusError, AsyncOpenAI, OpenAIError, omit
 from openai import AuthenticationError as OpenAIAuthenticationError
@@ -48,6 +50,7 @@ class BaseHTTPClient:
     """Request-scoped transport borrowing the facade's shared HTTP client."""
 
     DEFAULT_BASE_URL: str
+    PATH: str
     REQUEST_MODEL: type[BaseModel]
     REQUIRED_API_KEY: str | None = None
     REQUIRES_BASE_URL = False
@@ -81,6 +84,17 @@ class BaseHTTPClient:
         self.response_headers.clear()
         self.response_headers.update(headers)
 
+    @staticmethod
+    def _omit_custom_headers[T](variable: str, names: tuple[str, ...], omit: T) -> dict[str, T]:
+        # Both SDKs first merge environment headers by exact spelling. A case
+        # variant can survive a canonical override, so omit every matching name.
+        headers = {}
+        for line in os.getenv(variable, "").split("\n"):
+            name = line.partition(":")[0].strip()
+            if name.lower() in names:
+                headers[name] = omit
+        return headers
+
     def _request_kwargs(self, request: BaseModel | dict[str, Any]) -> dict[str, Any]:
         """Separate JSON body extensions from the SDK's named body arguments."""
         body = request.model_dump() if isinstance(request, BaseModel) else request
@@ -95,19 +109,52 @@ class BaseHTTPClient:
             "extra_headers": self._extra_headers,
         }
 
+    def _require_api_key(self, sdk_error_type: type[Exception]) -> str:
+        """Return the selected key or raise Molto's AuthenticationError with an SDK cause."""
+        # Both SDKs can accept unrelated environment credentials even with an empty
+        # key. Reject it before construction so the request cannot reach HTTP.
+        if self._api_key:
+            return self._api_key
+        if self.REQUIRED_API_KEY:
+            message = f"Missing credentials. Set {self.REQUIRED_API_KEY} or pass api_key."
+        else:
+            message = "Missing credentials. Pass api_key."
+
+        # No request was sent. The adapter needs the intended URL for the synthetic
+        # 401, including any path prefix and trailing slashes preserved by the SDK.
+        base_url = URL(self.resolve_base_url(self._base_url))
+        raw_path = base_url.raw_path
+        if not raw_path.endswith(b"/"):
+            raw_path += b"/"
+        url = base_url.copy_with(raw_path=raw_path + self.PATH.lstrip("/").encode())
+        raise AuthenticationError(
+            message, response=None, body=None, request=Request("POST", url)
+        ) from sdk_error_type(message)
+
+
+class BaseOpenAISDKClient(BaseHTTPClient):
+    """OpenAI SDK transport for Responses, Chat Completions, embeddings, and rerank."""
+
+    # Some providers send no `context_length_exceeded` code for an input over the context limit.
+    # A phrase from a recorded error message identifies it, as on Anthropic Messages.
+    # The phrase is matched against the whole body because openai 3.x builds
+    # `error.message` only from an `error.message` or `message` field,
+    # which Voyage AI's `detail` and Infinity's string `error` are not.
+    # If the provider changes the wording, the error keeps no normalized cause.
+    CONTEXT_LENGTH_PHRASE: ClassVar[str | None] = None
+
     def _make_sdk_client(self) -> AsyncOpenAI:
-        # The OpenAI SDK reports a missing key itself, but always names OPENAI_API_KEY.
-        # Molto keeps that message for OpenAI, matching the native SDK.
-        # Other providers fail here first, so the message names their own variable.
-        if self.REQUIRED_API_KEY not in (None, "OPENAI_API_KEY") and not self._api_key:
-            raise OpenAIError(f"Missing credentials. Set {self.REQUIRED_API_KEY} or pass api_key.")
+        api_key = self._require_api_key(OpenAIError)
+        omitted = self._omit_custom_headers(
+            "OPENAI_CUSTOM_HEADERS", ("openai-organization", "openai-project"), omit
+        )
         return AsyncOpenAI(
-            api_key=self._api_key,
+            api_key=api_key,
             base_url=self.resolve_base_url(self._base_url),
             default_headers={
-                # Preserve Molto's explicit credential boundary instead of merging
-                # OpenAI account settings from the SDK's environment variables.
-                "Authorization": f"Bearer {self._api_key}",
+                # Only the coordinator's request headers may select an OpenAI account.
+                **omitted,
+                "Authorization": f"Bearer {api_key}",
                 "OpenAI-Organization": omit,
                 "OpenAI-Project": omit,
             },
@@ -115,17 +162,25 @@ class BaseHTTPClient:
             max_retries=self._max_retries,
         )
 
-    def _make_authentication_request(self, path: str) -> Request:
-        # Only for missing SDK credentials, which fail before an HTTP request is sent.
-        # The downstream SDK AuthenticationError requires a response with a request;
-        # this unsent request supplies its intended URL for our synthetic 401 response.
-        # HTTP and stream errors retain their real requests instead. Match SDK path
-        # appending here, including custom base prefixes and trailing slashes.
-        base_url = URL(self.resolve_base_url(self._base_url))
-        raw_path = base_url.raw_path
-        if not raw_path.endswith(b"/"):
-            raw_path += b"/"
-        return Request("POST", base_url.copy_with(raw_path=raw_path + path.encode()))
+    def _handle_error(self, error: Exception) -> NoReturn:
+        if isinstance(error, APIStatusError):
+            error_type = None
+            phrase = self.CONTEXT_LENGTH_PHRASE
+            if error.code == "context_length_exceeded" or (
+                phrase is not None and phrase in str(error.body)
+            ):
+                error_type = ContextLengthExceededError
+            elif error.code == "model_not_found":
+                error_type = ModelNotFoundError
+            elif isinstance(error, OpenAIAuthenticationError):
+                error_type = AuthenticationError
+            elif isinstance(error, OpenAINotFoundError):
+                error_type = ResourceNotFoundError
+            if error_type is not None:
+                raise error_type(
+                    error.message, response=error.response, body=error.body
+                ) from error
+        raise error
 
 
 class BaseLLMClient[
@@ -214,6 +269,11 @@ class BaseLLMClient[
         )
 
     @abstractmethod
+    def _make_sdk_client(self) -> AsyncOpenAI | AsyncAnthropic:
+        """Build the protocol's SDK wrapper using the shared HTTP client."""
+        raise NotImplementedError
+
+    @abstractmethod
     def native_events(
         self, request: NativeRequestT | dict[str, Any]
     ) -> AsyncIterator[NativeEventT]:
@@ -249,48 +309,8 @@ class BaseLLMClient[
         raise NotImplementedError
 
 
-class BasePostClient(BaseHTTPClient):
-    """One JSON request and one JSON response: credentials, transport, and error normalization."""
-
-    PATH: str
-    # Some providers send no `context_length_exceeded` code for an input over the context limit.
-    # A phrase from a recorded error message identifies it, as on Anthropic Messages.
-    # The phrase is matched against the whole body because openai 3.x builds
-    # `error.message` only from an `error.message` or `message` field,
-    # which Voyage AI's `detail` and Infinity's string `error` are not.
-    # If the provider changes the wording, the error keeps no normalized cause.
-    CONTEXT_LENGTH_PHRASE: ClassVar[str | None] = None
-
-    def _sdk_client(self) -> AsyncOpenAI:
-        if not self._api_key:
-            error = OpenAIError("Missing credentials. Supply a provider API key.")
-            raise AuthenticationError(
-                str(error),
-                response=None,
-                body=None,
-                request=self._make_authentication_request(self.PATH.lstrip("/")),
-            ) from error
-        return self._make_sdk_client()
-
-    def _handle_error(self, error: Exception) -> NoReturn:
-        if isinstance(error, APIStatusError):
-            error_type = None
-            phrase = self.CONTEXT_LENGTH_PHRASE
-            if error.code == "context_length_exceeded" or (
-                phrase is not None and phrase in str(error.body)
-            ):
-                error_type = ContextLengthExceededError
-            elif error.code == "model_not_found":
-                error_type = ModelNotFoundError
-            elif isinstance(error, OpenAIAuthenticationError):
-                error_type = AuthenticationError
-            elif isinstance(error, OpenAINotFoundError):
-                error_type = ResourceNotFoundError
-            if error_type is not None:
-                raise error_type(
-                    error.message, response=error.response, body=error.body
-                ) from error
-        raise error
+class BasePostClient(BaseOpenAISDKClient):
+    """Shared transport for embedding and rerank requests with a single JSON response."""
 
     async def _post(self, body: dict[str, Any]) -> Any:
         """Send one JSON request and return the parsed JSON body for the caller to validate.
@@ -298,7 +318,7 @@ class BasePostClient(BaseHTTPClient):
         The body may be any JSON value, such as Infinity's bare rerank array.
         """
         try:
-            return await self._sdk_client().post(
+            return await self._make_sdk_client().post(
                 self.PATH,
                 body=body,
                 cast_to=object,
