@@ -1,0 +1,177 @@
+name: Release Molto
+run-name: ${{ inputs.publish && 'Release' || 'Check' }} Molto ${{ inputs.version }} from ${{ github.ref_name }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Expected version in python/molto/version.py (e.g. 0.1.0 or 0.1.0rc1)
+        type: string
+        required: true
+      publish:
+        description: Tag the commit, publish to PyPI and create a GitHub release
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: molto-pypi-${{ inputs.publish && 'publish' || github.run_id }}
+  cancel-in-progress: false
+
+env:
+  VERSION: ${{ inputs.version }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      artifact: dist-${{ github.run_attempt }}
+    steps:
+      - name: Require main and successful checks for the selected commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$GITHUB_REPOSITORY" == EmbeddedLLM/molto && "$GITHUB_REF" == refs/heads/main ]] || {
+            echo "::error::Select main in EmbeddedLLM/molto."
+            exit 1
+          }
+          for workflow in ci.yml lint.yml; do
+            result=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow "$workflow" \
+              --branch main --event push --commit "$GITHUB_SHA" --limit 1 \
+              --json conclusion --jq '.[0].conclusion')
+            if [[ "$result" != success ]]; then
+              echo "::error::$workflow has not passed on $GITHUB_SHA. Check the push run."
+              exit 1
+            fi
+          done
+
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: "3.12"
+
+      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          enable-cache: false
+
+      - name: Check the proposed version
+        run: |
+          python - <<'PY'
+          import os
+          import re
+          import runpy
+
+          expected = os.environ["VERSION"]
+          number = r"(?:0|[1-9][0-9]*)"
+          if not re.fullmatch(rf"{number}\.{number}\.{number}(?:(?:a|b|rc){number})?", expected):
+              raise SystemExit("Use X.Y.Z, X.Y.ZaN, X.Y.ZbN or X.Y.ZrcN without a v prefix.")
+          source = runpy.run_path("python/molto/version.py")["__version__"]
+          if source != expected:
+              raise SystemExit(f"Expected {expected}, found {source} in python/molto/version.py")
+          PY
+          status=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
+            "https://pypi.org/pypi/molto/$VERSION/json")
+          if [[ "$status" != 404 ]]; then
+            echo "::error::Expected an unused PyPI version. Lookup returned HTTP $status."
+            exit 1
+          fi
+
+      - name: Build the sdist and wheel, then check both
+        run: |
+          uv build
+          test -f "dist/molto-$VERSION.tar.gz"
+          test -f "dist/molto-$VERSION-py3-none-any.whl"
+          uvx twine check --strict dist/*.whl dist/*.tar.gz
+
+      - name: Check the installed wheel with only runtime dependencies
+        run: |
+          uv venv "$RUNNER_TEMP/smoke" --python 3.12
+          uv pip install --python "$RUNNER_TEMP/smoke/bin/python" dist/*.whl
+          "$RUNNER_TEMP/smoke/bin/python" -I - <<'PY'
+          import os
+          from importlib.metadata import version
+
+          from molto import Molto
+          from molto.version import __version__
+
+          installed = version("molto")
+          if not installed == __version__ == os.environ["VERSION"]:
+              raise SystemExit(f"Version mismatch: {installed=}, {__version__=}")
+          print(f"Imported {Molto.__name__} {installed}")
+          PY
+          echo "Molto $VERSION from $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          sha256sum dist/*.whl dist/*.tar.gz >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-${{ github.run_attempt }}
+          path: |
+            dist/*.whl
+            dist/*.tar.gz
+          if-no-files-found: error
+
+  # A failed or declined upload may leave a tag. A retry can reuse it only on the same commit.
+  tag:
+    if: inputs.publish
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Reserve the tag on the tested commit before the PyPI upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+            -f "ref=refs/tags/v$VERSION" -f "sha=$GITHUB_SHA"; then
+            target=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$VERSION" --jq '.object.sha')
+            if [[ "$target" != "$GITHUB_SHA" ]]; then
+              echo "::error::v$VERSION already points to a different object."
+              exit 1
+            fi
+            echo "Reusing v$VERSION on the same commit."
+          fi
+
+  # If the upload fails, check PyPI before retrying. When nothing was uploaded,
+  # re-run failed jobs on this run to reuse its tag and distributions.
+  publish:
+    needs: [build, tag]
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/molto/${{ inputs.version }}/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.build.outputs.artifact }}
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+
+  release:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Announce the published version on GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          flags=()
+          if [[ "$VERSION" =~ (a|b|rc)[0-9]+$ ]]; then
+            flags+=(--prerelease)
+          fi
+          gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Molto $VERSION" --generate-notes "${flags[@]}" \
+            --notes "Install with \`pip install molto==$VERSION\`. [PyPI](https://pypi.org/project/molto/$VERSION/)"

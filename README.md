@@ -146,6 +146,16 @@ python -m pytest --cov="$molto_dir" --cov-report=term-missing \
   --cov-report=xml:coverage.xml --junitxml=junit/pytest.xml
 ```
 
+## Publishing to PyPI
+
+The [Release Molto workflow](.github/workflows/release.yml) runs manually on `main`. Before the first release, restrict the GitHub `pypi` environment to `main` and add a required reviewer. Configure [PyPI Trusted Publishing](https://docs.pypi.org/trusted-publishers/adding-a-publisher/) for `EmbeddedLLM/molto`, workflow `release.yml`, environment `pypi`. Protect `v*` tags from updates and deletion.
+
+1. Bump `__version__` in [python/molto/version.py](python/molto/version.py) in a pull request. After merging, wait for CI and lint to pass on `main`.
+2. In **Actions → Release Molto → Run workflow**, select `main` and enter the version without the `v` prefix (for example, `0.1.0` or `0.1.0rc1`). Leave **Publish** unchecked to build and check the wheel and source distribution without tagging or publishing.
+3. To release, run again with **Publish** checked. Each run builds from the commit at the tip of `main` when the run starts. Review the commit and file hashes in the run summary before approving the `pypi` deployment. The workflow reserves the tag before approval, uploads the checked files to PyPI, then creates a GitHub Release.
+
+If the upload fails, check which files reached PyPI. If neither file was uploaded, use **Re-run failed jobs** to reuse the original build. If only the GitHub Release failed, rerun that job. Never move a release tag to another commit.
+
 ## OpenAI schema monitoring
 
 The [OpenAI OpenAPI compatibility workflow](.github/workflows/weekly-provider-tests.yml) runs weekly on Tuesdays at 09:00 UTC from the default branch. It compares a pinned OpenAPI snapshot against upstream `main` for Chat Completions and Responses. It needs no API credentials and makes no model requests.
