@@ -3,8 +3,6 @@ from time import time
 
 import httpx
 import pytest
-from anthropic import AnthropicError
-from anthropic import APIError as AnthropicAPIError
 from anthropic import APIStatusError as AnthropicAPIStatusError
 from anthropic import AuthenticationError as AnthropicAuthenticationError
 from anthropic import BadRequestError as AnthropicBadRequestError
@@ -2006,43 +2004,6 @@ async def test_error_recognition_uses_sdk_class(sdk_error_type, status, message,
     assert exc_info.value.response is response
     assert exc_info.value.response.status_code == status
     assert exc_info.value.body is error.body
-
-
-@pytest.mark.parametrize(
-    "error",
-    [
-        AnthropicError("Unrelated SDK failure."),
-        TypeError('"Could not resolve authentication method.'),
-        TypeError("Missing credentials."),
-        AnthropicAPIError(
-            "Missing credentials.",
-            request=httpx.Request("POST", "https://example.test"),
-            body=None,
-        ),
-    ],
-)
-async def test_missing_credentials_recognition_requires_type_and_message(error):
-    """Ensures unrelated exceptions and API errors retain their original type and identity."""
-    async with httpx.AsyncClient() as http_client:
-        client = AnthropicMessagesClient(http_client)
-        with pytest.raises(type(error)) as exc_info:
-            client._handle_error(error)
-    assert exc_info.value is error
-
-
-async def test_missing_credentials_recognizes_sdk_error_subclasses():
-    """Ensures missing credentials on an Anthropic SDK subclass retain the original cause."""
-
-    class CredentialsError(AnthropicError):
-        pass
-
-    error = CredentialsError("Missing credentials.")
-    async with httpx.AsyncClient() as http_client:
-        client = AnthropicMessagesClient(http_client)
-        with pytest.raises(AuthenticationError) as exc_info:
-            client._handle_error(error)
-    assert exc_info.value.__cause__ is error
-    assert exc_info.value.response is None
 
 
 @pytest.mark.parametrize("mode", ["implicit", "explicit"])

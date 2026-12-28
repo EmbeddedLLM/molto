@@ -127,9 +127,9 @@ Adapters and upstream clients do not depend on each other. Protocol-specific coo
 
 `BaseHTTPClient` owns shared HTTP transport configuration and URL joining. It holds each client's `REQUEST_MODEL` and splits a native body into SDK parameters and `extra_body`. `BaseLLMClient` adds `ClientCapabilities` and event lifecycle methods.
 
-`BaseLLMClient` declares `_make_sdk_client()` as an abstract method returning `AsyncOpenAI | AsyncAnthropic`. Responses and Chat Completions inherit the `AsyncOpenAI` implementation and `_handle_error()` from `BaseOpenAISDKClient`, which also serves embeddings and rerank. Responses also handles errors raised during streaming. All Messages providers inherit the `AsyncAnthropic` factory from `MessagesClient`, which sends the selected key in `X-Api-Key` and suppresses ambient authentication headers.
+`BaseLLMClient` declares `_make_sdk_client()` as an abstract method returning `AsyncOpenAI | AsyncAnthropic`. Responses and Chat Completions inherit the `AsyncOpenAI` implementation and `_handle_error()` from `BaseOpenAISDKClient`, which also serves embeddings and rerank. Responses also handles errors raised during streaming. All Messages providers inherit the `AsyncAnthropic` factory from `MessagesClient`, which sends the selected key in `X-Api-Key` and suppresses ambient authentication headers. Only `VLLMMessagesClient` enables `BEARER_AUTH` to send the same key as a bearer token.
 
-Both SDK factories call `BaseHTTPClient._require_api_key()` before constructing `AsyncOpenAI` or `AsyncAnthropic`. If the resolved key is empty, the protocol's error handler uses `BaseHTTPClient._missing_credentials()` to build the normalized error and its unsent request from the effective base URL and the client's `PATH`. Every SDK wrapper borrows the facade's HTTP client. Only `Molto.aclose()` closes it.
+Both SDK factories call `BaseHTTPClient._require_api_key()` before constructing `AsyncOpenAI` or `AsyncAnthropic`. If the resolved key is empty, this method raises Molto's `AuthenticationError` directly with a locally constructed SDK error as its cause. It builds the unsent request from the effective base URL and the client's `PATH`. Every SDK wrapper borrows the facade's HTTP client. Only `Molto.aclose()` closes it.
 
 ## Error translation
 

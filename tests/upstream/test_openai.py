@@ -4,7 +4,7 @@ from json import dumps
 
 import httpx
 import pytest
-from openai import APIError, APIStatusError, OpenAIError
+from openai import APIError, APIStatusError
 from openai import AuthenticationError as OpenAIAuthenticationError
 from openai import NotFoundError as OpenAINotFoundError
 from openai._models import construct_type
@@ -3724,41 +3724,6 @@ async def test_native_events_normalize_authentication_error():
     assert error.body["code"] == "invalid_api_key"
     assert type(error.__cause__) is OpenAIAuthenticationError
     assert request_count == 1
-
-
-@pytest.mark.parametrize("client_type", [OpenAIResponsesClient, OpenAIChatCompletionsClient])
-@pytest.mark.parametrize(
-    "error",
-    [
-        OpenAIError("The `api_key` and `workload_identity` arguments are mutually exclusive"),
-        TypeError("Missing credentials."),
-        APIError(
-            "Missing credentials.",
-            request=httpx.Request("POST", "https://example.test"),
-            body=None,
-        ),
-    ],
-)
-async def test_missing_credentials_recognition_requires_sdk_type_and_message(client_type, error):
-    async with httpx.AsyncClient() as http_client:
-        client = client_type(http_client)
-        with pytest.raises(type(error)) as exc_info:
-            client._handle_error(error)
-    assert exc_info.value is error
-
-
-@pytest.mark.parametrize("client_type", [OpenAIResponsesClient, OpenAIChatCompletionsClient])
-async def test_missing_credentials_recognizes_sdk_error_subclasses(client_type):
-    class CredentialsError(OpenAIError):
-        pass
-
-    error = CredentialsError("Missing credentials.")
-    async with httpx.AsyncClient() as http_client:
-        client = client_type(http_client)
-        with pytest.raises(AuthenticationError) as exc_info:
-            client._handle_error(error)
-    assert exc_info.value.__cause__ is error
-    assert exc_info.value.response is None
 
 
 @pytest.mark.parametrize(

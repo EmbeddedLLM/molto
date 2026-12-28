@@ -7,7 +7,7 @@ from typing import Any, ClassVar, NoReturn
 
 from anthropic import AsyncAnthropic
 from httpx import URL, AsyncClient, Headers, Request
-from openai import APIError, APIStatusError, AsyncOpenAI, OpenAIError, omit
+from openai import APIStatusError, AsyncOpenAI, OpenAIError, omit
 from openai import AuthenticationError as OpenAIAuthenticationError
 from openai import NotFoundError as OpenAINotFoundError
 from openai.types import Embedding
@@ -103,16 +103,17 @@ class BaseHTTPClient:
             "extra_headers": self._extra_headers,
         }
 
-    def _require_api_key(self, error_type: type[Exception]) -> str:
+    def _require_api_key(self, sdk_error_type: type[Exception]) -> str:
+        """Return the selected key or raise Molto's AuthenticationError with an SDK cause."""
         # Both SDKs can accept unrelated environment credentials even with an empty
         # key. Reject it before construction so the request cannot reach HTTP.
         if self._api_key:
             return self._api_key
         if self.REQUIRED_API_KEY:
-            raise error_type(f"Missing credentials. Set {self.REQUIRED_API_KEY} or pass api_key.")
-        raise error_type("Missing credentials. Pass api_key.")
+            message = f"Missing credentials. Set {self.REQUIRED_API_KEY} or pass api_key."
+        else:
+            message = "Missing credentials. Pass api_key."
 
-    def _missing_credentials(self, error: Exception) -> AuthenticationError:
         # No request was sent. The adapter needs the intended URL for the synthetic
         # 401, including any path prefix and trailing slashes preserved by the SDK.
         base_url = URL(self.resolve_base_url(self._base_url))
@@ -120,9 +121,9 @@ class BaseHTTPClient:
         if not raw_path.endswith(b"/"):
             raw_path += b"/"
         url = base_url.copy_with(raw_path=raw_path + self.PATH.lstrip("/").encode())
-        return AuthenticationError(
-            str(error), response=None, body=None, request=Request("POST", url)
-        )
+        raise AuthenticationError(
+            message, response=None, body=None, request=Request("POST", url)
+        ) from sdk_error_type(message)
 
 
 class BaseOpenAISDKClient(BaseHTTPClient):
@@ -155,12 +156,6 @@ class BaseOpenAISDKClient(BaseHTTPClient):
         )
 
     def _handle_error(self, error: Exception) -> NoReturn:
-        if (
-            isinstance(error, OpenAIError)
-            and not isinstance(error, APIError)
-            and str(error).startswith("Missing credentials.")
-        ):
-            raise self._missing_credentials(error) from error
         if isinstance(error, APIStatusError):
             error_type = None
             phrase = self.CONTEXT_LENGTH_PHRASE

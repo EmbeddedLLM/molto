@@ -3,9 +3,9 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from contextlib import aclosing
 from dataclasses import dataclass
-from typing import Any, NoReturn
+from typing import Any, ClassVar, NoReturn
 
-from anthropic import AnthropicError, APIError, APIStatusError, AsyncAnthropic, AsyncStream, omit
+from anthropic import AnthropicError, APIStatusError, AsyncAnthropic, AsyncStream, omit
 from anthropic import AuthenticationError as AnthropicAuthenticationError
 from anthropic import BadRequestError as AnthropicBadRequestError
 from anthropic import NotFoundError as AnthropicNotFoundError
@@ -334,6 +334,7 @@ class MessagesClient(
     PATH = "/v1/messages"
     REQUEST_MODEL = AnthropicMessagesCreateRequest
     THINKING = "summary"
+    BEARER_AUTH: ClassVar[bool] = False
 
     def _make_sdk_client(self) -> AsyncAnthropic:
         api_key = self._require_api_key(AnthropicError)
@@ -342,8 +343,11 @@ class MessagesClient(
         )
         return AsyncAnthropic(
             api_key=api_key,
-            auth_token="",
-            default_headers={**omitted, "Authorization": omit, "X-Api-Key": api_key},
+            default_headers={
+                **omitted,
+                "Authorization": f"Bearer {api_key}" if self.BEARER_AUTH else omit,
+                "X-Api-Key": api_key,
+            },
             base_url=self.resolve_base_url(self._base_url),
             http_client=self._http_client,
         )
@@ -929,12 +933,6 @@ class MessagesClient(
                 raise ValueError("Anthropic stream ended without a message stop event.")
 
     def _handle_error(self, error: Exception) -> NoReturn:
-        if (
-            isinstance(error, AnthropicError)
-            and not isinstance(error, APIError)
-            and str(error).startswith("Missing credentials.")
-        ):
-            raise self._missing_credentials(error) from error
         if isinstance(error, APIStatusError):
             # Anthropic uses generic error types, so class-and-message checks
             # identify specific categories before broader SDK class fallbacks.

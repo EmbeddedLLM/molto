@@ -220,20 +220,23 @@ async def test_hosted_native_destination_auth_and_sdk_parity(
     assert len(requests) == 1
 
 
-@pytest.mark.parametrize("provider", ["anthropic", "bedrock", "vllm"])
-async def test_messages_uses_only_the_selected_key(provider, monkeypatch):
-    """Ensures SDK custom headers cannot replace or supplement the selected Messages key."""
+@pytest.mark.parametrize(
+    ("provider", "authorization"),
+    [("anthropic", []), ("bedrock", []), ("vllm", ["Bearer selected-key"])],
+)
+async def test_messages_uses_only_the_selected_key(provider, authorization, monkeypatch):
+    """Ensures only vLLM receives a bearer token and SDK settings cannot override either header."""
+    monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", "unrelated")
     monkeypatch.setenv(
         "ANTHROPIC_CUSTOM_HEADERS",
         "Authorization: Bearer unrelated\nauthorization: Bearer unrelated\n"
         "X-Api-Key: unrelated\nx-api-key: unrelated\nX-Application: retained",
     )
     recording = cassette("messages", False)
+    requests = []
 
     def handler(request):
-        assert request.headers.get_list("x-api-key") == ["selected-key"]
-        assert "authorization" not in request.headers
-        assert request.headers["x-application"] == "retained"
+        requests.append(request)
         return response(recording)
 
     async with Molto(
@@ -244,7 +247,13 @@ async def test_messages_uses_only_the_selected_key(provider, monkeypatch):
             provider=provider,
             api_key="selected-key",
             base_url="https://example.test/anthropic",
+            extra_headers={"Authorization": "inbound", "x-api-key": "inbound"},
         )
+    assert len(requests) == 1
+    headers = requests[0].headers
+    assert headers.get_list("x-api-key") == ["selected-key"]
+    assert headers.get_list("authorization") == authorization
+    assert headers["x-application"] == "retained"
 
 
 @pytest.mark.parametrize("downstream", ["responses", "chat/completions"])
@@ -406,9 +415,10 @@ async def test_direct_hosted_client_defaults_and_missing_credentials(
                 client_type(transport)
             kwargs["base_url"] = base
         client = client_type(transport, **kwargs)
-        error_type = AnthropicError if endpoint == "messages" else OpenAIError
-        with pytest.raises(error_type, match=client.REQUIRED_API_KEY):
+        with pytest.raises(AuthenticationError, match=client.REQUIRED_API_KEY) as error:
             client._make_sdk_client()
+        cause_type = AnthropicError if endpoint == "messages" else OpenAIError
+        assert type(error.value.__cause__) is cause_type
         selected = client_type(transport, api_key="selected-key", **kwargs)
         sdk = selected._make_sdk_client()
         assert str(sdk.base_url).rstrip("/") == base
