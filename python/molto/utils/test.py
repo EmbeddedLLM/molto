@@ -3,8 +3,12 @@ from __future__ import annotations
 from itertools import pairwise
 from typing import Any
 
+from anthropic import AsyncAnthropic
+from anthropic import AsyncStream as AnthropicAsyncStream
 from anthropic.lib.streaming._messages import accumulate_event
 from httpx import AsyncClient, MockTransport, Request, Response
+from openai import AsyncOpenAI
+from openai import AsyncStream as OpenAIAsyncStream
 from openai.lib.streaming.chat import ChatCompletionStreamState
 from pydantic import BaseModel
 
@@ -43,6 +47,46 @@ _RECONSTRUCTIBLE_CHAT_COMPLETIONS_FIELDS = {
 }
 
 _ANTHROPIC_EVENT_ADAPTER = AnthropicMessagesStreamEventAdapter
+
+
+def get_coordinator(client: Molto, protocol: LLMEndpoint):
+    """Select the public Molto method for the downstream protocol under test."""
+    return {
+        "responses": client.responses,
+        "chat/completions": client.chat_completions,
+        "messages": client.messages,
+    }[protocol]
+
+
+async def sdk_result(
+    http_client: AsyncClient,
+    protocol: LLMEndpoint,
+    body: dict[str, Any],
+    *,
+    extra_body: dict[str, Any] | None = None,
+) -> BaseModel | list[BaseModel]:
+    """Return the SDK's native response or parsed stream events independently of Molto."""
+    if protocol == "messages":
+        sdk = AsyncAnthropic(
+            api_key="test-api-key",
+            base_url="https://api.anthropic.com",
+            http_client=http_client,
+        )
+        create = sdk.messages.create
+        stream_type = AnthropicAsyncStream
+    else:
+        sdk = AsyncOpenAI(
+            api_key="test-api-key", base_url="https://api.openai.com/v1", http_client=http_client
+        )
+        create = sdk.responses.create if protocol == "responses" else sdk.chat.completions.create
+        stream_type = OpenAIAsyncStream
+    result = await create(**body, extra_body=extra_body)
+    if body.get("stream"):
+        assert isinstance(result, stream_type)
+        async with result:
+            return [event async for event in result]
+    assert not isinstance(result, stream_type)
+    return result
 
 
 def collect_sdk_response(protocol: LLMEndpoint, events: list[BaseModel]) -> BaseModel:

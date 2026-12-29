@@ -5,15 +5,18 @@ from typing import Any
 
 import pytest
 from httpx import AsyncClient, MockTransport, Request, Response
-from openai import AsyncOpenAI
 
 from molto import Molto
 from molto.utils.io import dumps_sse, json_loads, load_sse
-from molto.utils.test import assert_stream_lifecycle, collect_sdk_response
+from molto.utils.test import (
+    assert_stream_lifecycle,
+    collect_sdk_response,
+    get_coordinator,
+    sdk_result,
+)
 from tests.core.test_interface import (
     PROTOCOLS,
     Protocol,
-    _coordinator,
     _matched_cassette_path,
     _read_cassette,
     _sse_records,
@@ -87,11 +90,9 @@ async def test_synthetic_incomplete_responses_preserve_sdk_text_usage_and_reason
         return Response(200, json=terminal)
 
     async with AsyncClient(transport=MockTransport(handler)) as http_client:
-        sdk = AsyncOpenAI(api_key="test-api-key", http_client=http_client)
-        reference = await sdk.responses.create(**expected_body)
+        reference = await sdk_result(http_client, "responses", expected_body)
         if upstream_stream:
-            async with reference:
-                reference_events = [event async for event in reference]
+            reference_events = reference
             assert reference_events[-1].type == "response.incomplete"
             reference = reference_events[-1].response
     assert reference.status == "incomplete"
@@ -107,7 +108,7 @@ async def test_synthetic_incomplete_responses_preserve_sdk_text_usage_and_reason
     )
     body["stream"] = stream
     async with AsyncClient(transport=MockTransport(handler)) as http_client:
-        actual = await _coordinator(Molto(http_client=http_client), downstream)(
+        actual = await get_coordinator(Molto(http_client=http_client), downstream)(
             body=body, endpoint="responses", api_key="test-api-key"
         )
         if stream:

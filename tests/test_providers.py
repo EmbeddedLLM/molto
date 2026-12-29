@@ -19,6 +19,7 @@ from molto.types.normalized import ModelResponseStreamEvent, NormalizedRequest
 from molto.upstream.anthropic import MessagesClient
 from molto.upstream.openai import OpenAIResponsesClient
 from molto.upstream.registry import LLM_CLIENTS
+from tests.destinations import VLLM_ORIGIN, base_url_for
 
 
 def test_registered_clients_declare_reasoning_classification() -> None:
@@ -127,7 +128,7 @@ def test_default_provider_is_separate_from_endpoint_selection() -> None:
 @pytest.mark.parametrize(
     ("provider", "base_url"),
     [
-        ("anthropic", "https://vllm.example"),
+        ("anthropic", VLLM_ORIGIN),
         ("vllm", "https://api.anthropic.com"),
     ],
 )
@@ -144,7 +145,7 @@ async def test_provider_selects_capabilities_independently_of_endpoint_and_base_
         request: NormalizedRequest,
     ) -> AsyncIterator[ModelResponseStreamEvent]:
         captured["capabilities"] = client._capabilities
-        captured["base_url"] = client._base_url
+        captured["base_url"] = client.base_url
 
         async def empty_stream() -> AsyncIterator[ModelResponseStreamEvent]:
             if False:
@@ -224,7 +225,7 @@ def test_required_api_key_names_a_secret_setting(client_type) -> None:
 async def test_vllm_sends_placeholder_instead_of_configured_keys(
     monkeypatch: pytest.MonkeyPatch, coordinator: str, endpoint: str
 ) -> None:
-    """Ensures vLLM never receives the configured OpenAI or Anthropic key on any protocol."""
+    """Ensures every vLLM protocol calls the given server without a configured provider key."""
     monkeypatch.setattr(ENV_CONFIG, "openai_api_key", SecretStr("configured-openai-key"))
     monkeypatch.setattr(ENV_CONFIG, "anthropic_api_key", SecretStr("configured-anthropic-key"))
     requests: list[httpx.Request] = []
@@ -241,10 +242,11 @@ async def test_vllm_sends_placeholder_instead_of_configured_keys(
                 body=_STREAMING_BODIES[coordinator],
                 endpoint=endpoint,
                 provider="vllm",
-                base_url="https://vllm.example/v1",
+                base_url=base_url_for("vllm", endpoint),
             )
 
     assert len(requests) == 1
+    assert str(requests[0].url) == f"{VLLM_ORIGIN}/v1/{endpoint}"
     headers = requests[0].headers
     credential = headers.get("x-api-key") or headers["authorization"].removeprefix("Bearer ")
     assert credential == DUMMY_KEY
@@ -265,6 +267,60 @@ _STREAMING_BODIES = {
         "stream": True,
     },
 }
+
+
+@pytest.mark.parametrize("endpoint", ["responses", "chat/completions", "messages"])
+@pytest.mark.parametrize("coordinator", ["responses", "chat_completions", "messages"])
+async def test_vllm_requires_base_url_on_every_conversational_route(
+    coordinator: str, endpoint: str
+) -> None:
+    """Ensures a vLLM call without `base_url` fails before HTTP on native and translated routes.
+
+    vLLM is self-hosted and has no default destination.
+    Its clients inherited the default of their protocol,
+    so the request went to `api.openai.com` or `api.anthropic.com`.
+    """
+
+    def reached_http(request: httpx.Request) -> httpx.Response:
+        pytest.fail(f"A vLLM call without base_url was sent to {request.url}")
+
+    async with Molto(
+        http_client=httpx.AsyncClient(transport=httpx.MockTransport(reached_http))
+    ) as molto:
+        with pytest.raises(ValueError, match="explicit base_url"):
+            await getattr(molto, coordinator)(
+                body=_STREAMING_BODIES[coordinator], endpoint=endpoint, provider="vllm"
+            )
+
+
+@pytest.mark.parametrize("selector", ["organization", "project"])
+@pytest.mark.parametrize(
+    ("method", "endpoint", "provider"),
+    [
+        ("responses", "responses", "fireworks"),
+        ("chat_completions", "chat/completions", "vllm"),
+        ("messages", "messages", None),
+        ("responses", "messages", "bedrock"),
+        ("embeddings", "embeddings", "infinity"),
+        ("embeddings", "cohere/embed", None),
+    ],
+)
+async def test_account_selection_requires_openai(method, endpoint, provider, selector):
+    """Ensure account selectors fail before HTTP on non-OpenAI routes, regardless of URL."""
+    body = _STREAMING_BODIES.get(method, {"model": "m", "input": "Hi"})
+    if endpoint == "cohere/embed":
+        body = {**body, "input_type": "search_query"}
+    transport = httpx.MockTransport(lambda _: pytest.fail("Account selection reached HTTP"))
+    async with Molto(http_client=httpx.AsyncClient(transport=transport)) as client:
+        with pytest.raises(ValueError, match="OpenAI"):
+            await getattr(client, method)(
+                body,
+                endpoint=endpoint,
+                provider=provider,
+                api_key="test-key",
+                base_url="https://api.openai.com/v1",
+                **{selector: "account-id"},
+            )
 
 
 @pytest.mark.parametrize("provider", [None, "openai"])

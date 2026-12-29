@@ -9,22 +9,14 @@ from dataclasses import dataclass
 from typing import Any, Literal, NoReturn
 
 from httpx import Response
-from openai import APIError, APIStatusError, AsyncStream, OpenAIError
-from openai import AuthenticationError as OpenAIAuthenticationError
-from openai import NotFoundError as OpenAINotFoundError
+from openai import APIError, APIStatusError, AsyncStream
 from openai._exceptions import _error_response
 from openai.types.responses import ResponseStreamEvent
 from pydantic import BaseModel, ValidationError
 
 from molto.providers import ClientCapabilities
 from molto.types.embeddings import EmbeddingVector
-from molto.types.exceptions import (
-    AuthenticationError,
-    ContextLengthExceededError,
-    ModelNotFoundError,
-    ResourceNotFoundError,
-    UnsupportedInput,
-)
+from molto.types.exceptions import ContextLengthExceededError, UnsupportedInput
 from molto.types.normalized import (
     AssistantInput,
     CacheBreakpoint,
@@ -70,7 +62,7 @@ from molto.types.openai_embeddings import (
     OpenAIEmbeddingsResponse,
 )
 from molto.types.openai_responses import OpenAIResponsesCreateRequest, OpenAIResponsesResponse
-from molto.upstream.base import BaseEmbeddingsClient, BaseLLMClient
+from molto.upstream.base import BaseEmbeddingsClient, BaseLLMClient, BaseOpenAISDKClient
 from molto.utils.web_search import (
     citation_from_responses,
     citation_to_responses,
@@ -401,7 +393,8 @@ class _ChatToolCallState:
 
 
 class ResponsesClient(
-    BaseLLMClient[OpenAIResponsesCreateRequest, ResponseStreamEvent, OpenAIResponsesResponse]
+    BaseOpenAISDKClient,
+    BaseLLMClient[OpenAIResponsesCreateRequest, ResponseStreamEvent, OpenAIResponsesResponse],
 ):
     """Shared Responses transport for native and normalized streaming paths.
 
@@ -428,7 +421,7 @@ class ResponsesClient(
             payload["user_location"] = {"type": "approximate", **tool.user_location.model_dump()}
         return payload
 
-    DEFAULT_BASE_URL = "https://api.openai.com/v1"
+    PATH = "/responses"
     REQUEST_MODEL = OpenAIResponsesCreateRequest
     THINKING = "summary"
 
@@ -881,63 +874,26 @@ class ResponsesClient(
 
     def _handle_error(self, error: Exception, *, response: Response | None = None) -> NoReturn:
         if (
-            isinstance(error, OpenAIError)
-            and not isinstance(error, APIError)
-            and str(error).startswith("Missing credentials.")
+            response is not None
+            and isinstance(error, APIError)
+            and not isinstance(error, APIStatusError)
+            and error.code == "context_length_exceeded"
         ):
-            raise AuthenticationError(
-                str(error),
-                response=None,
-                body=None,
-                request=self._make_authentication_request("responses"),
+            # The stream response and its redirect history still hold the API key.
+            # The verified OpenAI SDK versions provide the private _error_response
+            # helper to copy them using the credential-stripped request from the error.
+            raise ContextLengthExceededError(
+                error.message,
+                response=_error_response(response, error.request),
+                body=error.body,
             ) from error
-        if isinstance(error, APIStatusError):
-            # Specific error codes take precedence over broader SDK classes,
-            # which also recognize errors without a structured body.
-            if error.code == "context_length_exceeded":
-                raise ContextLengthExceededError(
-                    error.message,
-                    response=error.response,
-                    body=error.body,
-                ) from error
-            if error.code == "model_not_found":
-                raise ModelNotFoundError(
-                    error.message,
-                    response=error.response,
-                    body=error.body,
-                ) from error
-            if isinstance(error, OpenAIAuthenticationError):
-                raise AuthenticationError(
-                    error.message,
-                    response=error.response,
-                    body=error.body,
-                ) from error
-            if isinstance(error, OpenAINotFoundError):
-                raise ResourceNotFoundError(
-                    error.message,
-                    response=error.response,
-                    body=error.body,
-                ) from error
-        elif isinstance(error, APIError):
-            # SSE APIError has no response; native_events supplies the stream response.
-            if error.code == "context_length_exceeded" and response is not None:
-                # openai 3.x strips credential headers from a copy of the sent request
-                # and stores only that copy on `error.request`.
-                # The stream response still holds the sent request with the API key,
-                # including on any followed redirect, so the normalized error must not keep it.
-                # The SDK's private `_error_response` builds the stripped response copy
-                # that its own status errors carry; the verified openai window guarantees it.
-                raise ContextLengthExceededError(
-                    error.message,
-                    response=_error_response(response, error.request),
-                    body=error.body,
-                ) from error
-        raise error
+        super()._handle_error(error)
 
 
 class OpenAIResponsesClient(ResponsesClient):
     """OpenAI's own Responses API, which defines no reasoning `format`."""
 
+    DEFAULT_BASE_URL = "https://api.openai.com/v1"
     REQUIRED_API_KEY = "OPENAI_API_KEY"
 
     def _reasoning_part(self, item: Any) -> Thinking:
@@ -949,11 +905,12 @@ class OpenAIResponsesClient(ResponsesClient):
 
 
 class ChatCompletionsClient(
+    BaseOpenAISDKClient,
     BaseLLMClient[
         OpenAIChatCompletionsCreateRequest,
         OpenAIChatCompletionsStreamChunk,
         OpenAIChatCompletionsResponse,
-    ]
+    ],
 ):
     """Shared Chat Completions transport for native and normalized streaming paths.
 
@@ -967,7 +924,7 @@ class ChatCompletionsClient(
         """Translate one normalized function tool into a Chat Completions declaration."""
         return {"type": "function", "function": _function_tool_payload(tool)}
 
-    DEFAULT_BASE_URL = "https://api.openai.com/v1"
+    PATH = "/chat/completions"
     REQUEST_MODEL = OpenAIChatCompletionsCreateRequest
     # History nulls are wire values and are forwarded as sent. A provider whose
     # input endpoint rejects them, although its own SDK output carries them, opts in.
@@ -1619,52 +1576,11 @@ class ChatCompletionsClient(
             usage=usage,
         )
 
-    def _handle_error(self, error: Exception) -> NoReturn:
-        if (
-            isinstance(error, OpenAIError)
-            and not isinstance(error, APIError)
-            and str(error).startswith("Missing credentials.")
-        ):
-            # The OpenAI SDK raises a generic OpenAIError for missing credentials when SDK is used.
-            raise AuthenticationError(
-                str(error),
-                response=None,
-                body=None,
-                request=self._make_authentication_request("chat/completions"),
-            ) from error
-        if isinstance(error, APIStatusError):
-            # Specific error codes take precedence over broader SDK classes,
-            # which also recognize errors without a structured body.
-            if error.code == "context_length_exceeded":
-                raise ContextLengthExceededError(
-                    error.message,
-                    response=error.response,
-                    body=error.body,
-                ) from error
-            if error.code == "model_not_found":
-                raise ModelNotFoundError(
-                    error.message,
-                    response=error.response,
-                    body=error.body,
-                ) from error
-            if isinstance(error, OpenAIAuthenticationError):
-                raise AuthenticationError(
-                    error.message,
-                    response=error.response,
-                    body=error.body,
-                ) from error
-            if isinstance(error, OpenAINotFoundError):
-                raise ResourceNotFoundError(
-                    error.message,
-                    response=error.response,
-                    body=error.body,
-                ) from error
-        raise error
-
 
 class OpenAIChatCompletionsClient(ChatCompletionsClient):
     """OpenAI's own Chat Completions API, which defines no `extra_content`."""
 
+    DEFAULT_BASE_URL = "https://api.openai.com/v1"
     REQUIRED_API_KEY = "OPENAI_API_KEY"
 
     def _thought_state(self, extra_content: Any) -> tuple[bool, str | None]:
@@ -1682,13 +1598,13 @@ class EmbeddingsClient(BaseEmbeddingsClient):
     the SDK's omitted-encoding decoder and native response models.
     """
 
-    DEFAULT_BASE_URL = "https://api.openai.com/v1"
     REQUEST_MODEL = OpenAIEmbeddingsCreateRequest
     PATH = "/embeddings"
 
     async def native_response(self, body: dict[str, Any]) -> OpenAIEmbeddingsResponse:
         try:
-            response = await self._sdk_client().embeddings.create(**self._request_kwargs(body))
+            sdk_client = self._make_sdk_client()
+            response = await sdk_client.embeddings.create(**self._request_kwargs(body))
         except Exception as error:
             self._handle_error(error)
         # Native passthrough does not validate the request, and `extra_body` may replace
@@ -1705,4 +1621,5 @@ class EmbeddingsClient(BaseEmbeddingsClient):
 class OpenAIEmbeddingsClient(EmbeddingsClient):
     """OpenAI's own Embeddings API."""
 
+    DEFAULT_BASE_URL = "https://api.openai.com/v1"
     REQUIRED_API_KEY = "OPENAI_API_KEY"

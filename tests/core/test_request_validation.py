@@ -6,13 +6,11 @@ from typing import Any
 
 import pytest
 from anthropic import NOT_GIVEN as ANTHROPIC_NOT_GIVEN
-from anthropic import AsyncAnthropic
 from anthropic import BadRequestError as AnthropicBadRequestError
 from anthropic import omit as anthropic_omit
 from anthropic.types import TextBlock
-from httpx import AsyncClient, Request
+from httpx import Request
 from openai import NOT_GIVEN as OPENAI_NOT_GIVEN
-from openai import AsyncOpenAI
 from openai import BadRequestError as OpenAIBadRequestError
 from openai import omit as openai_omit
 from openai.types.shared import Reasoning
@@ -26,13 +24,17 @@ from molto.types.openai_chat_completions import OpenAIChatCompletionsCreateReque
 from molto.types.openai_responses import OpenAIResponsesCreateRequest
 from molto.upstream.anthropic import AnthropicMessagesClient
 from molto.upstream.openai import OpenAIChatCompletionsClient, OpenAIResponsesClient
-from molto.utils.test import assert_stream_lifecycle, collect_sdk_response
+from molto.utils.test import (
+    assert_stream_lifecycle,
+    collect_sdk_response,
+    get_coordinator,
+    sdk_result,
+)
 from tests.core.test_interface import (
     PROTOCOLS,
     ROUTES,
     Protocol,
     _assert_matched_response,
-    _coordinator,
     _get_http_client,
     _matched_cassette_path,
     _read_cassette,
@@ -51,30 +53,11 @@ def _first_message(body: dict[str, Any], protocol: Protocol) -> dict[str, Any]:
     return body["input" if protocol == "responses" else "messages"][0]
 
 
-async def _sdk_result(
-    http_client: AsyncClient,
-    protocol: Protocol,
-    body: dict[str, Any],
-    *,
-    extra_body: dict[str, Any] | None = None,
-):
-    if protocol == "messages":
-        create = AsyncAnthropic(api_key="test-api-key", http_client=http_client).messages.create
-    else:
-        sdk = AsyncOpenAI(api_key="test-api-key", http_client=http_client)
-        create = sdk.responses.create if protocol == "responses" else sdk.chat.completions.create
-    result = await create(**body, extra_body=extra_body)
-    if body.get("stream"):
-        async with result:
-            return [event async for event in result]
-    return result
-
-
 async def _assert_text_response_parity(result, protocol: Protocol, mode: str) -> None:
     reference_path = _matched_cassette_path("simple_text", "responses", f"{mode}-00.yaml")
     reference_body = _read_cassette(reference_path)["request"]["body"]
     async with _get_http_client([reference_path]) as http_client:
-        reference = await _sdk_result(http_client, "responses", reference_body)
+        reference = await sdk_result(http_client, "responses", reference_body)
         if mode == "stream":
             reference = collect_sdk_response("responses", reference)
     _assert_matched_response(result, protocol, reference)
@@ -129,13 +112,13 @@ async def test_native_requests_preserve_provider_fields_and_sdk_parity(
     # Synthetic requests replay OpenAI/Anthropic responses to test forwarding,
     # not live provider acceptance. Hosted Chat clients use the cassette URL.
     async with _get_http_client([path], protocol, expected_body=expected) as http_client:
-        reference = await _sdk_result(
+        reference = await sdk_result(
             http_client, protocol, sdk_body, extra_body={**extensions, **overrides}
         )
     async with _get_http_client(
         [path], protocol, expected_body=expected, requests=requests
     ) as http_client:
-        result = await _coordinator(Molto(http_client=http_client), protocol)(
+        result = await get_coordinator(Molto(http_client=http_client), protocol)(
             body=body,
             endpoint=protocol,
             provider=provider,
@@ -188,13 +171,13 @@ async def test_native_non_boolean_stream_preserves_provider_error(
     # without claiming live acceptance of the modified stream value.
     async with _get_http_client([path], protocol, expected_body=body) as http_client:
         with pytest.raises(error_type) as reference:
-            await _sdk_result(http_client, protocol, body)
+            await sdk_result(http_client, protocol, body)
     requests: list[Request] = []
     async with _get_http_client(
         [path], protocol, expected_body=body, requests=requests
     ) as http_client:
         with pytest.raises(error_type) as actual:
-            await _coordinator(Molto(http_client=http_client), protocol)(
+            await get_coordinator(Molto(http_client=http_client), protocol)(
                 body=body, api_key="test-api-key"
             )
     assert len(requests) == 1
@@ -213,9 +196,9 @@ async def test_native_molto_models_omit_null_parameters(protocol: Protocol, stre
     request = _REQUEST_MODELS[protocol].model_validate({**expected, "temperature": None})
     original = request.model_copy(deep=True)
     async with _get_http_client([path], protocol, expected_body=expected) as http_client:
-        reference = await _sdk_result(http_client, protocol, expected)
+        reference = await sdk_result(http_client, protocol, expected)
     async with _get_http_client([path], protocol, expected_body=expected) as http_client:
-        result = await _coordinator(Molto(http_client=http_client), protocol)(
+        result = await get_coordinator(Molto(http_client=http_client), protocol)(
             body=request, endpoint=protocol, api_key="test-api-key"
         )
         if stream:
@@ -246,9 +229,9 @@ async def test_native_nested_sdk_models_preserve_sdk_serialization(protocol: Pro
         message["content"] = [TextBlock(**part) for part in message["content"]]
     original = deepcopy(body)
     async with _get_http_client([path], protocol, expected_body=expected) as http_client:
-        reference = await _sdk_result(http_client, protocol, body)
+        reference = await sdk_result(http_client, protocol, body)
     async with _get_http_client([path], protocol, expected_body=expected) as http_client:
-        result = await _coordinator(Molto(http_client=http_client), protocol)(
+        result = await get_coordinator(Molto(http_client=http_client), protocol)(
             body=body, endpoint=protocol, api_key="test-api-key"
         )
         events = [event async for event in result]
@@ -268,7 +251,7 @@ async def test_translated_requests_reject_unknown_top_level_fields(
     requests: list[Request] = []
     async with _get_http_client([], requests=requests) as http_client:
         with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
-            await _coordinator(Molto(http_client=http_client), downstream)(
+            await get_coordinator(Molto(http_client=http_client), downstream)(
                 body=body, endpoint=upstream, api_key="test-api-key"
             )
     assert not requests
@@ -366,7 +349,7 @@ async def test_coordinators_reject_caller_defined_models(
     requests: list[Request] = []
     async with _get_http_client([], requests=requests) as http_client:
         with pytest.raises(TypeError, match=_REQUEST_MODELS[downstream].__name__):
-            await _coordinator(Molto(http_client=http_client), downstream)(
+            await get_coordinator(Molto(http_client=http_client), downstream)(
                 body=request, endpoint=upstream, api_key="test-api-key"
             )
     assert not requests
@@ -382,7 +365,7 @@ async def test_translated_molto_model_inputs_retain_sdk_parity(
     body = deepcopy(_read_cassette(path)["request"]["body"])
     request = _REQUEST_MODELS[downstream].model_validate({**body, "stream": False})
     async with _get_http_client([upstream_path], upstream, translated=True) as http_client:
-        result = await _coordinator(Molto(http_client=http_client), downstream)(
+        result = await get_coordinator(Molto(http_client=http_client), downstream)(
             body=request, endpoint=upstream, api_key="test-api-key"
         )
     await _assert_text_response_parity(result, downstream, "stream")
@@ -397,7 +380,7 @@ async def test_native_messages_preserve_local_sdk_argument_errors(max_tokens):
     requests: list[Request] = []
     async with _get_http_client([], requests=requests) as http_client:
         with pytest.raises(TypeError) as reference:
-            await _sdk_result(http_client, "messages", body)
+            await sdk_result(http_client, "messages", body)
         with pytest.raises(TypeError) as actual:
             await Molto(http_client=http_client).messages(body=body, api_key="test-api-key")
     assert str(actual.value) == str(reference.value)
@@ -417,9 +400,9 @@ async def test_native_requests_preserve_sdk_omission_markers(protocol: Protocol,
     )
     body = {**expected, "temperature": markers[marker]}
     async with _get_http_client([path], protocol, expected_body=expected) as http_client:
-        reference = await _sdk_result(http_client, protocol, body)
+        reference = await sdk_result(http_client, protocol, body)
     async with _get_http_client([path], protocol, expected_body=expected) as http_client:
-        stream = await _coordinator(Molto(http_client=http_client), protocol)(
+        stream = await get_coordinator(Molto(http_client=http_client), protocol)(
             body=body, api_key="test-api-key"
         )
         async with stream:
@@ -440,9 +423,9 @@ async def test_native_requests_preserve_iterable_history(protocol: Protocol):
         item["content"] = iter(item["content"])
     body[history_key] = iter(body[history_key])
     async with _get_http_client([path], protocol, expected_body=expected) as http_client:
-        reference = await _sdk_result(http_client, protocol, expected)
+        reference = await sdk_result(http_client, protocol, expected)
     async with _get_http_client([path], protocol, expected_body=expected) as http_client:
-        stream = await _coordinator(Molto(http_client=http_client), protocol)(
+        stream = await get_coordinator(Molto(http_client=http_client), protocol)(
             body=body, api_key="test-api-key"
         )
         async with stream:
@@ -464,7 +447,7 @@ async def test_native_requests_reject_nested_caller_models(protocol: Protocol) -
     requests: list[Request] = []
     async with _get_http_client([], requests=requests) as http_client:
         with pytest.raises(TypeError, match="Serialize caller-defined Pydantic models"):
-            await _coordinator(Molto(http_client=http_client), protocol)(
+            await get_coordinator(Molto(http_client=http_client), protocol)(
                 body=body, api_key="test-api-key"
             )
     assert not requests

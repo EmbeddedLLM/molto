@@ -15,6 +15,7 @@ import httpx
 
 from molto import Molto
 from molto.providers import LLMEndpoint, LLMProvider
+from molto.upstream.registry import LLM_CLIENTS
 from molto.utils.test import collect_sdk_response
 
 PROTOCOLS = get_args(LLMEndpoint)
@@ -256,6 +257,9 @@ def main(argv=None):
             parser.error(
                 "--extra-body cannot override smoke inputs, tools, modes, or token limits"
             )
+    client_type = LLM_CLIENTS.get((args.provider, args.upstream))
+    if client_type and not (args.base_url or client_type.DEFAULT_BASE_URL):
+        parser.error(f"--base-url is required for {args.provider}")
     return asyncio.run(run(args))
 
 

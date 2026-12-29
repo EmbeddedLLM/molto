@@ -1,6 +1,6 @@
 # Errors
 
-Upstream clients normalize recognized SDK failures as `APIException`; downstream adapters project them into their SDK namespace. Native and translated routes use the same cause chain:
+For conversational requests, Molto translates recognized upstream SDK errors into exceptions from the SDK for the API you called. Native and translated routes use the same cause chain.
 
 ```text
 downstream SDK exception
@@ -8,19 +8,25 @@ downstream SDK exception
     caused by original upstream SDK exception
 ```
 
-Inspect `error.__cause__` for the portable error category. Unknown errors pass through unchanged.
+For example, suppose Anthropic rejects the API key with HTTP `401` when you run `await molto.responses(body, endpoint="messages")`. You catch `openai.AuthenticationError` because you called the OpenAI Responses API.
 
-Native routes leave request validation to the SDK and provider. Invalid arguments may therefore raise a local SDK error before HTTP, such as Anthropic's `TypeError` for missing or null `max_tokens`. These failures are not converted to Pydantic `ValidationError` or synthesized HTTP errors.
+```text
+openai.AuthenticationError
+    caused by molto.types.exceptions.AuthenticationError
+    caused by anthropic.AuthenticationError
+```
+
+If you catch the exception as `error`, `error.__cause__` is Molto's normalized error and `error.__cause__.__cause__` is the original Anthropic exception. Unknown errors pass through unchanged.
+
+Native routes check credentials before calling the SDK. With a key present, the SDK and provider validate the request. Invalid arguments may therefore raise a local SDK error before HTTP, such as Anthropic's `TypeError` for missing or null `max_tokens`. These failures are not converted to Pydantic `ValidationError` or synthesized HTTP errors.
 
 ## Recognition rules
 
-Recognition uses error codes and SDK classes (`isinstance`, including subclasses), without checking HTTP status codes. Specific OpenAI error codes take precedence over broader SDK class fallbacks. Anthropic's generic error types do not distinguish context overflow or missing models, so those categories retain their message checks and precede broader SDK class fallbacks. Cohere and VoyageAI embedding errors, and VoyageAI, vLLM, and Infinity rerank errors, have no `context_length_exceeded` code. For these providers, an `openai.APIStatusError` of any status is a context overflow when its error body contains a phrase from the provider's recorded message. The body is searched instead of the SDK message, because openai 3.x builds the message only from an `error.message` or top-level `message` field, while Voyage AI sends `detail` and Infinity sends a string `error`. Local missing-credential errors also require message checks because their SDK classes are generic.
+Recognition uses error codes and SDK classes (`isinstance`, including subclasses), without checking HTTP status codes. Specific OpenAI error codes take precedence over broader SDK class fallbacks. Anthropic's generic error types do not distinguish context overflow or missing models, so those categories retain their message checks and precede broader SDK class fallbacks. Cohere and VoyageAI embedding errors, and VoyageAI, vLLM, and Infinity rerank errors, have no `context_length_exceeded` code. For these providers, an `openai.APIStatusError` of any status is a context overflow when its error body contains a phrase from the provider's recorded message. The body is searched instead of the SDK message, because openai 3.x builds the message only from an `error.message` or top-level `message` field, while Voyage AI sends `detail` and Infinity sends a string `error`.
 
 | Normalized exception | Upstream protocol | Upstream SDK exception | Recognition rule |
 | --- | --- | --- | --- |
 | `AuthenticationError` | all | protocol `AuthenticationError` | SDK class |
-| `AuthenticationError` | OpenAI Responses and Chat Completions | `openai.OpenAIError`, excluding `openai.APIError` | message starts with `Missing credentials.` |
-| `AuthenticationError` | Anthropic Messages | `TypeError`, including subclasses | message starts with `"Could not resolve authentication method.` |
 | `ContextLengthExceededError` | OpenAI Responses and Chat Completions | `openai.APIStatusError` | `code == "context_length_exceeded"` |
 | `ContextLengthExceededError` | OpenAI Responses | `openai.APIError` excluding `APIStatusError` | `code == "context_length_exceeded"`, with the stream response supplied for preservation |
 | `ContextLengthExceededError` | Anthropic Messages | `anthropic.BadRequestError` | SDK error message containing `prompt is too long:` |
@@ -57,9 +63,14 @@ To retain the stream response, `native_events()` passes `stream.response` to `_h
 
 ## Missing SDK credentials
 
-Molto deliberately raises the downstream SDK's `AuthenticationError` instead of the native SDK's local `OpenAIError` or `TypeError`, on every route. The SDK constructor requires HTTP metadata, so the error carries a synthetic `401` response and an unsent `POST` request targeting the effective upstream URL. The original message is preserved; the body and normalized cause's response remain `None`. Only this credential discrepancy synthesizes request/response metadata; no HTTP call occurs.
+Molto checks the resolved API key before constructing the SDK client. If the key is empty, Molto raises its own `AuthenticationError` and the downstream adapter converts it to the caller's SDK exception. No HTTP call occurs, even if the environment supplies `OPENAI_ADMIN_KEY` or authentication headers through `ANTHROPIC_CUSTOM_HEADERS`.
 
-The upstream client constructs the intended request using its effective base URL and endpoint, preserving SDK path-prefix and trailing-slash behavior. The adapter wraps it in the synthetic response.
+- For a hosted provider, the message names the provider's credential setting. For example, Bedrock reports `Missing credentials. Set AWS_BEARER_TOKEN_BEDROCK or pass api_key.`
+- For a self-hosted route, omitting the key selects the non-secret placeholder. Passing `api_key=""` explicitly raises `Missing credentials. Pass api_key.`
+
+Catch `openai.AuthenticationError` for Responses, Chat Completions, embeddings, and rerank, or `anthropic.AuthenticationError` for Messages. This also applies to calls routed through Bedrock Messages. The exception carries a synthetic `401` response and an unsent `POST` request targeting the effective upstream URL, preserving the base path and trailing slashes.
+
+`error.__cause__` is `molto.types.exceptions.AuthenticationError` with no response or body. Molto constructs `error.__cause__.__cause__` locally using the upstream SDK's base error type, `anthropic.AnthropicError` for Messages or `openai.OpenAIError` for all other routes. This innermost exception has no traceback because Molto never raises it separately. All three exceptions carry the same message.
 
 ## Embeddings
 

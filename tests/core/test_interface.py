@@ -6,11 +6,8 @@ from pathlib import Path
 from typing import Any, Literal, cast
 
 import pytest
-from anthropic import AsyncAnthropic
-from anthropic import AsyncStream as AnthropicAsyncStream
 from anthropic import BadRequestError as AnthropicBadRequestError
 from httpx import AsyncClient, MockTransport, Request, Response
-from openai import AsyncOpenAI, AsyncStream
 from openai import BadRequestError as OpenAIBadRequestError
 from pydantic import BaseModel, ValidationError
 
@@ -29,9 +26,11 @@ from molto.utils.test import (
     assert_contains_expected,
     assert_responses_stream_invariants,
     collect_sdk_response,
+    get_coordinator,
     reconstructable_anthropic_event,
     reconstructable_chat_completions_chunks,
     reconstructable_responses_event,
+    sdk_result,
 )
 from tests.cassette_discovery import (
     MATCHED_CONVERSATIONS,
@@ -44,6 +43,7 @@ from tests.cassette_discovery import (
     route_cases,
     select_conversation,
 )
+from tests.destinations import VLLM_ORIGIN, base_url_for
 
 CASSETTE_DIR = Path(__file__).parents[1] / "cassettes" / "conversational"
 MATCHED_CASSETTE_DIR = CASSETTE_DIR / "matched"
@@ -176,6 +176,7 @@ def _get_http_client(
     cassette_paths: list[Path],
     upstream: Protocol = "responses",
     *,
+    provider: LLMProvider | None = None,
     translated: bool = False,
     expected_body: dict[str, Any] | None = None,
     expected_extra_body: dict[str, Any] | None = None,
@@ -195,9 +196,12 @@ def _get_http_client(
         request_body = json_loads(request.content)
         try:
             assert request.method == cassette["request"]["method"]
-            origin = (
-                "https://api.anthropic.com" if upstream == "messages" else "https://api.openai.com"
-            )
+            if provider == "vllm":
+                origin = VLLM_ORIGIN
+            elif upstream == "messages":
+                origin = "https://api.anthropic.com"
+            else:
+                origin = "https://api.openai.com"
             assert str(request.url) == f"{origin}{cassette['request']['path']}"
             assert request.url.path == cassette["request"]["path"]
             expected = expected_body
@@ -652,7 +656,13 @@ async def test_transport_options_and_response_headers(
     upstream: Protocol,
     stream: bool,
 ):
+    """Ensure translated OpenAI calls use explicit account IDs and raw headers stay filtered."""
     translated = downstream != upstream
+    account = (
+        {"organization": "org-selected", "project": "proj-selected"}
+        if translated and upstream != "messages"
+        else {}
+    )
     mode = "stream" if stream or translated else "non_stream"
     variant = f"{mode}-00.yaml"
     downstream_path = _matched_cassette_path("simple_text", downstream, variant)
@@ -667,6 +677,7 @@ async def test_transport_options_and_response_headers(
         "Content-Length": "1",
         "Host": "client-facing.example",
         "OpenAI-Organization": "client-facing-organization",
+        "oPeNaI-pRoJeCt": "client-facing-project",
         "Proxy-Authorization": "Bearer client-facing-proxy-key",
         "Transfer-Encoding": "chunked",
         "X-Api-Key": "client-facing-api-key",
@@ -687,11 +698,7 @@ async def test_transport_options_and_response_headers(
         },
     ) as http_client:
         client = Molto(http_client=http_client)
-        coordinator = {
-            "responses": client.responses,
-            "chat/completions": client.chat_completions,
-            "messages": client.messages,
-        }[downstream]
+        coordinator = get_coordinator(client, downstream)
         request_body = deepcopy(_read_cassette(downstream_path)["request"]["body"])
         if translated and not stream:
             request_body["stream"] = False
@@ -702,6 +709,7 @@ async def test_transport_options_and_response_headers(
             api_key="test-api-key",
             extra_body=extra_body,
             extra_headers=extra_headers,
+            **account,
         )
 
         if stream:
@@ -717,7 +725,8 @@ async def test_transport_options_and_response_headers(
     assert upstream_request.headers["accept"] != "client-facing/type"
     assert upstream_request.headers["accept-encoding"] != "client-facing-encoding"
     assert upstream_request.headers.get("connection") != "close, x-connection-specific"
-    assert "openai-organization" not in upstream_request.headers
+    assert upstream_request.headers.get("openai-organization") == account.get("organization")
+    assert upstream_request.headers.get("openai-project") == account.get("project")
     assert "proxy-authorization" not in upstream_request.headers
     assert "transfer-encoding" not in upstream_request.headers
     assert "x-connection-specific" not in upstream_request.headers
@@ -730,6 +739,32 @@ async def test_transport_options_and_response_headers(
     else:
         assert upstream_request.headers["authorization"] == "Bearer test-api-key"
         assert "x-api-key" not in upstream_request.headers
+
+
+@pytest.mark.parametrize("protocol", ["responses", "chat/completions"])
+@pytest.mark.parametrize("stream", [False, True])
+async def test_openai_account_selection_is_request_scoped(protocol, stream, monkeypatch):
+    """Ensure each selector is independent and preserves native SDK response and event parity."""
+    monkeypatch.setenv("OPENAI_ORG_ID", "ambient-org")
+    monkeypatch.setenv("OPENAI_PROJECT_ID", "ambient-project")
+    mode = "stream" if stream else "non_stream"
+    path = _matched_cassette_path("simple_text", protocol, f"{mode}-00.yaml")
+    body = _read_cassette(path)["request"]["body"]
+    async with _get_http_client([path], protocol) as transport:
+        expected = await sdk_result(transport, protocol, body)
+
+    requests: list[Request] = []
+    accounts = [{"organization": "org-selected"}, {"project": "proj-selected"}, {}]
+    async with _get_http_client([path] * len(accounts), protocol, requests=requests) as transport:
+        coordinator = get_coordinator(Molto(http_client=transport), protocol)
+        for account in accounts:
+            result = await coordinator(body, api_key="test-key", **account)
+            actual = [event async for event in result] if stream else result
+            assert actual == expected
+
+    for request, account in zip(requests, accounts, strict=True):
+        assert request.headers.get("openai-organization") == account.get("organization")
+        assert request.headers.get("openai-project") == account.get("project")
 
 
 @pytest.mark.parametrize("upstream", ["chat/completions", "messages"])
@@ -781,40 +816,18 @@ async def _assert_native_stream_matches_provider_sdk(cassette_path: Path, protoc
     request_body = deepcopy(cassette["request"]["body"])
 
     async with _get_http_client([cassette_path], protocol) as http_client:
-        if protocol == "messages":
-            sdk_client = AsyncAnthropic(
-                api_key="test-api-key",
-                base_url="https://api.anthropic.com",
-                http_client=http_client,
-            )
-            sdk_stream = await sdk_client.messages.create(**request_body)
-            assert isinstance(sdk_stream, AnthropicAsyncStream)
-        else:
-            sdk_client = AsyncOpenAI(
-                api_key="test-api-key",
-                base_url="https://api.openai.com/v1",
-                http_client=http_client,
-            )
-            if protocol == "responses":
-                sdk_stream = await sdk_client.responses.create(**request_body)
-            else:
-                sdk_stream = await sdk_client.chat.completions.create(**request_body)
-            assert isinstance(sdk_stream, AsyncStream)
-        async with sdk_stream:
-            sdk_events = [event async for event in sdk_stream]
+        sdk_events = await sdk_result(http_client, protocol, request_body)
 
-    async with _get_http_client([cassette_path], protocol) as http_client:
+    provider = _provider_from_cassette_path(cassette_path)
+    async with _get_http_client([cassette_path], protocol, provider=provider) as http_client:
         client = Molto(http_client=http_client)
-        coordinator = {
-            "responses": client.responses,
-            "chat/completions": client.chat_completions,
-            "messages": client.messages,
-        }[protocol]
+        coordinator = get_coordinator(client, protocol)
         molto_stream = await coordinator(
             body=request_body,
             endpoint=protocol,
-            provider=_provider_from_cassette_path(cassette_path),
+            provider=provider,
             api_key="test-api-key",
+            base_url=base_url_for(provider, protocol),
         )
         molto_events = [event async for event in molto_stream]
 
@@ -833,46 +846,24 @@ async def test_native_non_streaming_responses_match_provider_sdk(conversation: C
         deepcopy(_read_cassette(cassette_path)["request"]["body"])
         for cassette_path in cassette_paths
     ]
-    sdk_responses = []
-
     async with _get_http_client(cassette_paths, protocol) as http_client:
-        if protocol == "messages":
-            sdk_client = AsyncAnthropic(
-                api_key="test-api-key",
-                base_url="https://api.anthropic.com",
-                http_client=http_client,
-            )
-            for request_body in request_bodies:
-                sdk_response = await sdk_client.messages.create(**request_body)
-                assert not isinstance(sdk_response, AnthropicAsyncStream)
-                sdk_responses.append(sdk_response)
-        else:
-            sdk_client = AsyncOpenAI(
-                api_key="test-api-key",
-                base_url="https://api.openai.com/v1",
-                http_client=http_client,
-            )
-            for request_body in request_bodies:
-                if protocol == "responses":
-                    sdk_response = await sdk_client.responses.create(**request_body)
-                else:
-                    sdk_response = await sdk_client.chat.completions.create(**request_body)
-                assert not isinstance(sdk_response, AsyncStream)
-                sdk_responses.append(sdk_response)
+        sdk_responses = [
+            await sdk_result(http_client, protocol, request_body)
+            for request_body in request_bodies
+        ]
 
-    async with _get_http_client(cassette_paths, protocol) as http_client:
+    async with _get_http_client(
+        cassette_paths, protocol, provider=conversation.provider
+    ) as http_client:
         client = Molto(http_client=http_client)
-        coordinator = {
-            "responses": client.responses,
-            "chat/completions": client.chat_completions,
-            "messages": client.messages,
-        }[protocol]
+        coordinator = get_coordinator(client, protocol)
         molto_responses = [
             await coordinator(
                 body=request_body,
                 endpoint=protocol,
                 provider=conversation.provider,
                 api_key="test-api-key",
+                base_url=base_url_for(conversation.provider, protocol),
             )
             for request_body in request_bodies
         ]
@@ -928,7 +919,7 @@ async def _native_result(
     cassette_path = conversation.paths[turn]
     body = deepcopy(_read_cassette(cassette_path)["request"]["body"])
     async with _get_http_client([cassette_path], protocol) as http_client:
-        coordinator = _coordinator(Molto(http_client=http_client), protocol)
+        coordinator = get_coordinator(Molto(http_client=http_client), protocol)
         result = await coordinator(
             body=body,
             endpoint=protocol,
@@ -1394,10 +1385,9 @@ async def test_native_incomplete_responses_preserve_text_and_usage(stream: bool)
     )
     body = deepcopy(_read_cassette(cassette_path)["request"]["body"])
     async with _get_http_client([cassette_path]) as http_client:
-        sdk = AsyncOpenAI(api_key="test-api-key", http_client=http_client)
-        expected = await sdk.responses.create(**body)
+        expected = await sdk_result(http_client, "responses", body)
         if stream:
-            expected_events = [event async for event in expected]
+            expected_events = expected
             assert expected_events[-1].type == "response.incomplete"
             expected = expected_events[-1].response
 
@@ -1476,7 +1466,7 @@ async def test_translated_upstream_stream_without_terminal_event_raises(
 
     async with _get_http_client([truncated_path], upstream, translated=True) as http_client:
         with pytest.raises(ValueError) as error:
-            result = await _coordinator(Molto(http_client=http_client), downstream)(
+            result = await get_coordinator(Molto(http_client=http_client), downstream)(
                 body=body,
                 endpoint=upstream,
                 provider=_provider_from_cassette_path(recorded_path),
@@ -1496,8 +1486,7 @@ async def test_incomplete_responses_translate_to_chat_with_text_and_usage(stream
     cassette_path = CASSETTE_DIR / "errors/incomplete_response" / "openai-responses-stream-00.yaml"
     recorded_body = deepcopy(_read_cassette(cassette_path)["request"]["body"])
     async with _get_http_client([cassette_path]) as http_client:
-        sdk = AsyncOpenAI(api_key="test-api-key", http_client=http_client)
-        expected_events = [event async for event in await sdk.responses.create(**recorded_body)]
+        expected_events = await sdk_result(http_client, "responses", recorded_body)
     assert expected_events[-1].type == "response.incomplete"
     expected = expected_events[-1].response
     assert expected.output_text and expected.usage.output_tokens > 0
@@ -1706,11 +1695,7 @@ async def _assert_matched_non_stream(
         requests=requests,
     ) as http_client:
         client = Molto(http_client=http_client)
-        coordinator = {
-            "responses": client.responses,
-            "chat/completions": client.chat_completions,
-            "messages": client.messages,
-        }[downstream]
+        coordinator = get_coordinator(client, downstream)
         history = None
         for downstream_path, reference_path in zip(
             case.downstream.paths, case.reference.paths, strict=True
@@ -1747,20 +1732,19 @@ async def test_responses_native_stream_preserves_omitted_cache_write_tokens():
     # This matched fixture exercises compatibility, but has no faithful provider
     # original establishing the omission's provenance.
     async with _get_http_client([cassette_path], "responses") as http_client:
-        sdk = AsyncOpenAI(api_key="test-api-key", http_client=http_client)
-        async with await sdk.responses.create(**request_body) as sdk_stream:
-            sdk_events = [event async for event in sdk_stream]
+        sdk_events = await sdk_result(http_client, "responses", request_body)
     sdk_completed = next(event for event in sdk_events if event.type == "response.completed")
     assert sdk_completed.response.usage.input_tokens_details.cache_write_tokens is None
     expected = [event.model_dump(mode="json", exclude_unset=True) for event in sdk_events]
 
-    async with _get_http_client([cassette_path], "responses") as http_client:
+    async with _get_http_client([cassette_path], "responses", provider="vllm") as http_client:
         client = Molto(http_client=http_client)
         stream = await client.responses(
             body=request_body,
             endpoint="responses",
             provider="vllm",
             api_key="test-api-key",
+            base_url=base_url_for("vllm", "responses"),
         )
         events = [event async for event in stream]
 
@@ -1791,11 +1775,12 @@ async def _assert_stream_events(
     async with _get_http_client(
         [upstream_path for _, upstream_path in cassette_path_pairs],
         upstream,
+        provider=provider,
         translated=downstream != upstream,
         continued=continued,
         requests=requests,
     ) as http_client:
-        client = Molto(http_client=http_client)
+        coordinator = get_coordinator(Molto(http_client=http_client), downstream)
         history = None
         for downstream_path, upstream_path in cassette_path_pairs:
             cassette = _read_cassette(downstream_path)
@@ -1809,16 +1794,12 @@ async def _assert_stream_events(
                 if continued
                 else deepcopy(cassette["request"]["body"])
             )
-            coordinator = {
-                "responses": client.responses,
-                "chat/completions": client.chat_completions,
-                "messages": client.messages,
-            }[downstream]
             response = await coordinator(
                 body=request_body,
                 endpoint=upstream,
                 provider=provider,
                 api_key="test-api-key",
+                base_url=base_url_for(provider, upstream),
                 # The recorded vLLM server used the older Chat spelling.
                 chat_reasoning_field="reasoning_content" if scenario == "reasoning_raw" else None,
             )
@@ -2400,6 +2381,7 @@ async def test_chat_rejects_unrepresentable_assistant_part_order(content, match)
                 endpoint="chat/completions",
                 provider="vllm",
                 api_key="test-api-key",
+                base_url=base_url_for("vllm", "chat/completions"),
             )
 
 
@@ -2706,11 +2688,7 @@ async def test_error_matched(case: RouteCase, turn: int):
         translated=downstream != upstream,
     ) as http_client:
         client = Molto(http_client=http_client)
-        coordinator = {
-            "responses": client.responses,
-            "chat/completions": client.chat_completions,
-            "messages": client.messages,
-        }[downstream]
+        coordinator = get_coordinator(client, downstream)
         with pytest.raises(error_type) as exc_info:
             await coordinator(
                 body=deepcopy(downstream_cassette["request"]["body"]),
@@ -2939,14 +2917,6 @@ _OPENAI_PROMPT_CACHE: dict[str, Any] = {
 _MESSAGES_PROMPT_CACHE: dict[str, Any] = {"cache_control": {"type": "ephemeral"}}
 
 
-def _coordinator(client: Molto, protocol: Protocol):
-    return {
-        "responses": client.responses,
-        "chat/completions": client.chat_completions,
-        "messages": client.messages,
-    }[protocol]
-
-
 def _simple_text_cassette(protocol: Protocol) -> Path:
     return _matched_cassette_path("simple_text", protocol, "stream-00.yaml")
 
@@ -2972,18 +2942,21 @@ async def _assert_request_parity(
     expected_body = deepcopy(_read_cassette(upstream_path)["request"]["body"]) | expected_additions
     if downstream == upstream:
         expected_body["stream"] = stream
+    provider = provider or _provider_from_cassette_path(upstream_path)
 
     async with _get_http_client(
         [upstream_path],
         upstream,
+        provider=provider,
         translated=downstream != upstream,
         expected_body=expected_body,
     ) as http_client:
-        result = await _coordinator(Molto(http_client=http_client), downstream)(
+        result = await get_coordinator(Molto(http_client=http_client), downstream)(
             body=body,
             endpoint=upstream,
-            provider=provider or _provider_from_cassette_path(upstream_path),
+            provider=provider,
             api_key="test-api-key",
+            base_url=base_url_for(provider, upstream),
         )
         if stream:
             events = [event async for event in result]
@@ -3001,18 +2974,7 @@ async def _assert_request_parity(
     # Reuse the recorded response without rewriting fixtures: these tests exercise
     # request projection and stream fidelity, not the provider's acceptance of the modified input.
     async with _get_http_client([downstream_path], downstream, expected_body=body) as http_client:
-        if downstream == "messages":
-            sdk_stream = await AsyncAnthropic(
-                api_key="test-api-key", http_client=http_client
-            ).messages.create(**body)
-        else:
-            sdk_client = AsyncOpenAI(api_key="test-api-key", http_client=http_client)
-            if downstream == "responses":
-                sdk_stream = await sdk_client.responses.create(**body)
-            else:
-                sdk_stream = await sdk_client.chat.completions.create(**body)
-        async with sdk_stream:
-            sdk_events = [event async for event in sdk_stream]
+        sdk_events = await sdk_result(http_client, downstream, body)
 
     if downstream == upstream:
         assert [type(event) for event in events] == [type(event) for event in sdk_events]
@@ -3100,7 +3062,7 @@ async def _assert_prompt_cache_rejected(
 
     async with _get_http_client([]) as http_client:
         with pytest.raises(UnsupportedInput, match=match):
-            await _coordinator(Molto(http_client=http_client), downstream)(
+            await get_coordinator(Molto(http_client=http_client), downstream)(
                 body=body,
                 endpoint=upstream,
                 provider=_provider_from_cassette_path(upstream_path),

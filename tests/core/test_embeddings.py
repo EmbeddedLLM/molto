@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 from httpx import AsyncClient, MockTransport, Request, Response
-from openai import APIStatusError, AsyncOpenAI, AuthenticationError
+from openai import APIStatusError, AsyncOpenAI, AuthenticationError, OpenAIError
 from openai.resources.embeddings import AsyncEmbeddings
 from openai.types import CreateEmbeddingResponse
 from pydantic import SecretStr, ValidationError
@@ -17,6 +17,7 @@ from pydantic import SecretStr, ValidationError
 from molto import Molto
 from molto.configs import ENV_CONFIG
 from molto.types.embeddings import CohereEmbeddingsCreateRequest
+from molto.types.exceptions import AuthenticationError as NormalizedAuthenticationError
 from molto.types.exceptions import UnsupportedInput
 from molto.types.openai_embeddings import (
     OpenAIEmbeddingsCreateRequest,
@@ -360,32 +361,47 @@ async def test_embeddings_native_preserves_reordered_results_and_extensions() ->
 
 
 async def test_embeddings_credentials_headers_base_url_and_shared_lifecycle(monkeypatch) -> None:
-    """Ensures requests reuse Molto's client while credentials, URL, timeout, and extras stay scoped."""
+    """Ensures the shared client keeps credentials, account IDs, and headers request-scoped."""
     monkeypatch.setattr(ENV_CONFIG, "openai_api_key", SecretStr("configured-key"))
     monkeypatch.setenv("OPENAI_API_KEY", "unrelated-environment-key")
     monkeypatch.setenv("OPENAI_BASE_URL", "https://wrong.invalid/")
     monkeypatch.setenv("OPENAI_ORG_ID", "unrelated-organization")
     monkeypatch.setenv("OPENAI_PROJECT_ID", "unrelated-project")
+    monkeypatch.delenv("OPENAI_CUSTOM_HEADERS", raising=False)
     cassette = _recording("batch_float")
     requests = []
+    reference_client, reference_requests = _client(cassette)
+    async with reference_client:
+        expected = await AsyncOpenAI(
+            api_key="reference-key",
+            base_url="https://api.openai.com/v1",
+            organization="org-selected",
+            project="proj-selected",
+            http_client=reference_client,
+        ).embeddings.create(**cassette["request"]["body"])
+    monkeypatch.setenv(
+        "OPENAI_CUSTOM_HEADERS",
+        "OpenAI-Organization: ambient-org\nOpenAI-Project: ambient-project",
+    )
 
     def replay(request: Request) -> Response:
         requests.append(request)
+        assert json.loads(request.content) == cassette["request"]["body"]
         assert request.extensions["timeout"] == {
             name: 7.5 for name in ("connect", "read", "write", "pool")
         }
         assert request.url == "https://example.test/custom/v1/embeddings"
-        assert "openai-organization" not in request.headers
-        assert "openai-project" not in request.headers
         for excluded in ("x-api-key", "cookie", "x-connection-token", "x-forwarded-for"):
             assert excluded not in request.headers
         return Response(200, json=cassette["response"]["body"], request=request)
 
     http_client = AsyncClient(transport=MockTransport(replay), timeout=7.5)
     async with Molto(http_client=http_client) as molto:
-        await molto.embeddings(
+        actual = await molto.embeddings(
             cassette["request"]["body"],
             base_url="https://example.test/custom/v1",
+            organization="org-selected",
+            project="proj-selected",
             extra_headers={
                 "Authorization": "Bearer client-secret",
                 "X-Api-Key": "client-secret",
@@ -393,10 +409,12 @@ async def test_embeddings_credentials_headers_base_url_and_shared_lifecycle(monk
                 "Connection": "X-Connection-Token",
                 "X-Connection-Token": "client-secret",
                 "OpenAI-Organization": "client-organization",
+                "OpenAI-Project": "client-project",
                 "X-Forwarded-For": "192.0.2.1",
                 "X-Application": "first-call",
             },
         )
+        assert actual == expected
         assert not http_client.is_closed
         await molto.embeddings(
             cassette["request"]["body"],
@@ -407,6 +425,9 @@ async def test_embeddings_credentials_headers_base_url_and_shared_lifecycle(monk
     assert http_client.is_closed
     assert len(requests) == 2
     assert requests[0].headers["authorization"] == "Bearer configured-key"
+    for header in ("openai-organization", "openai-project"):
+        assert requests[0].headers[header] == reference_requests[0].headers[header]
+        assert header not in requests[1].headers
     assert requests[0].headers["x-application"] == "first-call"
     assert requests[1].headers["authorization"] == "Bearer explicit-key"
     assert "x-application" not in requests[1].headers
@@ -421,8 +442,19 @@ async def test_embeddings_missing_credentials_do_not_fall_back_to_sdk_environmen
     async with Molto(
         http_client=AsyncClient(transport=MockTransport(lambda _: pytest.fail()))
     ) as molto:
-        with pytest.raises(AuthenticationError):
-            await molto.embeddings({"model": "example", "input": "text"})
+        with pytest.raises(AuthenticationError) as error:
+            await molto.embeddings(
+                {"model": "example", "input": "text"}, base_url="https://gateway.test/v1/"
+            )
+    assert error.value.status_code == 401
+    assert str(error.value.request.url) == "https://gateway.test/v1/embeddings"
+    cause = error.value.__cause__
+    assert isinstance(cause, NormalizedAuthenticationError)
+    assert cause.response is None
+    assert cause.request is error.value.request
+    assert type(cause.__cause__) is OpenAIError
+    assert error.value.message == cause.message == str(cause.__cause__)
+    assert error.value.message == "Missing credentials. Set OPENAI_API_KEY or pass api_key."
 
 
 async def test_embeddings_cancellation_does_not_close_shared_client() -> None:
@@ -470,12 +502,11 @@ async def test_embedding_routes_select_provider_protocol_client(
     class SelectedClient(Exception):
         pass
 
-    async def check_client(self, *args):
+    def check_client(self):
         assert type(self) is client_type
         raise SelectedClient
 
-    method = "native_response" if endpoint == "embeddings" else "response"
-    monkeypatch.setattr(client_type, method, check_client)
+    monkeypatch.setattr(client_type, "_make_sdk_client", check_client)
     async with Molto(
         http_client=AsyncClient(transport=MockTransport(lambda _: pytest.fail()))
     ) as molto:

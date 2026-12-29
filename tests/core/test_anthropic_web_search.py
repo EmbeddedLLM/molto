@@ -4,7 +4,6 @@ from copy import deepcopy
 from pathlib import Path
 
 import pytest
-from anthropic import AsyncAnthropic
 from anthropic import BadRequestError as AnthropicBadRequestError
 from httpx import AsyncClient, MockTransport, Request, Response
 from openai import BadRequestError as OpenAIBadRequestError
@@ -26,6 +25,7 @@ from tests.core.test_web_search import (
     _request_pair,
     _sdk_result,
 )
+from tests.destinations import base_url_for
 
 SEARCH = (
     Path(__file__).parents[1]
@@ -59,10 +59,7 @@ def _responses_body(stream: bool):
 
 
 async def _sdk_events(path: Path = SEARCH):
-    async with _get_http_client([path], "messages") as http_client:
-        sdk = AsyncAnthropic(api_key="test-api-key", http_client=http_client)
-        async with await sdk.messages.create(**_read_cassette(path)["request"]["body"]) as stream:
-            return [event async for event in stream]
+    return await _sdk_result("messages", True, cassette_path=path)
 
 
 async def test_recorded_anthropic_search_preserves_native_sdk_events():
@@ -455,7 +452,11 @@ async def test_search_metadata_reaches_other_upstream_routes(endpoint: str, prov
     async with AsyncClient(transport=MockTransport(reject)) as http_client:
         with pytest.raises((OpenAIBadRequestError, AnthropicBadRequestError), match="rejected"):
             await Molto(http_client=http_client).responses(
-                body=body, endpoint=endpoint, provider=provider, api_key="test-api-key"
+                body=body,
+                endpoint=endpoint,
+                provider=provider,
+                api_key="test-api-key",
+                base_url=base_url_for(provider, endpoint),
             )
     assert len(requests) == 1
     sent = json_loads(requests[0].content)

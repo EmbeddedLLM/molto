@@ -22,17 +22,16 @@ class VLLMMessagesClient(MessagesClient):
     """vLLM Messages transport and normalization."""
 
     THINKING = "raw"
+    # With --api-key, vLLM checks only the bearer token, even on /v1/messages.
+    BEARER_AUTH = True
 
 
 class VLLMEmbeddingsClient(EmbeddingsClient):
     """vLLM embeddings using the shared Embeddings implementation."""
 
-    REQUIRES_BASE_URL = True
-
 
 class VLLMRerankClient(RerankClient):
     """vLLM's Cohere-compatible rerank endpoint, using the shared Rerank implementation."""
 
-    REQUIRES_BASE_URL = True
     # vLLM 0.33.0 sends `code: 400`, not `context_length_exceeded`, for an over-limit document.
     CONTEXT_LENGTH_PHRASE = "maximum context length"

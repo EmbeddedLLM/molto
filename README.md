@@ -107,9 +107,12 @@ Conversational methods, `Molto.embeddings()`, and `Molto.rerank()` accept the sa
 
 - `endpoint` selects the upstream wire protocol.
 - `provider` (optional) selects the serving implementation and its capabilities.
-- `base_url` (optional) selects only the HTTP destination.
+- `base_url` selects only the HTTP destination. It is optional for providers with a default URL and required for Bedrock, Infinity, and vLLM.
 - `extra_body` (optional) merges provider extensions into the projected upstream body.
-- `extra_headers` (optional) adds upstream headers after Molto removes client credentials and transport-specific fields.
+- `extra_headers` (optional) adds upstream headers after Molto removes client credentials, account selectors, and transport-specific fields.
+- `max_retries` (optional, keyword-only) sets how many times the provider SDK retries a failed upstream request; see [Shared routing and lifecycle](docs/README.md#shared-routing-and-lifecycle).
+
+For OpenAI requests, pass `organization` and `project` as optional keyword arguments to select an account for a single call. See [OpenAI account selection](docs/conversational/providers.md#openai-account-selection).
 
 ## Error handling
 

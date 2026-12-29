@@ -25,6 +25,7 @@ from molto.upstream.jina import JinaRerankClient
 from molto.upstream.registry import RERANK_CLIENTS
 from molto.upstream.vllm import VLLMRerankClient
 from molto.upstream.voyageai import VoyageAIRerankClient
+from tests.destinations import VLLM_ORIGIN
 
 BODY = {"model": "rerank-v3.5", "query": "capital", "documents": ["a", "b", "a"], "top_n": 2}
 # Synthetic vLLM 0.33.0 shape: the document and usage are vLLM extensions.
@@ -59,8 +60,8 @@ async def test_native_rerank_forwards_body_and_keeps_upstream_results() -> None:
     seen: list[Request] = []
     body = {**BODY, "unknown": True, "priority": None}
     async with Molto(http_client=_replay(seen)) as molto:
-        result = await molto.rerank(body, provider="vllm", base_url="http://vllm.test/v2")
-    assert str(seen[0].url) == "http://vllm.test/v2/rerank"
+        result = await molto.rerank(body, provider="vllm", base_url=f"{VLLM_ORIGIN}/v2")
+    assert str(seen[0].url) == f"{VLLM_ORIGIN}/v2/rerank"
     assert json.loads(seen[0].content) == body
     assert seen[0].headers["authorization"] == f"Bearer {DUMMY_KEY}"
     assert isinstance(result, RerankResponse)
@@ -160,14 +161,14 @@ async def test_native_rerank_does_not_count_uncounted_document_forms() -> None:
     response = {"results": [{"index": 1, "relevance_score": 0.9}]}
     async with Molto(http_client=_replay([], response)) as molto:
         result = await molto.rerank(
-            {**BODY, "documents": documents}, provider="vllm", base_url="http://vllm.test"
+            {**BODY, "documents": documents}, provider="vllm", base_url=VLLM_ORIGIN
         )
     assert [item.index for item in result.results] == [1]
     response = {"results": [{"index": 1, "relevance_score": 0.9}] * 2}
     async with Molto(http_client=_replay([], response)) as molto:
         with pytest.raises(ValueError, match="indices"):
             await molto.rerank(
-                {**BODY, "documents": documents}, provider="vllm", base_url="http://vllm.test"
+                {**BODY, "documents": documents}, provider="vllm", base_url=VLLM_ORIGIN
             )
 
 
@@ -203,6 +204,9 @@ async def test_rerank_missing_cohere_key_fails_before_http(monkeypatch) -> None:
     async with Molto(http_client=_no_http()) as molto:
         with pytest.raises(OpenAIAuthenticationError) as error:
             await molto.rerank(BODY)
+    assert error.value.status_code == 401
+    assert str(error.value.request.url) == "https://api.cohere.com/v2/rerank"
+    assert error.value.message == "Missing credentials. Set COHERE_API_KEY or pass api_key."
     assert isinstance(error.value.__cause__, AuthenticationError)
 
 
@@ -214,8 +218,8 @@ async def test_vllm_rerank_requires_base_url_and_never_sends_the_cohere_key(monk
             await molto.rerank(BODY, provider="vllm")
     seen: list[Request] = []
     async with Molto(http_client=_replay(seen)) as molto:
-        await molto.rerank(BODY, provider="vllm", base_url="http://vllm.test/v1/")
-    assert str(seen[0].url) == "http://vllm.test/v1/rerank"
+        await molto.rerank(BODY, provider="vllm", base_url=f"{VLLM_ORIGIN}/v1/")
+    assert str(seen[0].url) == f"{VLLM_ORIGIN}/v1/rerank"
     assert seen[0].headers["authorization"] == f"Bearer {DUMMY_KEY}"
 
 

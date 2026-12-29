@@ -23,14 +23,11 @@ _INFINITY_RESULTS = TypeAdapter(list[InfinityRerankResult])
 class InfinityEmbeddingsClient(EmbeddingsClient):
     """Infinity embeddings using the shared Embeddings implementation."""
 
-    REQUIRES_BASE_URL = True
-
 
 class InfinityRerankClient(BaseRerankClient):
     """Infinity rerank, translated from a Cohere v2 Rerank request."""
 
     REQUEST_MODEL = InfinityRerankRequest
-    REQUIRES_BASE_URL = True
     PATH = "/rerank"
     # Infinity also uses 413 for batch-size validation errors,
     # so only the recorded over-limit message identifies a context-length error.

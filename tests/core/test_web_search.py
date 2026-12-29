@@ -8,11 +8,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from anthropic import AsyncAnthropic
 from anthropic import BadRequestError as AnthropicBadRequestError
 from anthropic import RateLimitError as AnthropicRateLimitError
 from httpx import AsyncByteStream, AsyncClient, MockTransport, Request, Response
-from openai import AsyncOpenAI
 from openai import BadRequestError as OpenAIBadRequestError
 from openai import RateLimitError as OpenAIRateLimitError
 from openai.types.responses.response_output_text import AnnotationURLCitation
@@ -29,7 +27,9 @@ from molto.utils.io import dumps_sse, json_loads, load_sse
 from molto.utils.test import (
     assert_stream_lifecycle,
     collect_sdk_response,
+    get_coordinator,
     reconstructable_chat_completions_chunks,
+    sdk_result,
 )
 from tests.core.test_interface import (
     CASSETTE_DIR,
@@ -37,12 +37,12 @@ from tests.core.test_interface import (
     RESPONSES_MESSAGES_PROTOCOLS,
     Protocol,
     _completed_responses_body,
-    _coordinator,
     _get_http_client,
     _matched_cassette_path,
     _read_cassette,
     _sse_records,
 )
+from tests.destinations import base_url_for
 
 SEARCH_ROUTES = tuple(product(PROTOCOLS, RESPONSES_MESSAGES_PROTOCOLS))
 
@@ -87,21 +87,7 @@ async def _sdk_result(protocol: Protocol, stream: bool, *, cassette_path: Path |
     path = cassette_path or _path(protocol, stream)
     body = deepcopy(_read_cassette(path)["request"]["body"])
     async with _get_http_client([path], protocol) as http_client:
-        if protocol == "messages":
-            client = AsyncAnthropic(api_key="test-api-key", http_client=http_client)
-            result = await client.messages.create(**body)
-        else:
-            client = AsyncOpenAI(api_key="test-api-key", http_client=http_client)
-            create = (
-                client.responses.create
-                if protocol == "responses"
-                else client.chat.completions.create
-            )
-            result = await create(**body)
-        if not stream:
-            return result
-        async with result:
-            return [event async for event in result]
+        return await sdk_result(http_client, protocol, body)
 
 
 def _assert_search_lifecycle(
@@ -223,7 +209,7 @@ async def test_native_search_matches_sdk(
         {"web_search_options": body.pop("web_search_options")} if search_in_extra_body else None
     )
     async with _get_http_client([_path(protocol, stream)], protocol) as http_client:
-        result = await _coordinator(Molto(http_client=http_client), protocol)(
+        result = await get_coordinator(Molto(http_client=http_client), protocol)(
             body=body, endpoint=protocol, api_key="test-api-key", extra_body=extra_body
         )
         actual = [event async for event in result] if stream else result
@@ -256,7 +242,7 @@ async def test_translated_search_matches_sdk(
     async with _get_http_client(
         [_path(upstream)], upstream, expected_body=expected_request
     ) as http_client:
-        result = await _coordinator(Molto(http_client=http_client), downstream)(
+        result = await get_coordinator(Molto(http_client=http_client), downstream)(
             body=body,
             endpoint=upstream,
             api_key="test-api-key",
@@ -354,7 +340,7 @@ async def test_translated_search_tolerates_recorded_api_source(downstream: Proto
     async with _get_http_client(
         [upstream_path], "responses", expected_body=expected_request
     ) as http_client:
-        result = await _coordinator(Molto(http_client=http_client), downstream)(
+        result = await get_coordinator(Molto(http_client=http_client), downstream)(
             body=body, endpoint="responses", api_key="test-api-key"
         )
         if stream:
@@ -596,9 +582,7 @@ async def test_chat_search_raw_reasoning_starts_with_assistant_role():
     responses_path = _matched_cassette_path("reasoning_raw", "responses", "stream-00.yaml")
     chat_body = deepcopy(_read_cassette(chat_path)["request"]["body"])
     async with _get_http_client([chat_path], "chat/completions") as http_client:
-        sdk = AsyncOpenAI(api_key="test-api-key", http_client=http_client)
-        async with await sdk.chat.completions.create(**chat_body) as stream:
-            expected = [event async for event in stream]
+        expected = await sdk_result(http_client, "chat/completions", chat_body)
 
     # Replay observed raw reasoning with a synthetic search declaration; this
     # checks projection, not whether the recorded provider supports hosted search.
@@ -614,10 +598,14 @@ async def test_chat_search_raw_reasoning_starts_with_assistant_role():
         include=["web_search_call.action.sources"],
     )
     async with _get_http_client(
-        [responses_path], "responses", expected_body=expected_request
+        [responses_path], "responses", provider="vllm", expected_body=expected_request
     ) as http_client:
         stream = await Molto(http_client=http_client).chat_completions(
-            body=chat_body, endpoint="responses", provider="vllm", api_key="test-api-key"
+            body=chat_body,
+            endpoint="responses",
+            provider="vllm",
+            api_key="test-api-key",
+            base_url=base_url_for("vllm", "responses"),
         )
         actual = [event async for event in stream]
 
@@ -647,7 +635,7 @@ async def test_chat_upstream_search_rejected_before_transport(downstream: Protoc
 
     async with AsyncClient(transport=MockTransport(handler)) as http_client:
         with pytest.raises(UnsupportedInput, match="[Ss]earch"):
-            result = await _coordinator(Molto(http_client=http_client), downstream)(
+            result = await get_coordinator(Molto(http_client=http_client), downstream)(
                 body=body, endpoint="chat/completions", api_key="test-api-key"
             )
             if stream:
@@ -719,9 +707,7 @@ async def test_chat_upstream_extra_search_reaches_transport(
         return Response(200, content=payload, headers={"content-type": "text/event-stream"})
 
     async with AsyncClient(transport=MockTransport(handler)) as http_client:
-        sdk = AsyncOpenAI(api_key="test-api-key", http_client=http_client)
-        async with await sdk.chat.completions.create(**expected) as sdk_stream:
-            sdk_events = [event async for event in sdk_stream]
+        sdk_events = await sdk_result(http_client, "chat/completions", expected)
         if synthetic_annotations:
             assert any(
                 getattr(choice.delta, "annotations", None)
@@ -729,7 +715,7 @@ async def test_chat_upstream_extra_search_reaches_transport(
                 for choice in chunk.choices
             )
         reference = collect_sdk_response("chat/completions", sdk_events)
-        result = await _coordinator(Molto(http_client=http_client), downstream)(
+        result = await get_coordinator(Molto(http_client=http_client), downstream)(
             body=body,
             endpoint="chat/completions",
             api_key="test-api-key",
@@ -787,7 +773,7 @@ async def test_search_budget_exact_request(
     async with _get_http_client(
         [_path(upstream)], upstream, expected_body=expected
     ) as http_client:
-        result = await _coordinator(Molto(http_client=http_client), downstream)(
+        result = await get_coordinator(Molto(http_client=http_client), downstream)(
             body=body, endpoint=upstream, api_key="test-api-key"
         )
         if stream:
@@ -818,7 +804,7 @@ async def test_untranslatable_search_options_fail_before_transport(
 
     async with AsyncClient(transport=MockTransport(handler)) as http_client:
         with pytest.raises(UnsupportedInput, match=option):
-            result = await _coordinator(Molto(http_client=http_client), downstream)(
+            result = await get_coordinator(Molto(http_client=http_client), downstream)(
                 body=body, endpoint=upstream, api_key="test-api-key"
             )
             if stream:
@@ -1048,7 +1034,7 @@ async def test_fixed_route_followup_history(
                         async for _ in result:
                             pass
         else:
-            result = await _coordinator(Molto(http_client=http_client), downstream)(
+            result = await get_coordinator(Molto(http_client=http_client), downstream)(
                 body=body,
                 endpoint=upstream,
                 api_key="test-api-key",
@@ -1205,7 +1191,7 @@ async def test_search_stream_close_releases_provider(
             assert provider_stream.closed
             assert not http_client.is_closed
             return
-        result = await _coordinator(Molto(http_client=http_client), downstream)(
+        result = await get_coordinator(Molto(http_client=http_client), downstream)(
             body=body, endpoint=upstream, api_key="test-api-key"
         )
         if cancel:
@@ -1334,14 +1320,7 @@ async def _synthetic_replay(
         )
 
     async with AsyncClient(transport=MockTransport(sdk_handler)) as http_client:
-        if upstream == "messages":
-            sdk = AsyncAnthropic(api_key="test-api-key", http_client=http_client)
-            reference = await sdk.messages.create(**expected_request)
-        else:
-            sdk = AsyncOpenAI(api_key="test-api-key", http_client=http_client)
-            reference = await sdk.responses.create(**expected_request)
-        async with reference:
-            sdk_events = [event async for event in reference]
+        sdk_events = await sdk_result(http_client, upstream, expected_request)
     provider_stream = _SearchStream(payload)
     requests = []
 
@@ -1351,7 +1330,7 @@ async def _synthetic_replay(
         return Response(200, stream=provider_stream, headers={"content-type": "text/event-stream"})
 
     async with AsyncClient(transport=MockTransport(handler)) as http_client:
-        result = await _coordinator(Molto(http_client=http_client), downstream)(
+        result = await get_coordinator(Molto(http_client=http_client), downstream)(
             body=body,
             endpoint=upstream,
             api_key="test-api-key",
@@ -1825,18 +1804,12 @@ async def test_synthetic_search_http_failure_matches_sdk(
         return Response(429, json=error_body, headers={"x-should-retry": "false"})
 
     async with AsyncClient(transport=MockTransport(handler)) as http_client:
-        sdk = (
-            AsyncAnthropic(api_key="test-api-key", http_client=http_client)
-            if upstream == "messages"
-            else AsyncOpenAI(api_key="test-api-key", http_client=http_client)
-        )
-        create = sdk.messages.create if upstream == "messages" else sdk.responses.create
         with pytest.raises(
             AnthropicRateLimitError if upstream == "messages" else OpenAIRateLimitError
         ) as sdk_error:
-            await create(**expected_request)
+            await sdk_result(http_client, upstream, expected_request)
         with pytest.raises(type(sdk_error.value)) as actual_error:
-            result = await _coordinator(Molto(http_client=http_client), downstream)(
+            result = await get_coordinator(Molto(http_client=http_client), downstream)(
                 body=body, endpoint=upstream, api_key="test-api-key"
             )
             if stream:
@@ -2126,20 +2099,14 @@ async def test_search_history_reaches_sdk_error_boundary(
     error_path = _matched_cassette_path("error-invalid_request_error", upstream, "stream-00.yaml")
     error_type = AnthropicBadRequestError if upstream == "messages" else OpenAIBadRequestError
     async with _get_http_client([error_path], upstream, expected_body=expected) as http_client:
-        sdk = (
-            AsyncAnthropic(api_key="test-api-key", http_client=http_client)
-            if upstream == "messages"
-            else AsyncOpenAI(api_key="test-api-key", http_client=http_client)
-        )
-        create = sdk.messages.create if upstream == "messages" else sdk.responses.create
         with pytest.raises(error_type) as sdk_error:
-            await create(**expected)
+            await sdk_result(http_client, upstream, expected)
     requests = []
     async with _get_http_client(
         [error_path], upstream, expected_body=expected, requests=requests
     ) as http_client:
         with pytest.raises(error_type) as actual_error:
-            result = await _coordinator(Molto(http_client=http_client), downstream)(
+            result = await get_coordinator(Molto(http_client=http_client), downstream)(
                 body=body,
                 endpoint=upstream,
                 api_key="test-api-key",
