@@ -54,10 +54,9 @@ from molto.upstream.anthropic import AnthropicMessagesClient
 from molto.upstream.openai import OpenAIResponsesClient
 from molto.upstream.registry import LLM_CLIENTS
 from molto.upstream.vllm import VLLMMessagesClient, VLLMResponsesClient
+from tests.destinations import VLLM_ORIGIN
 
 VLLM_CAPABILITIES = VLLMResponsesClient._build_capabilities()
-# vLLM clients require a destination. These tests stub `native_events`, so nothing is sent to it.
-VLLM_BASE_URL = "https://vllm.example"
 
 
 async def test_native_response_uses_anthropic_sdk_model():
@@ -185,7 +184,7 @@ async def test_events_merge_start_usage_without_mutating_started_parts(
 
     before = int(time())
     async with httpx.AsyncClient() as http_client:
-        client = VLLMMessagesClient(http_client, base_url=VLLM_BASE_URL)
+        client = VLLMMessagesClient(http_client, base_url=VLLM_ORIGIN)
         monkeypatch.setattr(client, "native_events", stub_native_events)
         events = [
             event
@@ -288,7 +287,7 @@ async def test_client_maps_streamed_signatures_to_ir(
             yield AnthropicMessagesStreamEventAdapter.validate_python(event)
 
     async with httpx.AsyncClient() as http_client:
-        client = client_type(http_client, base_url=VLLM_BASE_URL)
+        client = client_type(http_client, base_url=VLLM_ORIGIN)
         monkeypatch.setattr(client, "native_events", stub_native_events)
         events = [
             event
@@ -361,7 +360,7 @@ async def _collect_client_events(
             yield AnthropicMessagesStreamEventAdapter.validate_python(event)
 
     async with httpx.AsyncClient() as http_client:
-        client = client_type(http_client, base_url=VLLM_BASE_URL)
+        client = client_type(http_client, base_url=VLLM_ORIGIN)
         monkeypatch.setattr(client, "native_events", stub_native_events)
         return [
             event
@@ -411,7 +410,7 @@ async def test_client_starts_non_empty_thinking_block_immediately(
         )
 
     async with httpx.AsyncClient() as http_client:
-        client = client_type(http_client, base_url=VLLM_BASE_URL)
+        client = client_type(http_client, base_url=VLLM_ORIGIN)
         monkeypatch.setattr(client, "native_events", stub_native_events)
         stream = client.events(
             NormalizedRequest(
@@ -448,7 +447,7 @@ async def test_client_defers_completely_empty_thinking_block_start(
         )
 
     async with httpx.AsyncClient() as http_client:
-        client = VLLMMessagesClient(http_client, base_url=VLLM_BASE_URL)
+        client = VLLMMessagesClient(http_client, base_url=VLLM_ORIGIN)
         monkeypatch.setattr(client, "native_events", stub_native_events)
         stream = client.events(
             NormalizedRequest(
@@ -1360,7 +1359,7 @@ async def test_client_forwards_same_provider_opaque_reasoning_state(
             yield AnthropicMessagesStreamEventAdapter.validate_python(event)
 
     async with httpx.AsyncClient() as http_client:
-        client = VLLMMessagesClient(http_client, base_url=VLLM_BASE_URL)
+        client = VLLMMessagesClient(http_client, base_url=VLLM_ORIGIN)
         monkeypatch.setattr(client, "native_events", stub_native_events)
         events = [
             event
@@ -1856,7 +1855,7 @@ async def test_client_normalizes_streamed_tool_call(monkeypatch: pytest.MonkeyPa
             yield AnthropicMessagesStreamEventAdapter.validate_python(event)
 
     async with httpx.AsyncClient() as http_client:
-        client = VLLMMessagesClient(http_client, base_url=VLLM_BASE_URL)
+        client = VLLMMessagesClient(http_client, base_url=VLLM_ORIGIN)
         monkeypatch.setattr(client, "native_events", stub_native_events)
         events = [
             event

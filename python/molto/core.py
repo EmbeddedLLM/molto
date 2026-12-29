@@ -3,6 +3,7 @@ from time import time_ns
 from typing import Any, Self, get_args
 
 from httpx import AsyncClient, Headers
+from openai import DEFAULT_MAX_RETRIES
 from opentelemetry import trace
 from opentelemetry.trace import Span, SpanKind, Status, StatusCode
 from pydantic import BaseModel
@@ -48,12 +49,7 @@ from molto.types.openai_responses import (
     OpenAIResponsesStreamEvent,
 )
 from molto.types.rerank import BaseRerankRequest, RerankResponse
-from molto.upstream.base import (
-    DEFAULT_MAX_RETRIES,
-    BaseHTTPClient,
-    BaseLLMClient,
-    BasePostClient,
-)
+from molto.upstream.base import BaseHTTPClient, BaseLLMClient, BasePostClient
 from molto.upstream.registry import EMBEDDING_CLIENTS, LLM_CLIENTS, RERANK_CLIENTS
 from molto.utils.io import request_to_dict
 from molto.utils.telemetry import (
@@ -396,6 +392,7 @@ class Molto:
         Translated results report the provider's input token count as usage. See
         `docs/embeddings/README.md` for supported forms and evidence limits.
         `organization` and `project` select account IDs for OpenAI requests only.
+        `max_retries` limits how many times the provider SDK retries a failed upstream request.
         """
         return await self._post_route(
             "embedding",
@@ -437,6 +434,7 @@ class Molto:
         `CohereRerankRequest` on `rerank`; `BaseRerankRequest` itself is never accepted,
         as on the embedding routes.
         Results keep the upstream order, indices, and raw relevance scores.
+        `max_retries` limits how many times the provider SDK retries a failed upstream request.
         See `docs/rerank/README.md` for supported forms and evidence limits.
         """
         return await self._post_route(
@@ -599,6 +597,7 @@ class Molto:
                 Defaults to the canonical provider for the endpoint.
             api_key (str | None, optional): API key for the provider. Defaults to None (infer from provider).
             base_url (str | None, optional): HTTP destination. Defaults to the client's native URL.
+                Required for a provider without one, such as vLLM or Bedrock.
             extra_body: Additional fields merged into the upstream request body.
             extra_headers: Additional upstream headers. Client credentials and transport
                 headers are removed before the provider request.
@@ -627,10 +626,7 @@ class Molto:
             extra_headers=extra_headers,
             max_retries=max_retries,
         )
-        # The selected client resolves the destination exactly as it will before transport.
-        route = ResolvedRoute(
-            "responses", endpoint, resolved_provider, upstream.resolve_base_url(base_url)
-        )
+        route = ResolvedRoute("responses", endpoint, resolved_provider, upstream.base_url)
         return await _traced(
             route,
             body,
@@ -693,7 +689,8 @@ class Molto:
         `endpoint` selects the wire protocol, `provider` selects the serving
         implementation and its capabilities, and `base_url` selects only the
         HTTP destination. `organization` and `project` select account IDs for
-        OpenAI requests only.
+        OpenAI requests only. `max_retries` limits how many times the provider
+        SDK retries a failed upstream request.
         """
         resolved_provider = self._resolve_provider(endpoint, provider)
         if not isinstance(body, (dict, OpenAIChatCompletionsCreateRequest)):
@@ -711,10 +708,7 @@ class Molto:
             extra_headers=extra_headers,
             max_retries=max_retries,
         )
-        # The selected client resolves the destination exactly as it will before transport.
-        route = ResolvedRoute(
-            "chat/completions", endpoint, resolved_provider, upstream.resolve_base_url(base_url)
-        )
+        route = ResolvedRoute("chat/completions", endpoint, resolved_provider, upstream.base_url)
         return await _traced(
             route,
             body,
@@ -780,7 +774,10 @@ class Molto:
         `endpoint` selects the wire protocol, `provider` selects the serving
         implementation and its capabilities, and `base_url` selects only the
         HTTP destination. `organization` and `project` select account IDs when
-        translating through OpenAI. With Responses upstream, `citation_policy="buffer"`
+        translating through OpenAI. `max_retries` limits how many times the provider
+        SDK retries a failed upstream request.
+
+        With Responses upstream, `citation_policy="buffer"`
         withholds text until each part completes to preserve citation boundaries;
         `"auto"` buffers only when normalized tools or history signal possible
         citations, otherwise streaming text without citations. The default `"drop"`
@@ -803,10 +800,7 @@ class Molto:
             extra_headers=extra_headers,
             max_retries=max_retries,
         )
-        # The selected client resolves the destination exactly as it will before transport.
-        route = ResolvedRoute(
-            "messages", endpoint, resolved_provider, upstream.resolve_base_url(base_url)
-        )
+        route = ResolvedRoute("messages", endpoint, resolved_provider, upstream.base_url)
         return await _traced(
             route,
             body,

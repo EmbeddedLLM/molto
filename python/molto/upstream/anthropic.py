@@ -330,7 +330,6 @@ class MessagesClient(
     Every Messages provider client inherits this implementation.
     """
 
-    DEFAULT_BASE_URL = "https://api.anthropic.com"
     PATH = "/v1/messages"
     REQUEST_MODEL = AnthropicMessagesCreateRequest
     THINKING = "summary"
@@ -348,7 +347,7 @@ class MessagesClient(
                 "Authorization": f"Bearer {api_key}" if self.BEARER_AUTH else omit,
                 "X-Api-Key": api_key,
             },
-            base_url=self.resolve_base_url(self._base_url),
+            base_url=self.base_url,
             http_client=self._http_client,
             max_retries=self._max_retries,
         )
@@ -959,4 +958,5 @@ class MessagesClient(
 class AnthropicMessagesClient(MessagesClient):
     """Anthropic's own Messages API."""
 
+    DEFAULT_BASE_URL = "https://api.anthropic.com"
     REQUIRED_API_KEY = "ANTHROPIC_API_KEY"

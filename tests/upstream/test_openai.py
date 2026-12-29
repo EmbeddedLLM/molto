@@ -67,6 +67,7 @@ from molto.upstream.openai import (
 from molto.upstream.registry import LLM_CLIENTS
 from molto.upstream.vllm import VLLMResponsesClient
 from molto.utils.test import collect_sdk_response, get_coordinator
+from tests.destinations import VLLM_ORIGIN, base_url_for
 
 OPENAI_CAPABILITIES = OpenAIResponsesClient._build_capabilities()
 VLLM_CAPABILITIES = VLLMResponsesClient._build_capabilities()
@@ -3562,12 +3563,12 @@ async def test_vllm_uses_explicit_url_and_dummy_credential(
     stream = await client.responses(
         body={"input": "Hi", "model": "m", "stream": True},
         provider="vllm",
-        base_url="https://vllm.example/v1",
+        base_url=base_url_for("vllm", "responses"),
     )
 
     assert [event async for event in stream] == []
     assert len(requests) == 1
-    assert str(requests[0].url) == "https://vllm.example/v1/responses"
+    assert str(requests[0].url) == f"{VLLM_ORIGIN}/v1/responses"
     assert requests[0].headers["authorization"] == f"Bearer {DUMMY_KEY}"
     assert "openai-organization" not in requests[0].headers
     assert "openai-project" not in requests[0].headers
@@ -4078,7 +4079,7 @@ async def test_shared_chat_client_ignores_unknown_extra_content(placement, coord
             endpoint="chat/completions",
             provider="vllm",
             api_key="test",
-            base_url="https://vllm.example/v1",
+            base_url=base_url_for("vllm", "chat/completions"),
         )
         if stream:
             async with result:

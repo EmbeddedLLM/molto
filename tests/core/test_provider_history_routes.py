@@ -25,7 +25,7 @@ from molto.upstream.gemini import GeminiChatCompletionsClient
 from molto.upstream.vllm import VLLMResponsesClient
 from molto.utils.io import dumps_sse, json_loads
 from molto.utils.test import collect_sdk_response
-from tests.core.test_interface import _base_url
+from tests.destinations import base_url_for
 
 
 def _history(message):
@@ -323,7 +323,7 @@ async def test_reasoning_format_cannot_be_silently_translated(item, endpoint, st
                 endpoint=endpoint,
                 provider="vllm",
                 api_key="test-key",
-                base_url=_base_url("vllm", endpoint),
+                base_url=base_url_for("vllm", endpoint),
             )
 
 
@@ -438,7 +438,7 @@ async def test_shared_responses_client_ignores_reasoning_format(coordinator, str
             endpoint="responses",
             provider="vllm",
             api_key="test-key",
-            base_url=_base_url("vllm", "responses"),
+            base_url=base_url_for("vllm", "responses"),
         )
         if stream:
             async with result:
@@ -1052,7 +1052,7 @@ async def test_raw_unknown_format_history_translates_with_recorded_sdk_output(en
             endpoint=endpoint,
             provider="vllm",
             api_key="test-key",
-            base_url=_base_url("vllm", endpoint),
+            base_url=base_url_for("vllm", endpoint),
         )
         if stream:
             async with actual:
@@ -1212,7 +1212,7 @@ async def test_chat_alias_preference_and_signed_actual_history(
         "endpoint": "chat/completions",
         "provider": provider,
         "api_key": "test-key",
-        "base_url": _base_url(provider, "chat/completions"),
+        "base_url": base_url_for(provider, "chat/completions"),
         "extra_content_namespace": namespace,
         "chat_reasoning_field": override,
     }

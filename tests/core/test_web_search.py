@@ -36,13 +36,13 @@ from tests.core.test_interface import (
     PROTOCOLS,
     RESPONSES_MESSAGES_PROTOCOLS,
     Protocol,
-    _base_url,
     _completed_responses_body,
     _get_http_client,
     _matched_cassette_path,
     _read_cassette,
     _sse_records,
 )
+from tests.destinations import base_url_for
 
 SEARCH_ROUTES = tuple(product(PROTOCOLS, RESPONSES_MESSAGES_PROTOCOLS))
 
@@ -598,14 +598,14 @@ async def test_chat_search_raw_reasoning_starts_with_assistant_role():
         include=["web_search_call.action.sources"],
     )
     async with _get_http_client(
-        [responses_path], "responses", expected_body=expected_request
+        [responses_path], "responses", provider="vllm", expected_body=expected_request
     ) as http_client:
         stream = await Molto(http_client=http_client).chat_completions(
             body=chat_body,
             endpoint="responses",
             provider="vllm",
             api_key="test-api-key",
-            base_url=_base_url("vllm", "responses"),
+            base_url=base_url_for("vllm", "responses"),
         )
         actual = [event async for event in stream]
 

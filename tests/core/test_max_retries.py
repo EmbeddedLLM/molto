@@ -19,20 +19,11 @@ from molto import Molto
 _RESPONSES = {"model": "m", "input": "Hi"}
 _CHAT = {"model": "m", "messages": [{"role": "user", "content": "Hi"}]}
 _MESSAGES = {**_CHAT, "max_tokens": 10}
-# One call for each public method, one for the Bedrock Messages client,
-# which builds its own SDK client, and one for a translated route.
+# One call for each public method, and one for a translated route.
 _CALLS: dict[str, tuple[str, dict[str, Any]]] = {
     "responses": ("responses", {"body": _RESPONSES}),
     "chat_completions": ("chat_completions", {"body": _CHAT}),
     "messages": ("messages", {"body": _MESSAGES}),
-    "bedrock_messages": (
-        "messages",
-        {
-            "body": _MESSAGES,
-            "provider": "bedrock",
-            "base_url": "https://bedrock.example/anthropic",
-        },
-    ),
     "responses_through_messages": (
         "responses",
         {"body": {**_RESPONSES, "max_output_tokens": 10}, "endpoint": "messages"},
@@ -67,38 +58,39 @@ async def _request_count(call: str, **options: Any) -> int:
     return len(requests)
 
 
-@pytest.mark.parametrize("max_retries", [0, 1])
+@pytest.mark.parametrize(
+    ("options", "expected"),
+    [({}, 3), ({"max_retries": 0}, 1), ({"max_retries": 1}, 2)],
+    ids=["omitted", "0", "1"],
+)
 @pytest.mark.parametrize("call", _CALLS)
-async def test_max_retries_limits_upstream_requests(call: str, max_retries: int) -> None:
-    """Ensures `max_retries` reaches the SDK client on every public method.
+async def test_max_retries_limits_upstream_requests(
+    call: str, options: dict[str, int], expected: int
+) -> None:
+    """Ensures every public method passes `max_retries` to its SDK client, with a default of 2.
 
     A caller that retries a failed call itself passes `0`.
     Otherwise each of its attempts sends three upstream requests.
     """
-    assert await _request_count(call, max_retries=max_retries) == max_retries + 1
+    assert await _request_count(call, **options) == expected
 
 
-@pytest.mark.parametrize("call", _CALLS)
-async def test_omitted_max_retries_sends_three_requests(call: str) -> None:
-    """Ensures a call without `max_retries` still retries twice, as it did before the argument."""
-    assert await _request_count(call) == 3
-
-
-@pytest.mark.parametrize("max_retries", [0, 1])
 @pytest.mark.parametrize("protocol", ["responses", "messages"])
-async def test_max_retries_matches_sdk_request_count(protocol: str, max_retries: int) -> None:
-    """Ensures Molto sends as many requests as the provider SDK does with the same value."""
+async def test_default_retries_match_both_sdks(protocol: str) -> None:
+    """Ensures an omitted `max_retries` sends as many requests as a default SDK client.
+
+    Molto uses the OpenAI SDK's default on the Anthropic routes too,
+    so this fails if an upgrade changes the default of only one SDK.
+    """
     sdk_requests: list[httpx.Request] = []
     async with _unavailable(sdk_requests) as http_client:
         if protocol == "messages":
-            sdk = AsyncAnthropic(
-                api_key="test-key", http_client=http_client, max_retries=max_retries
-            )
+            sdk = AsyncAnthropic(api_key="test-key", http_client=http_client)
             create, body = sdk.messages.create, _MESSAGES
         else:
-            sdk = AsyncOpenAI(api_key="test-key", http_client=http_client, max_retries=max_retries)
+            sdk = AsyncOpenAI(api_key="test-key", http_client=http_client)
             create, body = sdk.responses.create, _RESPONSES
         with pytest.raises(_STATUS_ERRORS):
             await create(**body)
 
-    assert await _request_count(protocol, max_retries=max_retries) == len(sdk_requests)
+    assert await _request_count(protocol) == len(sdk_requests)

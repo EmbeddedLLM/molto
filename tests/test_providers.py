@@ -19,6 +19,7 @@ from molto.types.normalized import ModelResponseStreamEvent, NormalizedRequest
 from molto.upstream.anthropic import MessagesClient
 from molto.upstream.openai import OpenAIResponsesClient
 from molto.upstream.registry import LLM_CLIENTS
+from tests.destinations import VLLM_ORIGIN, base_url_for
 
 
 def test_registered_clients_declare_reasoning_classification() -> None:
@@ -127,7 +128,7 @@ def test_default_provider_is_separate_from_endpoint_selection() -> None:
 @pytest.mark.parametrize(
     ("provider", "base_url"),
     [
-        ("anthropic", "https://vllm.example"),
+        ("anthropic", VLLM_ORIGIN),
         ("vllm", "https://api.anthropic.com"),
     ],
 )
@@ -144,7 +145,7 @@ async def test_provider_selects_capabilities_independently_of_endpoint_and_base_
         request: NormalizedRequest,
     ) -> AsyncIterator[ModelResponseStreamEvent]:
         captured["capabilities"] = client._capabilities
-        captured["base_url"] = client._base_url
+        captured["base_url"] = client.base_url
 
         async def empty_stream() -> AsyncIterator[ModelResponseStreamEvent]:
             if False:
@@ -224,7 +225,7 @@ def test_required_api_key_names_a_secret_setting(client_type) -> None:
 async def test_vllm_sends_placeholder_instead_of_configured_keys(
     monkeypatch: pytest.MonkeyPatch, coordinator: str, endpoint: str
 ) -> None:
-    """Ensures vLLM never receives the configured OpenAI or Anthropic key on any protocol."""
+    """Ensures every vLLM protocol calls the given server without a configured provider key."""
     monkeypatch.setattr(ENV_CONFIG, "openai_api_key", SecretStr("configured-openai-key"))
     monkeypatch.setattr(ENV_CONFIG, "anthropic_api_key", SecretStr("configured-anthropic-key"))
     requests: list[httpx.Request] = []
@@ -241,10 +242,11 @@ async def test_vllm_sends_placeholder_instead_of_configured_keys(
                 body=_STREAMING_BODIES[coordinator],
                 endpoint=endpoint,
                 provider="vllm",
-                base_url="https://vllm.example/v1",
+                base_url=base_url_for("vllm", endpoint),
             )
 
     assert len(requests) == 1
+    assert str(requests[0].url) == f"{VLLM_ORIGIN}/v1/{endpoint}"
     headers = requests[0].headers
     credential = headers.get("x-api-key") or headers["authorization"].removeprefix("Bearer ")
     assert credential == DUMMY_KEY

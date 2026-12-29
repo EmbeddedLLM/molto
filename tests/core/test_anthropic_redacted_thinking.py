@@ -14,7 +14,8 @@ from molto.types.exceptions import UnsupportedInput
 from molto.utils.io import json_loads
 from molto.utils.test import assert_stream_lifecycle, collect_sdk_response
 from tests.core.test_anthropic_web_search import _sdk_events
-from tests.core.test_interface import _base_url, _get_http_client, _read_cassette
+from tests.core.test_interface import _get_http_client, _read_cassette
+from tests.destinations import base_url_for
 
 REDACTED = (
     Path(__file__).parents[1]
@@ -194,7 +195,7 @@ async def test_redacted_reasoning_metadata_reaches_other_upstream_routes(
                 endpoint=endpoint,
                 provider=provider,
                 api_key="test-api-key",
-                base_url=_base_url(provider, endpoint),
+                base_url=base_url_for(provider, endpoint),
             )
     assert len(requests) == 1
     sent = json_loads(requests[0].content)

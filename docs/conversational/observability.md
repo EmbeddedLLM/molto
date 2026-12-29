@@ -191,3 +191,7 @@ Empty deltas do not count, and neither do deltas that carry no generated content
 Spans never carry prompts, completions, tool arguments, headers, or credentials. Content capture is not available; an opt-in would be a separate, explicitly approved change.
 
 Telemetry is data, not behavior. Span attributes are derived from values the coordinator already resolved or from events the pipeline already emitted. Instrumentation never changes routing, validation, request construction, projection, or errors, and it never reads the `extra_body` or `extra_headers` request extensions. Native passthrough does not validate upstream output, so a field a provider omits is left off the span rather than raising. If recording still fails on output no extractor expects, Molto drops those attributes, logs the exception class, without its message or traceback, at `DEBUG` level through `loguru`, and the call continues unchanged. Molto's log records are disabled by default. To see them, call `logger.enable("molto")` after importing `molto`.
+
+## Migration notes
+
+- Importing `molto` no longer configures `loguru`. The `MOLTO_LOG_LEVEL_STDERR` setting, `molto.configs.setup_logging()`, and `molto.configs.LOGURU_FORMAT` were removed, and a leftover `MOLTO_LOG_LEVEL_STDERR` entry is ignored. An application that relied on Molto's stderr sink now gets the default `loguru` sink, which starts at `DEBUG` instead of `INFO`. To keep `INFO`, call `logger.remove()` and then `logger.add(sys.stderr, level="INFO")`.
