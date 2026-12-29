@@ -7,7 +7,7 @@
 - **Scope:** single non-streaming request. Molto preserves each provider's result order and raw relevance scores without normalizing scores, chunking documents, or breaking ties.
 - **Translated constraints:** Cohere-only fields (`max_tokens_per_doc`, `relevant_spans`, `priority`) raise `UnsupportedInput` on translated routes; structured documents are rejected on typed requests.
 
-`await Molto.rerank(...)` accepts a Cohere v2 Rerank request and returns a Cohere v2-shaped `RerankResponse`. Because OpenAI has no rerank API, Cohere v2 Rerank serves as Molto's canonical contract without requiring the Cohere SDK as a dependency. Molto does not stream, split batches, chunk documents, normalize scores, or break ties: each call sends one upstream request through the OpenAI SDK transport (which may retry transient failures under its default retry policy).
+`await Molto.rerank(...)` accepts a Cohere v2 Rerank request and returns a Cohere v2-shaped `RerankResponse`. Because OpenAI has no rerank API, Cohere v2 Rerank serves as Molto's canonical contract without requiring the Cohere SDK as a dependency. Molto does not stream, split batches, chunk documents, normalize scores, or break ties: each call sends one upstream request through the OpenAI SDK transport (which may retry a failed request up to `max_retries` times; see [Shared routing and lifecycle](../README.md#shared-routing-and-lifecycle)).
 
 This guide covers all five implemented routes: native Cohere v2 Rerank for Cohere and vLLM, and translated `voyage/rerank`, `jina/rerank`, and `infinity/rerank` routes for VoyageAI, Jina AI, and Infinity. Cohere, VoyageAI, and Jina AI are verified against live recordings (`rerank-v3.5`, `rerank-2.5-lite`, and `jina-reranker-v2-base-multilingual`), while Infinity and vLLM are verified against recordings from local Infinity 3.0.0 (CPU) and vLLM 0.33.0 (GPU) servers running `BAAI/bge-reranker-base`.
 
@@ -41,6 +41,7 @@ On the native `rerank` endpoint, a dictionary body is forwarded unchanged—just
 | `api_key` | Overrides the configured provider key. Self-hosted vLLM and Infinity routes default to the non-secret `DUMMY_KEY` credential when omitted; pass the server's key if it was started with `--api-key`. |
 | `extra_body` | Merges upstream body fields after projection, replacing body fields with the same name. Molto does not validate them. |
 | `extra_headers` | Adds request-scoped upstream headers after Molto strips client credentials, account selectors, connection headers, and ingress transport headers. |
+| `max_retries` | Optional keyword argument that sets how many times the SDK retries a failed upstream request; see [Shared routing and lifecycle](../README.md#shared-routing-and-lifecycle). |
 
 Each supported `(provider, endpoint)` pair maps to an explicit client class in `RERANK_CLIENTS`. `CohereRerankClient` and `VLLMRerankClient` are thin subclasses of the shared `RerankClient`, so only `CohereRerankClient` reads `COHERE_API_KEY` and vLLM never receives Cohere's key. `VoyageAIRerankClient` reads `VOYAGE_API_KEY`, and `JinaRerankClient` reads `JINA_API_KEY`. An unregistered `(provider, endpoint)` pair raises `ValueError` before any HTTP request is sent.
 

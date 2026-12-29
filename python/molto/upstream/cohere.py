@@ -61,7 +61,6 @@ class CohereEmbeddingsClient(BaseEmbeddingsClient):
 class RerankClient(BaseRerankClient):
     """The Cohere v2 Rerank wire implementation, shared by Cohere and vLLM."""
 
-    DEFAULT_BASE_URL = "https://api.cohere.com/v2"
     REQUEST_MODEL = CohereRerankRequest
     PATH = "/rerank"
 
@@ -82,4 +81,5 @@ class RerankClient(BaseRerankClient):
 class CohereRerankClient(RerankClient):
     """Cohere's hosted v2 Rerank API."""
 
+    DEFAULT_BASE_URL = "https://api.cohere.com/v2"
     REQUIRED_API_KEY = "COHERE_API_KEY"
