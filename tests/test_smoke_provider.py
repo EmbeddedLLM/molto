@@ -7,6 +7,7 @@ import pytest
 
 from molto.utils.io import dumps_sse, json_loads
 from scripts import smoke_provider
+from tests.destinations import base_url_for
 
 
 def options(**overrides):
@@ -152,6 +153,8 @@ def test_smoke_rejects_invalid_extra_body_before_live_execution(extra_body):
                 "test",
                 "--upstream",
                 "responses",
+                "--base-url",
+                base_url_for("vllm", "responses"),
                 "--extra-body",
                 extra_body,
             ]
@@ -164,6 +167,30 @@ def test_smoke_rejects_nonpositive_limits(limit):
     """Ensures invalid bounds fail before any provider traffic starts."""
     with pytest.raises(SystemExit) as error:
         smoke_provider.main(
-            ["--provider", "vllm", "--model", "test", "--upstream", "responses", limit, "0"]
+            [
+                "--provider",
+                "vllm",
+                "--model",
+                "test",
+                "--upstream",
+                "responses",
+                "--base-url",
+                base_url_for("vllm", "responses"),
+                limit,
+                "0",
+            ]
         )
     assert error.value.code == 2
+
+
+@pytest.mark.parametrize("provider", ["vllm", "bedrock"])
+def test_smoke_requires_base_url_for_provider_without_default(provider, capsys):
+    """Ensures a missing `--base-url` stops the run with an error that names the option.
+
+    Without this check, every smoke case fails with `ValueError status=None`,
+    which hides the reason.
+    """
+    with pytest.raises(SystemExit) as error:
+        smoke_provider.main(["--provider", provider, "--model", "test", "--upstream", "responses"])
+    assert error.value.code == 2
+    assert f"--base-url is required for {provider}" in capsys.readouterr().err

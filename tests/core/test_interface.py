@@ -43,6 +43,7 @@ from tests.cassette_discovery import (
     route_cases,
     select_conversation,
 )
+from tests.destinations import VLLM_ORIGIN, base_url_for
 
 CASSETTE_DIR = Path(__file__).parents[1] / "cassettes" / "conversational"
 MATCHED_CASSETTE_DIR = CASSETTE_DIR / "matched"
@@ -175,6 +176,7 @@ def _get_http_client(
     cassette_paths: list[Path],
     upstream: Protocol = "responses",
     *,
+    provider: LLMProvider | None = None,
     translated: bool = False,
     expected_body: dict[str, Any] | None = None,
     expected_extra_body: dict[str, Any] | None = None,
@@ -194,9 +196,12 @@ def _get_http_client(
         request_body = json_loads(request.content)
         try:
             assert request.method == cassette["request"]["method"]
-            origin = (
-                "https://api.anthropic.com" if upstream == "messages" else "https://api.openai.com"
-            )
+            if provider == "vllm":
+                origin = VLLM_ORIGIN
+            elif upstream == "messages":
+                origin = "https://api.anthropic.com"
+            else:
+                origin = "https://api.openai.com"
             assert str(request.url) == f"{origin}{cassette['request']['path']}"
             assert request.url.path == cassette["request"]["path"]
             expected = expected_body
@@ -813,14 +818,16 @@ async def _assert_native_stream_matches_provider_sdk(cassette_path: Path, protoc
     async with _get_http_client([cassette_path], protocol) as http_client:
         sdk_events = await sdk_result(http_client, protocol, request_body)
 
-    async with _get_http_client([cassette_path], protocol) as http_client:
+    provider = _provider_from_cassette_path(cassette_path)
+    async with _get_http_client([cassette_path], protocol, provider=provider) as http_client:
         client = Molto(http_client=http_client)
         coordinator = get_coordinator(client, protocol)
         molto_stream = await coordinator(
             body=request_body,
             endpoint=protocol,
-            provider=_provider_from_cassette_path(cassette_path),
+            provider=provider,
             api_key="test-api-key",
+            base_url=base_url_for(provider, protocol),
         )
         molto_events = [event async for event in molto_stream]
 
@@ -845,7 +852,9 @@ async def test_native_non_streaming_responses_match_provider_sdk(conversation: C
             for request_body in request_bodies
         ]
 
-    async with _get_http_client(cassette_paths, protocol) as http_client:
+    async with _get_http_client(
+        cassette_paths, protocol, provider=conversation.provider
+    ) as http_client:
         client = Molto(http_client=http_client)
         coordinator = get_coordinator(client, protocol)
         molto_responses = [
@@ -854,6 +863,7 @@ async def test_native_non_streaming_responses_match_provider_sdk(conversation: C
                 endpoint=protocol,
                 provider=conversation.provider,
                 api_key="test-api-key",
+                base_url=base_url_for(conversation.provider, protocol),
             )
             for request_body in request_bodies
         ]
@@ -1678,13 +1688,14 @@ async def test_responses_native_stream_preserves_omitted_cache_write_tokens():
     assert sdk_completed.response.usage.input_tokens_details.cache_write_tokens is None
     expected = [event.model_dump(mode="json", exclude_unset=True) for event in sdk_events]
 
-    async with _get_http_client([cassette_path], "responses") as http_client:
+    async with _get_http_client([cassette_path], "responses", provider="vllm") as http_client:
         client = Molto(http_client=http_client)
         stream = await client.responses(
             body=request_body,
             endpoint="responses",
             provider="vllm",
             api_key="test-api-key",
+            base_url=base_url_for("vllm", "responses"),
         )
         events = [event async for event in stream]
 
@@ -1715,6 +1726,7 @@ async def _assert_stream_events(
     async with _get_http_client(
         [upstream_path for _, upstream_path in cassette_path_pairs],
         upstream,
+        provider=provider,
         translated=downstream != upstream,
         continued=continued,
         requests=requests,
@@ -1738,6 +1750,7 @@ async def _assert_stream_events(
                 endpoint=upstream,
                 provider=provider,
                 api_key="test-api-key",
+                base_url=base_url_for(provider, upstream),
                 # The recorded vLLM server used the older Chat spelling.
                 chat_reasoning_field="reasoning_content" if scenario == "reasoning_raw" else None,
             )
@@ -2319,6 +2332,7 @@ async def test_chat_rejects_unrepresentable_assistant_part_order(content, match)
                 endpoint="chat/completions",
                 provider="vllm",
                 api_key="test-api-key",
+                base_url=base_url_for("vllm", "chat/completions"),
             )
 
 
@@ -2879,18 +2893,21 @@ async def _assert_request_parity(
     expected_body = deepcopy(_read_cassette(upstream_path)["request"]["body"]) | expected_additions
     if downstream == upstream:
         expected_body["stream"] = stream
+    provider = provider or _provider_from_cassette_path(upstream_path)
 
     async with _get_http_client(
         [upstream_path],
         upstream,
+        provider=provider,
         translated=downstream != upstream,
         expected_body=expected_body,
     ) as http_client:
         result = await get_coordinator(Molto(http_client=http_client), downstream)(
             body=body,
             endpoint=upstream,
-            provider=provider or _provider_from_cassette_path(upstream_path),
+            provider=provider,
             api_key="test-api-key",
+            base_url=base_url_for(provider, upstream),
         )
         if stream:
             events = [event async for event in result]

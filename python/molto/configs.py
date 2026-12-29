@@ -1,18 +1,9 @@
-import sys
 from typing import Annotated
 
-from loguru import logger
 from pydantic import AliasChoices, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 MIN_HS256_SECRET_BYTES = 32
-
-LOGURU_FORMAT = (
-    "<green>{time:YYYY-MM-DD HH:mm:ss.SSS}</green> | "
-    "<level>{level: <8}</level> | "
-    "<cyan>{name}</cyan>:<cyan>{function}</cyan>:<cyan>{line}</cyan> | "
-    "<level>{message}</level>"
-)
 
 
 class EnvConfig(BaseSettings):
@@ -21,8 +12,6 @@ class EnvConfig(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
     )
-    # Config
-    molto_log_level_stderr: str = "INFO"
     # External services
     anthropic_api_key: SecretStr = ""
     aws_bearer_token_bedrock: Annotated[
@@ -41,15 +30,3 @@ class EnvConfig(BaseSettings):
 
 
 ENV_CONFIG = EnvConfig()
-
-
-def setup_logging() -> None:
-    logger.remove()
-    logger.add(
-        sys.stderr,
-        level=ENV_CONFIG.molto_log_level_stderr.upper(),
-        format=LOGURU_FORMAT,
-    )
-
-
-setup_logging()
