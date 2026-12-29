@@ -1,6 +1,6 @@
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from time import time_ns
-from typing import Any, Self, get_args
+from typing import Any, Literal, Self, get_args
 
 from httpx import AsyncClient, Headers
 from openai import DEFAULT_MAX_RETRIES
@@ -55,16 +55,18 @@ from molto.utils.io import request_to_dict
 from molto.utils.telemetry import (
     MOLTO_STREAM_OUTCOME,
     ErrorPhase,
+    MaybeAttributes,
     ResolvedRoute,
     SpanRecorder,
     StreamOutcome,
     chat_completions_response_attributes,
+    embeddings_response_attributes,
     error_attributes,
     exception_event_attributes,
     get_tracer,
     messages_response_attributes,
     observe,
-    record_safely,
+    rerank_response_attributes,
     responses_response_attributes,
     span_name,
     start_attributes,
@@ -278,8 +280,9 @@ async def _run_native[EventT, ResponseT: BaseModel](
     upstream: BaseLLMClient[Any, EventT, ResponseT],
     body: dict[str, Any],
     *,
+    recorder: SpanRecorder,
     record_event: Callable[[EventT], None],
-    record_response: Callable[[ResponseT], None],
+    response_attributes: Callable[[ResponseT], MaybeAttributes],
 ) -> MoltoStream[EventT] | ResponseT:
     """Pass a same-protocol request through, recording its native output on the span."""
     if _streams(body, native=True):
@@ -288,7 +291,7 @@ async def _run_native[EventT, ResponseT: BaseModel](
             upstream.response_headers,
         )
     response = await adapter.project_native_response(upstream.native_response(body))
-    record_safely(record_response, response)
+    recorder.record_response(response_attributes, response)
     return response
 
 
@@ -329,7 +332,10 @@ async def _traced[ResultT](
     nest under it. `call` records end attributes through its `SpanRecorder`; a
     returned stream ends the span itself.
     """
-    streaming = _streams(body, native=route.protocol == route.endpoint)
+    # Embeddings and rerank never stream, whatever `stream` value a native body carries.
+    streaming = route.protocol in DEFAULT_LLM_PROVIDER and _streams(
+        body, native=route.protocol == route.endpoint
+    )
     attributes = start_attributes(route, body, streaming=streaming)
     span = get_tracer().start_span(
         span_name(attributes), kind=SpanKind.CLIENT, attributes=attributes
@@ -394,11 +400,12 @@ class Molto:
         `organization` and `project` select account IDs for OpenAI requests only.
         `max_retries` limits how many times the provider SDK retries a failed upstream request.
         """
-        return await self._post_route(
+        return await self._run_embeddings_or_rerank(
             "embedding",
             DEFAULT_EMBEDDING_PROVIDER,
             EMBEDDING_CLIENTS,
             "embeddings",
+            embeddings_response_attributes,
             body,
             endpoint,
             provider,
@@ -437,11 +444,12 @@ class Molto:
         `max_retries` limits how many times the provider SDK retries a failed upstream request.
         See `docs/rerank/README.md` for supported forms and evidence limits.
         """
-        return await self._post_route(
+        return await self._run_embeddings_or_rerank(
             "rerank",
             DEFAULT_RERANK_PROVIDER,
             RERANK_CLIENTS,
             "rerank",
+            rerank_response_attributes,
             body,
             endpoint,
             provider,
@@ -452,12 +460,13 @@ class Molto:
             max_retries,
         )
 
-    async def _post_route(
+    async def _run_embeddings_or_rerank(
         self,
         family: str,
         defaults: Mapping[Any, Any],
         clients: Mapping[tuple[Any, Any], type[BasePostClient]],
-        native_endpoint: str,
+        native_endpoint: Literal["embeddings", "rerank"],
+        response_attributes: Callable[[Any], MaybeAttributes],
         body: Any,
         endpoint: str,
         provider: str | None,
@@ -475,7 +484,8 @@ class Molto:
         Both families share this coordinator, because every provider difference lives in
         the client. The route is checked before the body, so an invalid body cannot hide
         an unsupported route. The native endpoint forwards the body unchanged, while a
-        translated endpoint validates it as the client's `REQUEST_MODEL`.
+        translated endpoint validates it as the client's `REQUEST_MODEL`. The span starts
+        before that validation, so a rejected request is traced.
         """
         if endpoint not in defaults:
             raise ValueError(f"Unsupported {family} endpoint: {endpoint!r}.")
@@ -488,8 +498,6 @@ class Molto:
         client_type = clients[provider, endpoint]
         if not isinstance(body, dict | client_type.REQUEST_MODEL):
             raise TypeError(f"body must be a dictionary or {client_type.REQUEST_MODEL.__name__}.")
-        if endpoint != native_endpoint:
-            body = client_type.REQUEST_MODEL.model_validate(body)
         upstream = client_type(
             self._http_client,
             api_key=self._resolve_api_key(client_type, api_key),
@@ -500,12 +508,21 @@ class Molto:
             ),
             max_retries=max_retries,
         )
-        try:
-            if endpoint == native_endpoint:
-                return await upstream.native_response(request_to_dict(body))
-            return await upstream.response(body)
-        except Exception as error:
-            raise_openai_error(error)
+
+        async def send(recorder: SpanRecorder) -> Any:
+            try:
+                if endpoint == native_endpoint:
+                    response = await upstream.native_response(request_to_dict(body))
+                else:
+                    request = client_type.REQUEST_MODEL.model_validate(body)
+                    response = await upstream.response(request)
+            except Exception as error:
+                raise_openai_error(error)
+            recorder.record_response(response_attributes, response)
+            return response
+
+        route = ResolvedRoute(native_endpoint, endpoint, provider, upstream.base_url)
+        return await _traced(route, body, send)
 
     @staticmethod
     def _resolve_api_key(client_type: type[BaseHTTPClient], api_key: str | None) -> str:
@@ -648,10 +665,9 @@ class Molto:
                 adapter,
                 upstream,
                 body,
+                recorder=recorder,
                 record_event=recorder.record_responses_event,
-                record_response=lambda response: recorder.set_known(
-                    responses_response_attributes(response)
-                ),
+                response_attributes=responses_response_attributes,
             )
 
         request = OpenAIResponsesCreateRequest.model_validate(body)
@@ -732,10 +748,9 @@ class Molto:
                 adapter,
                 upstream,
                 body,
+                recorder=recorder,
                 record_event=recorder.record_chat_completions_chunk,
-                record_response=lambda response: recorder.set_known(
-                    chat_completions_response_attributes(response)
-                ),
+                response_attributes=chat_completions_response_attributes,
             )
 
         request = OpenAIChatCompletionsCreateRequest.model_validate(body)
@@ -825,10 +840,9 @@ class Molto:
                 adapter,
                 upstream,
                 body,
+                recorder=recorder,
                 record_event=recorder.record_messages_event,
-                record_response=lambda response: recorder.set_known(
-                    messages_response_attributes(response)
-                ),
+                response_attributes=messages_response_attributes,
             )
 
         request = AnthropicMessagesCreateRequest.model_validate(body)
