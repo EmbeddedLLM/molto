@@ -382,6 +382,21 @@ def test_request_dump_is_ready_for_responses_create():
     }
 
 
+def test_request_accepts_ultrafast_service_tier():
+    """Ensures `service_tier="ultrafast"` validates and serializes unchanged for Responses."""
+    body = OpenAIResponsesCreateRequest(
+        input="Hello",
+        model="gpt-6-astra",
+        service_tier="ultrafast",
+    )
+
+    assert body.model_dump() == {
+        "input": "Hello",
+        "model": "gpt-6-astra",
+        "service_tier": "ultrafast",
+    }
+
+
 def test_request_validates_idless_provider_response_history():
     history = [
         {
