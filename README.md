@@ -147,6 +147,11 @@ python -m pytest --cov="$molto_dir" --cov-report=term-missing \
   --cov-report=xml:coverage.xml --junitxml=junit/pytest.xml
 ```
 
+## Publishing to PyPI
+
+1. Merge a [version bump](python/molto/version.py) and wait for CI and lint to pass.
+2. Run [Release Molto](https://github.com/EmbeddedLLM/molto/actions/workflows/release.yml) on `main` with the version (no `v`). For a live release, check **Publish** and approve the deployment.
+
 ## OpenAI schema monitoring
 
 The [OpenAI OpenAPI compatibility workflow](.github/workflows/weekly-provider-tests.yml) runs weekly on Tuesdays at 09:00 UTC from the default branch. It compares a pinned OpenAPI snapshot against upstream `main` for Chat Completions and Responses. It needs no API credentials and makes no model requests.
