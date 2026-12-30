@@ -8,7 +8,7 @@ from typing import Any, ClassVar, NoReturn, cast
 from anthropic import AsyncAnthropic
 from anthropic import AsyncStream as AnthropicAsyncStream
 from httpx import URL, AsyncClient, Headers, Request, Response
-from openai import APIStatusError, AsyncOpenAI, OpenAIError, omit
+from openai import DEFAULT_MAX_RETRIES, APIStatusError, AsyncOpenAI, OpenAIError, omit
 from openai import AsyncStream as OpenAIAsyncStream
 from openai import AuthenticationError as OpenAIAuthenticationError
 from openai import NotFoundError as OpenAINotFoundError
@@ -47,11 +47,13 @@ from molto.types.rerank import (
 class BaseHTTPClient:
     """Request-scoped transport borrowing the facade's shared HTTP client."""
 
-    DEFAULT_BASE_URL: str
+    # Only the client of a hosted provider sets a URL, never the protocol client it inherits from.
+    # Another provider's client would otherwise inherit that URL,
+    # and send its prompts and API key to the wrong company.
+    DEFAULT_BASE_URL: str | None = None
     PATH: str
     REQUEST_MODEL: type[BaseModel]
     REQUIRED_API_KEY: str | None = None
-    REQUIRES_BASE_URL = False
 
     def __init__(
         self,
@@ -61,20 +63,23 @@ class BaseHTTPClient:
         base_url: str | None = None,
         extra_body: Mapping[str, Any] | None = None,
         extra_headers: Mapping[str, str] | None = None,
+        max_retries: int = DEFAULT_MAX_RETRIES,
     ) -> None:
-        if self.REQUIRES_BASE_URL and not base_url:
-            raise ValueError(f"{type(self).__name__} requires an explicit base_url.")
         self._http_client = http_client
         self._api_key = api_key
-        self._base_url = base_url
+        self.base_url = self.resolve_base_url(base_url)
         self._extra_body = extra_body
         self._extra_headers = extra_headers
+        self._max_retries = max_retries
         self.response_headers = Headers()
 
     @classmethod
     def resolve_base_url(cls, base_url: str | None) -> str:
         """Return the HTTP destination for `base_url`, defaulting to the client's native URL."""
-        return base_url or cls.DEFAULT_BASE_URL
+        destination = base_url or cls.DEFAULT_BASE_URL
+        if not destination:
+            raise ValueError(f"{cls.__name__} requires an explicit base_url.")
+        return destination
 
     @staticmethod
     def _omit_custom_headers[T](variable: str, names: tuple[str, ...], omit: T) -> dict[str, T]:
@@ -114,7 +119,7 @@ class BaseHTTPClient:
 
         # No request was sent. The adapter needs the intended URL for the synthetic
         # 401, including any path prefix and trailing slashes preserved by the SDK.
-        base_url = URL(self.resolve_base_url(self._base_url))
+        base_url = URL(self.base_url)
         raw_path = base_url.raw_path
         if not raw_path.endswith(b"/"):
             raw_path += b"/"
@@ -142,7 +147,7 @@ class BaseOpenAISDKClient(BaseHTTPClient):
         )
         return AsyncOpenAI(
             api_key=api_key,
-            base_url=self.resolve_base_url(self._base_url),
+            base_url=self.base_url,
             default_headers={
                 # Only the coordinator's request headers may select an OpenAI account.
                 **omitted,
@@ -151,6 +156,7 @@ class BaseOpenAISDKClient(BaseHTTPClient):
                 "OpenAI-Project": omit,
             },
             http_client=self._http_client,
+            max_retries=self._max_retries,
         )
 
     def _handle_error(self, error: Exception, *, response: Response | None = None) -> NoReturn:
@@ -213,6 +219,7 @@ class BaseLLMClient[
         base_url: str | None = None,
         extra_body: Mapping[str, Any] | None = None,
         extra_headers: Mapping[str, str] | None = None,
+        max_retries: int = DEFAULT_MAX_RETRIES,
         chat_reasoning_field: ChatReasoningField | None = None,
         extra_content_namespace: str | None = None,
     ) -> None:
@@ -222,6 +229,7 @@ class BaseLLMClient[
             base_url=base_url,
             extra_body=extra_body,
             extra_headers=extra_headers,
+            max_retries=max_retries,
         )
         self._capabilities = self._build_capabilities(
             chat_reasoning_field=chat_reasoning_field,

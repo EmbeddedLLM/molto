@@ -1,7 +1,18 @@
 from __future__ import annotations
 
+import sys
+
 import httpx
 import pytest
+from loguru import logger
+
+import molto  # noqa: F401
+
+# Importing `molto` disables its log records, so enable them after the import.
+# Test output then shows Molto's records, and no other loguru records.
+logger.remove()
+logger.add(sys.stderr, level="DEBUG", filter="molto")
+logger.enable("molto")
 
 
 @pytest.fixture(autouse=True)

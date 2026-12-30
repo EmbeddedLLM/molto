@@ -1,0 +1,147 @@
+filename: 2026-12-21-01a29872-80cd-7de3-a6d2-393c4d4e5fc2
+request:
+  body:
+    include:
+    - reasoning.encrypted_content
+    input:
+    - content: Check the clock and tell me the current UTC time in one short sentence.
+      role: user
+    max_output_tokens: 4096
+    model: gpt-6.3-astra
+    reasoning:
+      experimental:
+        persistent:
+          deadline: 24h
+    store: false
+    stream: false
+    tools:
+    - type: clock
+  headers:
+    accept: application/json
+    accept-encoding: gzip, deflate, zstd
+    authorization: Bearer ***
+    connection: keep-alive
+    content-length: '321'
+    content-type: application/json
+    user-agent: OpenAI/Python 3.74.0
+  method: POST
+  path: /v1/responses
+  query_params: {}
+request_id: 01a29872-80cd-7de3-a6d2-393c4d4e5fc2
+response:
+  body:
+    access_programs:
+      cyber: standard
+    background: false
+    billing:
+      payer: openai
+    completed_at: 1797853975
+    created_at: 1797853972
+    error: null
+    frequency_penalty: 0.0
+    id: resp_0b29a5107b3a5201016b2913145bf487d2984732a79a08e40b
+    image:
+      context_compression: disabled
+    incomplete_details: null
+    input_transformations: []
+    instructions: null
+    max_output_tokens: 4096
+    max_tool_calls: null
+    metadata: {}
+    model: gpt-6.3-astra
+    moderation: null
+    object: response
+    output:
+    - deadline: '2026-12-22T11:52:52.359360377Z'
+      id: rd_0b29a5107b3a5201016b2913147c9887d2a52516517b21b372
+      reason: activated
+      type: reasoning_deadline
+    - current_time: '2026-12-21T11:52:52.494318396Z'
+      id: ctr_0b29a5107b3a5201016b291314834887d2bd8be2da0942170f
+      type: current_time_reminder
+    - call_id: call_6e8f244d814d49459c5efe9fd14f4881
+      id: cc_0b29a5107b3a5201016b291315521087d2a44fcf689f3a4f01
+      type: clock_call
+    - call_id: call_6e8f244d814d49459c5efe9fd14f4881
+      id: cco_0b29a5107b3a5201016b291315970487d28af6ac2b5334db75
+      output: '2026-12-21T11:52:53.589914777Z'
+      type: clock_call_output
+    - current_time: '2026-12-21T11:52:53.627764153Z'
+      id: ctr_0b29a5107b3a5201016b291315a59887d2b435e384abfe1751
+      type: current_time_reminder
+    - content: []
+      encrypted_content: gAAAAABrKRMWuiqjPNsp8bGMRj_YtwiLz0wcC9u5CFNSpYrctdwVzXzuhc_kTcdhrw8Ek3UFBWL-MmwaBDCm3idPPN5akr_O-DYihBQGqgLxpUeSLGYIN7nJ4raQfsDD8lRDMo5gr-_2nIesOd1wVhTugE3avBwldAGL84zIPRfGX27t3dQn74YFAl068c9J_coOEabMjZAi3GWmbsUQgCgnYNIt9QVBy5rKGOp4l6Wp46Y_wAX300L8E7ajEKG2ojXbondXSGXmrSaSrg1HrOBSsjoFqiyXCypv5Q-cxvfSrCtyeef_Ezd6Lrp4y1SDT2waUKZX8l6xZeQZruWv-GwTXa7UWioJBP0diJsQB5V7DwJC7B0nuvEasSLx90M41ieht6DUNo-F01XqtyiTFz5rl_KeUEmaAF4Z4cEVTDa6B4AzlAU4vqIeWQV3bBR3E8WHjPf0mT8M57d93yttsmDIGprqjkiOdXzv-ZbhaoJb6FeS_x-pMnNZW7gRZzPR_P3J1QmExHwxopzlKdTYrEmwID1pKnhcKNwKjJwnzuxzKfP7xzMvn6Rt6IeXdw_1zRHZTnn1LBUIUffIn6VP0az5DQwVjggS_3A1WQ7Q5tyHr0WBnt3j0NY7trJZXWrqXt78ZSY0xUKbiBuCgndUD9-RN8E8v5z76kzrIisSCrRMe7a3vCQXCCB6DatWgzFxYDpVldiT8pE7qfSzt_MgJv_ob9_3aaTGaRuOty73nGB4fe2E6P8XraqBogtOmcEEbs7wQSmucjEID3I-YaEOigCrAh4QdsyZ--fOiZcHERwPJIrJqZSkmCKo7EVtXPwScpROhkwyYMxd7x5gMbO1NC0sd7VuJL_LRtnwiky-x2EOAA4q9Ffeg0LaeO27R7THfEJ8DgLvp18AFLQaB0b3mNFeoDsxD3fb5Mn2WWmTfi5dBDf2hq_8v8ZjZuGgd2WZYUGDIzBtfRbmcptmiqLxtu9n1jFQqrxDRB9YDDMgaCbZKkhU_7EnS3AN0Ulguy3PgKZDeW-J9hX122gIZVFNc4H72DfnfpaNMAayLcM03Vwevvc1uLG3RiBXha9q430FiVp6bRV5lh0G3tKosJ60K4gPKdorjNha2FvM4QEISDpMdUIQEWN5rKBVLkMvSRoLVgL6uH_YVFFWyi0t8r-lHajXCvz46FFhfPzJJvRqeNPGz5kVCXmkDDtd2bkvx3xTkMJHu7F1LC3OjMvHBPrggSRGxyrABfxUa_i3K2xc4ZhX5uGnhNnFbYnSW0TUXFdsrMKIFVAUMzyYOXZ2HRz16-wDNPx8BJM2a3jrAX1ik3TwWRVhs0r3vgnS7y-vb-TYfUyiN0bGsXJboDrMEX4iLz2IRVtgOvTwraKJgIHXjb6OlADLCMfoqgx-k2K6msoFwS4zn-GdStNgVt89Ugr_tgu1ccsRVO2seZ2A2fFCmqCrYXQtgxf-Qd1PQE1EEtUmuget77kp-HhKWPpbZsSAuQb4IBSFqFXokQ1ujr_iehB4_vbKV7-Uq29uzYsmhnVkuO6-ybIFmAPTLtKyHQ9K-daKXZTWBx7JI6gqfN-8qccTACyvHELTwoWH2-deTygUnyjLU4YcpNVxYkJ7onXQYEv-GtrSpMNgqgeOIFTrECsa9b6Ejxj8x2No4c1hMqJL-0o9CQoHgDS34kwHM2ElAXoKKh7B8RV0tXXf2liVBgDQGuTm3FNVUgzRtb-18s-X5ra0M5vqgsZ7Fd_dAUuxV_B2z3T9XNpwKjWU2MbW8wgW-gTmf6XGb4VNjp-3ld6iSK_yxynO4A31AG7ldiDR8Vs3C92m1g35ZKTNDHht4Z2QuxXL8j0iM2sIcnN-k-ONry2wSqLFeSYw5pumR9MbwkQ8UYQA3PkhUyAksEeHPpP25jj4TOPxSTVmJvT34kNJlltT7yf9DYEz8p8h9UsYDtp0lA282p_N2z-1kuZb9FRfOlw8Hk4Au-sXC_JeutE5Z7Gq49blBM_VY-piYn-V1j9Ik7lCZXkOfoTstV5qj8viaEXhGzb-Eg6fbxS5dimOtp18mn5ZcVqWjiViWOrA-TzoFXLhQgrBntPovTITZASgse1e_qipCLlsosA6exi2ZMUdi9sm7wB0UL7QvXaG2boNKY6jupgmY72YV8oV6-hWTDMa55W140I2Z5VqZewbpWYOlx9ppoXtoa7RU86aljUu8SIOeuXcRSrgTv7nFnkufQuPUN1HqnUa0D2O2GmPu8dRJ6tp_8PiX8FxeRjPfVVrit-AMERT0yNvRH3x_x5uKfmnrSeNLWepWxd3EoL7bv3gdo0sb6M0oXW1NHBacDwPNVxlFZKxYCBewPul62NZebQNnY4BwlFuFDkON9A15r7_o9i8gpzpTeRvnZ-_ULtTtXF5LByDt0z7r-Rsrkgk_Ik_M-tfuTb9ymC7pG9_XQWcBFuOftgtzfHKOZ3fDRAvOaaUkpvgWhljJe9lAMeU5gClg5Atlt4LKDyhIRglXfzlqXZtK7Okh-v8f7YbjkWIACYaLw86kiLr4hkYHuFBgS31Q7B--T0nI0viaRVFPHIJksey9-_ID9GTKGGF6qdAIA-S4NeMcZrRwe5Yw-zRhcfsxS9w4fU2rJgwPJP48LkwITuKKxq_ObKsROnIxITHQYMfhqtydnpYdhdhUHP_d7SnEGFYMxE2KnHGOxtS3G70FidG-CBogybkUEZXMYTKo1ySsgDks5d6A_Js5ptTj1RyoHPLjGc9zBxbFMZA0LNnGWe4SjUk3-hdwHKOP5tiVBYdZSJs9Aq4vjDcVFZUr6yOertXoheYDJngRt6BtX9RyC89cL70neE4Byj_Mb5eE1p3z6ZfMh0PgoZ6UEVs4TRwcjtWRgQ4o1twZBWRx8aCmDkRT1mqjb3ra4IPe0_wfxVG7uk4VHuTKAdLo-7RDJOZ9baG1wPBqzYAtbNDHQEN5m0i6HGq6ts5CGYIKtvJyua4meD60QjTqLC1cdXeWLUTjiJ0hQA=
+      id: rs_0b29a5107b3a5201016b291316e6fc87d2ad4648b5c93a107f
+      summary: []
+      type: reasoning
+    - content:
+      - annotations: []
+        logprobs: []
+        text: It is 11:52:53 UTC.
+        type: output_text
+      id: msg_0b29a5107b3a5201016b291316e6ec87d2a38051d5930e90f9
+      phase: final_answer
+      role: assistant
+      status: completed
+      type: message
+    parallel_tool_calls: true
+    presence_penalty: 0.0
+    previous_response_id: null
+    prompt_cache_key: null
+    prompt_cache_retention: 24h
+    reasoning:
+      context: all_turns
+      effort: null
+      experimental:
+        persistent:
+          deadline: 24h
+      mode: standard
+      summary: null
+    safety_identifier: null
+    service_tier: default
+    status: completed
+    store: false
+    temperature: 1.0
+    text:
+      format:
+        type: text
+      verbosity: medium
+    tool_choice: auto
+    tool_usage:
+      image_gen:
+        input_tokens: 0
+        input_tokens_details:
+          image_tokens: 0
+          text_tokens: 0
+        output_tokens: 0
+        output_tokens_details:
+          image_tokens: 0
+          text_tokens: 0
+        total_tokens: 0
+      web_search:
+        num_requests: 0
+    tools:
+    - type: clock
+    top_logprobs: 0
+    top_p: 1.0
+    truncation: disabled
+    usage:
+      input_tokens: 634
+      input_tokens_details:
+        cache_write_tokens: 0
+        cache_write_tokens_details:
+          ttl_12h_tokens: 0
+          ttl_30m_tokens: 0
+        cached_tokens: 0
+      output_tokens: 47
+      output_tokens_details:
+        reasoning_tokens: 17
+      total_tokens: 681
+    user: null
+  headers:
+    connection: keep-alive
+    content-type: application/json
+    x-request-id: req_fcf76faeb37e47fc96a592366373ce46
+  status_code: 200
+timestamp: '2026-12-21T11:52:50.637381+00:00'
+upstream_url: https://api.openai.com/v1/responses

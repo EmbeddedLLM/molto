@@ -25,6 +25,7 @@ from tests.core.test_web_search import (
     _request_pair,
     _sdk_result,
 )
+from tests.destinations import base_url_for
 
 SEARCH = (
     Path(__file__).parents[1]
@@ -451,7 +452,11 @@ async def test_search_metadata_reaches_other_upstream_routes(endpoint: str, prov
     async with AsyncClient(transport=MockTransport(reject)) as http_client:
         with pytest.raises((OpenAIBadRequestError, AnthropicBadRequestError), match="rejected"):
             await Molto(http_client=http_client).responses(
-                body=body, endpoint=endpoint, provider=provider, api_key="test-api-key"
+                body=body,
+                endpoint=endpoint,
+                provider=provider,
+                api_key="test-api-key",
+                base_url=base_url_for(provider, endpoint),
             )
     assert len(requests) == 1
     sent = json_loads(requests[0].content)

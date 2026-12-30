@@ -422,7 +422,6 @@ class ResponsesClient(
             payload["user_location"] = {"type": "approximate", **tool.user_location.model_dump()}
         return payload
 
-    DEFAULT_BASE_URL = "https://api.openai.com/v1"
     PATH = "/responses"
     REQUEST_MODEL = OpenAIResponsesCreateRequest
     PROTOCOL_NAME = "Responses"
@@ -869,6 +868,7 @@ class ResponsesClient(
 class OpenAIResponsesClient(ResponsesClient):
     """OpenAI's own Responses API, which defines no reasoning `format`."""
 
+    DEFAULT_BASE_URL = "https://api.openai.com/v1"
     REQUIRED_API_KEY = "OPENAI_API_KEY"
 
     def _reasoning_part(self, item: Any) -> Thinking:
@@ -899,7 +899,6 @@ class ChatCompletionsClient(
         """Translate one normalized function tool into a Chat Completions declaration."""
         return {"type": "function", "function": _function_tool_payload(tool)}
 
-    DEFAULT_BASE_URL = "https://api.openai.com/v1"
     PATH = "/chat/completions"
     REQUEST_MODEL = OpenAIChatCompletionsCreateRequest
     PROTOCOL_NAME = "Chat Completions"
@@ -1528,6 +1527,7 @@ class ChatCompletionsClient(
 class OpenAIChatCompletionsClient(ChatCompletionsClient):
     """OpenAI's own Chat Completions API, which defines no `extra_content`."""
 
+    DEFAULT_BASE_URL = "https://api.openai.com/v1"
     REQUIRED_API_KEY = "OPENAI_API_KEY"
 
     def _thought_state(self, extra_content: Any) -> tuple[bool, str | None]:
@@ -1545,7 +1545,6 @@ class EmbeddingsClient(BaseEmbeddingsClient):
     the SDK's omitted-encoding decoder and native response models.
     """
 
-    DEFAULT_BASE_URL = "https://api.openai.com/v1"
     REQUEST_MODEL = OpenAIEmbeddingsCreateRequest
     PATH = "/embeddings"
 
@@ -1569,4 +1568,5 @@ class EmbeddingsClient(BaseEmbeddingsClient):
 class OpenAIEmbeddingsClient(EmbeddingsClient):
     """OpenAI's own Embeddings API."""
 
+    DEFAULT_BASE_URL = "https://api.openai.com/v1"
     REQUIRED_API_KEY = "OPENAI_API_KEY"
