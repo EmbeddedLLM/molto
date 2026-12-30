@@ -924,7 +924,6 @@ async def test_chat_response_projection_accumulates_projected_chunks() -> None:
         "function": {
             "arguments": '{"city":"Paris"}',
             "name": "weather",
-            "parsed_arguments": None,
         },
         "type": "function",
         "index": 0,
@@ -1921,8 +1920,6 @@ async def test_chat_carries_redacted_thinking_beside_signed_reasoning():
             "thought_signature": "sig",
         }
     }
-    # The collected call keeps the stream-only `index`, which the request schema rejects.
-    del message["tool_calls"][0]["index"]
     history = OpenAIChatCompletionsAdapter(capabilities).normalize_request(
         OpenAIChatCompletionsCreateRequest(model="m", messages=[message])
     )
@@ -1953,8 +1950,6 @@ async def _chat_history_round_trip(parts):
     ]
     result = await adapter.project_response(_stream(*chunks), request)
     message = result.choices[0].message.model_dump(exclude_none=True)
-    for tool_call in message.get("tool_calls", []):
-        del tool_call["index"]
     history = OpenAIChatCompletionsAdapter(capabilities).normalize_request(
         OpenAIChatCompletionsCreateRequest(model="m", messages=[message])
     )

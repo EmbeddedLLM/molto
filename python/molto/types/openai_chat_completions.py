@@ -66,7 +66,14 @@ from openai.types.chat.completion_create_params import (
 from openai.types.shared.chat_model import ChatModel
 from openai.types.shared.metadata import Metadata
 from openai.types.shared.reasoning_effort import ReasoningEffort
-from pydantic import Field, JsonValue, SerializationInfo, TypeAdapter, field_serializer
+from pydantic import (
+    BeforeValidator,
+    Field,
+    JsonValue,
+    SerializationInfo,
+    TypeAdapter,
+    field_serializer,
+)
 from typing_extensions import NotRequired, Required, TypedDict
 
 from molto.types.base import ExcludeNoneModel
@@ -195,6 +202,9 @@ class ChatCompletionRefusalPartParam(ChatCompletionContentPartRefusalParam):
 class ChatCompletionFunctionToolCallParam(ChatCompletionMessageFunctionToolCallParam):
     """A function call retaining provider continuation fields."""
 
+    # The SDK keeps the chunk `index` on each call when a caller collects a stream.
+    # The list order carries the same position, so translation ignores this field.
+    index: NotRequired[int]
     extra_content: NotRequired[ExtraContent]
 
 
@@ -279,11 +289,27 @@ OpenAIChatCompletionMessageParam: TypeAlias = Union[
 _CHAT_MESSAGES_ADAPTER = TypeAdapter(list[OpenAIChatCompletionMessageParam])
 
 
+def _omit_null_output_fields(message: Any) -> Any:
+    """Drop the null fields of a dumped `ChatCompletionMessage` that the request schema rejects.
+
+    Other nulls stay, because native requests must send an explicit `content: null`.
+    """
+    if not isinstance(message, dict) or message.get("role") != "assistant":
+        return message
+    return {
+        key: value
+        for key, value in message.items()
+        if value is not None or key not in {"annotations", "tool_calls"}
+    }
+
+
 class OpenAIChatCompletionsCreateRequest(ExcludeNoneModel):
     """The JSON parameters accepted by `AsyncOpenAI.chat.completions.create`."""
 
     messages: Annotated[
-        list[OpenAIChatCompletionMessageParam],
+        list[
+            Annotated[OpenAIChatCompletionMessageParam, BeforeValidator(_omit_null_output_fields)]
+        ],
         Field(description="A list of messages comprising the conversation."),
     ]
     model: Annotated[

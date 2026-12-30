@@ -1199,7 +1199,13 @@ class OpenAIChatCompletionsAdapter(
 
         data = state.current_completion_snapshot.model_dump()
         for choice in data["choices"]:
-            choice["message"]["role"] = "assistant"
+            message = choice["message"]
+            message["role"] = "assistant"
+            # The SDK stream parser adds these fields, and the request schema rejects them
+            # when the caller sends the message back as history.
+            message.pop("parsed", None)
+            for tool_call in message["tool_calls"] or []:
+                tool_call["function"].pop("parsed_arguments", None)
         return OpenAIChatCompletionsResponse.model_validate(data)
 
     def _normalize_message(
