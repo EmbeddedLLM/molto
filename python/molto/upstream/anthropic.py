@@ -238,6 +238,9 @@ def _tool_choice(request: NormalizedRequest) -> dict[str, Any] | None:
         elif request.tool_choice == "required":
             tool_choice = {"type": "any"}
         elif isinstance(request.tool_choice, WebSearchToolChoice):
+            # Messages selects by name, which could match a client function instead.
+            if not any(isinstance(tool, WebSearchTool) for tool in request.tools or []):
+                raise UnsupportedInput("Required hosted web search needs a hosted search tool.")
             tool_choice = {"type": "tool", "name": "web_search"}
         elif isinstance(request.tool_choice, FunctionToolChoice):
             tool_choice = {"type": "tool", "name": request.tool_choice.name}

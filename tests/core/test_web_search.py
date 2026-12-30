@@ -22,6 +22,7 @@ from molto.types.anthropic_messages import (
     AnthropicMessagesStreamEventAdapter,
 )
 from molto.types.exceptions import UnsupportedInput
+from molto.types.openai_responses import OpenAIResponsesCreateRequest
 from molto.upstream.openai import OpenAIResponsesClient
 from molto.utils.io import dumps_sse, json_loads, load_sse
 from molto.utils.test import (
@@ -861,6 +862,55 @@ async def test_chat_search_required_with_client_function(
                 async with result:
                     async for _ in result:
                         pass
+
+
+@pytest.mark.parametrize("stream", [True, False])
+@pytest.mark.parametrize("typed", [True, False], ids=["model", "dict"])
+async def test_responses_required_search_selection_reaches_messages(
+    typed: bool, stream: bool
+) -> None:
+    """Ensures `allowed_tools` that requires hosted search selects it on Messages.
+
+    The response echoes the caller's choice, so translation must not consume its tool list.
+    """
+    body, expected = _request_pair("responses", "messages", stream)
+    choice = {"type": "allowed_tools", "mode": "required", "tools": [{"type": "web_search"}]}
+    body["tool_choice"] = choice
+    expected["tool_choice"] = {"type": "tool", "name": "web_search"}
+    async with _get_http_client(
+        [_path("messages")], "messages", expected_body=expected
+    ) as http_client:
+        result = await Molto(http_client=http_client).responses(
+            body=OpenAIResponsesCreateRequest.model_validate(body) if typed else body,
+            endpoint="messages",
+            api_key="test-api-key",
+        )
+        if stream:
+            events = [event async for event in result]
+            snapshots = [event.response for event in events if hasattr(event, "response")]
+            assert len(snapshots) > 1
+        else:
+            snapshots = [result]
+    assert all(snapshot.tool_choice.model_dump(mode="json") == choice for snapshot in snapshots)
+
+
+@pytest.mark.parametrize("name", ["lookup", "web_search"])
+async def test_required_search_needs_a_hosted_search_tool(name: str) -> None:
+    """Ensures a hosted search requirement cannot force a client function on Messages."""
+    body, _ = _request_pair("responses", "messages", True)
+    body["tools"] = [{"type": "function", "name": name, "parameters": {"type": "object"}}]
+    body["tool_choice"] = {
+        "type": "allowed_tools",
+        "mode": "required",
+        "tools": [{"type": "web_search"}],
+    }
+    requests: list[Request] = []
+    async with _get_http_client([], requests=requests) as http_client:
+        with pytest.raises(UnsupportedInput, match="needs a hosted search tool"):
+            await Molto(http_client=http_client).responses(
+                body=body, endpoint="messages", api_key="test-api-key"
+            )
+    assert not requests
 
 
 @pytest.mark.parametrize("stream", [True, False])

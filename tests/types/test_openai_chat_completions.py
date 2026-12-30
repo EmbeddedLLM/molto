@@ -142,6 +142,30 @@ def test_request_tool_calls_remain_repeatable():
     assert request.model_dump() == body
 
 
+@pytest.mark.parametrize(
+    "additions",
+    [
+        {
+            "tool_choice": {
+                "type": "allowed_tools",
+                "allowed_tools": {
+                    "mode": "auto",
+                    "tools": [{"type": "function", "function": {"name": "lookup"}}],
+                },
+            }
+        },
+        {"prediction": {"type": "content", "content": [{"type": "text", "text": "Draft"}]}},
+    ],
+    ids=["allowed_tools", "prediction"],
+)
+def test_request_settings_remain_repeatable(additions):
+    """Ensures repeated serialization keeps the lists inside native-only Chat settings."""
+    body = {"model": "model", "messages": [], **additions}
+    request = OpenAIChatCompletionsCreateRequest.model_validate(body)
+    assert request.model_dump() == body
+    assert request.model_dump() == body
+
+
 def test_request_validates_tool_calls_eagerly():
     """Ensures malformed tool calls fail before adapters consume the request."""
     with pytest.raises(ValidationError):

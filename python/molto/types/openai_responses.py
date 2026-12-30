@@ -78,6 +78,7 @@ from openai.types.responses.response_user_input_content_param import (
     ResponseUserInputContentParam,
 )
 from openai.types.responses.service_tier import ServiceTier
+from openai.types.responses.tool_choice_allowed_param import ToolChoiceAllowedParam
 from openai.types.responses.tool_param import ToolParam
 from openai.types.shared.metadata import Metadata
 from openai.types.shared.reasoning import Reasoning
@@ -304,6 +305,18 @@ OpenAIResponsesToolParam: TypeAlias = Union[
 ]
 
 
+class ResponseToolChoiceAllowedParam(ToolChoiceAllowedParam):
+    """An allowed-tools choice with an eagerly validated, repeatable tool list."""
+
+    tools: Required[list[dict[str, object]]]
+
+
+OpenAIResponsesToolChoice: TypeAlias = Union[
+    ResponseToolChoiceAllowedParam,
+    *(item for item in get_args(ToolChoice) if item is not ToolChoiceAllowedParam),  # pyright: ignore[reportInvalidTypeForm]
+]
+
+
 class OpenAIResponsesCreateRequest(ExcludeNoneModel):
     """The JSON parameters accepted by `AsyncOpenAI.responses.create`.
 
@@ -431,7 +444,7 @@ class OpenAIResponsesCreateRequest(ExcludeNoneModel):
         Field(description="Configuration for a text response."),
     ] = None
     tool_choice: Annotated[
-        ToolChoice | None,
+        OpenAIResponsesToolChoice | None,
         Field(description="How the model should select tools."),
     ] = None
     tools: Annotated[

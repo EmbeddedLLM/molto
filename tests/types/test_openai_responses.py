@@ -47,6 +47,15 @@ def test_function_tool_preserves_optional_strictness(strictness):
     assert request.model_dump()["tools"] == [expected]
 
 
+def test_allowed_tools_remain_repeatable():
+    """Ensures reading or sending a request does not consume its allowed tool list."""
+    choice = {"type": "allowed_tools", "mode": "required", "tools": [{"type": "web_search"}]}
+    request = OpenAIResponsesCreateRequest(model="m", tool_choice=choice)
+    assert request.tool_choice == choice
+    assert request.model_dump()["tool_choice"] == choice
+    assert request.model_dump()["tool_choice"] == choice
+
+
 @pytest.mark.parametrize("field", ["type", "name", "parameters"])
 def test_function_tool_still_requires_sdk_identity_and_schema(field):
     """Ensures optional strictness does not loosen other required function definition fields."""

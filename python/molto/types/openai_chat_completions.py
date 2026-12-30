@@ -13,6 +13,10 @@ from typing import Annotated, Any, Literal, TypeAlias, Union, get_args
 from openai import AsyncStream
 from openai._types import SequenceNotStr
 from openai.types.chat import ChatCompletion, ChatCompletionChunk
+from openai.types.chat.chat_completion_allowed_tool_choice_param import (
+    ChatCompletionAllowedToolChoiceParam,
+)
+from openai.types.chat.chat_completion_allowed_tools_param import ChatCompletionAllowedToolsParam
 from openai.types.chat.chat_completion_assistant_message_param import (
     ChatCompletionAssistantMessageParam,
 )
@@ -266,6 +270,34 @@ class ChatCompletionToolMessageListParam(TypedDict):
     extra_content: NotRequired[ExtraContent]
 
 
+class ChatCompletionAllowedToolsListParam(ChatCompletionAllowedToolsParam):
+    """Allowed tools with an eagerly validated, repeatable tool list."""
+
+    tools: Required[list[dict[str, object]]]
+
+
+class ChatCompletionAllowedToolChoiceListParam(ChatCompletionAllowedToolChoiceParam):
+    """An allowed-tools choice with a repeatable tool list."""
+
+    allowed_tools: Required[ChatCompletionAllowedToolsListParam]
+
+
+OpenAIChatCompletionsToolChoice: TypeAlias = Union[
+    ChatCompletionAllowedToolChoiceListParam,
+    *(
+        item
+        for item in get_args(ChatCompletionToolChoiceOptionParam)
+        if item is not ChatCompletionAllowedToolChoiceParam
+    ),  # pyright: ignore[reportInvalidTypeForm]
+]
+
+
+class ChatCompletionPredictionContentListParam(ChatCompletionPredictionContentParam):
+    """Predicted output with eagerly validated, repeatable text parts."""
+
+    content: Required[str | list[ChatCompletionContentPartTextParam]]
+
+
 _RETAINED_CHAT_MESSAGE_PARAMS = tuple(
     item
     for item in get_args(ChatCompletionMessageParam)
@@ -369,7 +401,7 @@ class OpenAIChatCompletionsCreateRequest(ExcludeNoneModel):
         Field(description="Whether to enable parallel tool calls."),
     ] = None
     prediction: Annotated[
-        ChatCompletionPredictionContentParam | None,
+        ChatCompletionPredictionContentListParam | None,
         Field(description="Static predicted output content."),
     ] = None
     presence_penalty: Annotated[
@@ -429,7 +461,7 @@ class OpenAIChatCompletionsCreateRequest(ExcludeNoneModel):
         Field(description="Sampling temperature between 0 and 2."),
     ] = None
     tool_choice: Annotated[
-        ChatCompletionToolChoiceOptionParam | None,
+        OpenAIChatCompletionsToolChoice | None,
         Field(description="How the model should select tools."),
     ] = None
     tools: Annotated[
