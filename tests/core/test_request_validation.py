@@ -1,7 +1,7 @@
 """Request-boundary validation and preservation of provider-owned input fields."""
 
 from copy import deepcopy
-from itertools import permutations
+from itertools import permutations, product
 from typing import Any
 
 import pytest
@@ -381,6 +381,19 @@ async def _translate(
     return json_loads(request.content)
 
 
+async def _assert_rejected(
+    downstream: Protocol, upstream: Protocol, additions: dict[str, Any], match: str
+) -> None:
+    """Assert that every request form and mode fails before any upstream request."""
+    for typed, stream in product((False, True), repeat=2):
+        requests: list[Request] = []
+        with pytest.raises(UnsupportedInput, match=match):
+            await _translate(
+                downstream, upstream, additions, typed=typed, stream=stream, requests=requests
+            )
+        assert not requests
+
+
 @_FORMS
 @pytest.mark.parametrize("stream", [False, True], ids=["non-stream", "stream"])
 @pytest.mark.parametrize("upstream", ["responses", "chat/completions"])
@@ -424,6 +437,62 @@ async def test_messages_effort_without_reasoning(
         assert sent.get("reasoning") == (None if expected is None else {"effort": expected})
     else:
         assert sent.get("reasoning_effort") == expected
+
+
+@pytest.mark.parametrize("upstream", ["responses", "messages"])
+@pytest.mark.parametrize(
+    ("role", "field", "value"),
+    [
+        *((role, "name", "Alice") for role in ("system", "developer", "user", "assistant")),
+        ("assistant", "refusal", "I cannot help."),
+        ("assistant", "audio", {"id": "audio_1"}),
+        ("assistant", "function_call", {"name": "lookup", "arguments": "{}"}),
+    ],
+)
+async def test_chat_message_fields_without_mapping_are_rejected(
+    role: str, field: str, value: Any, upstream: Protocol
+) -> None:
+    """Ensures translated Chat history does not lose a participant name or an assistant answer."""
+    message = {"role": role, "content": "Hello", field: value}
+    await _assert_rejected(
+        "chat/completions",
+        upstream,
+        {"messages": [message, {"role": "user", "content": "Continue"}]},
+        rf"{role} message fields.*{field}",
+    )
+
+
+@pytest.mark.parametrize("upstream", ["responses", "messages"])
+async def test_chat_null_message_fields_are_accepted(upstream: Protocol) -> None:
+    """Ensures the null fields of a serialized SDK message do not prevent its replay."""
+    turn = {"role": "assistant", "content": "Hi"}
+    nulls = {"refusal": None, "audio": None, "function_call": None}
+    user = {"role": "user", "content": "Continue"}
+    plain, with_nulls = [
+        await _translate(
+            "chat/completions",
+            upstream,
+            {"messages": [message, user]},
+            typed=False,
+            stream=False,
+        )
+        for message in (turn, {**turn, **nulls})
+    ]
+    assert with_nulls == plain
+
+
+@pytest.mark.parametrize("typed", [False, True], ids=["dict", "model"])
+async def test_native_chat_forwards_message_names(typed: bool) -> None:
+    """Ensures only translation rejects a participant name."""
+    messages = [{"role": "user", "content": "Hello", "name": "Alice"}]
+    sent = await _translate(
+        "chat/completions",
+        "chat/completions",
+        {"messages": messages},
+        typed=typed,
+        stream=True,
+    )
+    assert sent["messages"] == messages
 
 
 @pytest.mark.parametrize(("downstream", "upstream"), ROUTES)

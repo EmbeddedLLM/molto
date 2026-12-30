@@ -178,6 +178,20 @@ _CHAT_TRANSLATABLE_FIELDS = frozenset(
 )
 
 
+# Every message field that `OpenAIChatCompletionsAdapter._normalize_message` reads.
+_CHAT_MESSAGE_FIELDS = frozenset(
+    {
+        "content",
+        "extra_content",
+        "reasoning",
+        "reasoning_content",
+        "role",
+        "tool_call_id",
+        "tool_calls",
+    }
+)
+
+
 def _function_tool(function: dict[str, Any], *, default_strict: bool = False) -> FunctionTool:
     """Normalize one protocol's function definition shape."""
     strict = function.get("strict")
@@ -1213,6 +1227,15 @@ class OpenAIChatCompletionsAdapter(
         message: dict[str, Any],
     ) -> Input:
         role = message.get("role")
+        unsupported = {
+            field
+            for field, value in message.items()
+            if value is not None and field not in _CHAT_MESSAGE_FIELDS
+        }
+        if unsupported:
+            raise UnsupportedInput(
+                f"Unsupported Chat Completions {role} message fields: {sorted(unsupported)}."
+            )
         content = message.get("content")
         if role != "assistant":
             attachments = [message, *(content if isinstance(content, list) else [])]

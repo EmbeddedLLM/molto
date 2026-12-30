@@ -137,7 +137,7 @@ Each assistant-history message becomes one `AssistantInput` containing ordered r
 
 Tool messages normalize scalar text or ordered text parts as successful tool results. Chat tool messages containing image parts are rejected on translated routes. The downstream adapter does not reinterpret such input as an image tool result. User text/images and tool-result text retain supported `prompt_cache_breakpoint` values as positional normalized markers.
 
-Recognized fields outside the implemented translation surface are rejected. Native passthrough is the appropriate route when a provider-specific field must be preserved.
+Recognized fields outside the implemented translation surface are rejected. These include a populated message `name` and the assistant fields `refusal`, `audio`, and `function_call`. Null `refusal`, `audio`, and `function_call` values, which serialized SDK messages contain, are accepted. Native passthrough is the appropriate route when a provider-specific field must be preserved.
 
 ### Projection back to Chat chunks
 
