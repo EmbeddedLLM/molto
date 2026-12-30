@@ -517,7 +517,7 @@ class Molto:
                     request = client_type.REQUEST_MODEL.model_validate(body)
                     response = await upstream.response(request)
             except Exception as error:
-                raise_openai_error(error)
+                raise_openai_error(error, native=endpoint == native_endpoint)
             recorder.record_response(response_attributes, response)
             return response
 

@@ -18,6 +18,7 @@ from openai import AsyncOpenAI, OpenAIError
 from openai import AuthenticationError as OpenAIAuthenticationError
 from openai import BadRequestError as OpenAIBadRequestError
 from openai import NotFoundError as OpenAINotFoundError
+from openai import PermissionDeniedError as OpenAIPermissionDeniedError
 from pydantic import SecretStr
 
 from molto import Molto
@@ -574,3 +575,32 @@ async def test_non_streaming_error_scenario(scenario: ErrorScenario, case: Route
     assert error.status_code == sdk_error.status_code == expected_response["status_code"]
     assert error.response is normalized_error.response is original_error.response
     assert error.response.content == sdk_error.response.content
+
+
+@pytest.mark.parametrize(
+    ("family", "body"),
+    [
+        ("responses", {"input": "Hello"}),
+        ("chat_completions", {"messages": [{"role": "user", "content": "Hello"}]}),
+        ("embeddings", {"input": "Hello"}),
+        ("rerank", {"query": "Hello", "documents": ["Hello"]}),
+    ],
+)
+async def test_native_routes_keep_the_sdk_error_class(family: str, body: dict[str, Any]) -> None:
+    """Ensures a normalized failure keeps its SDK class for statuses other than 400, 401, and 404.
+
+    No recorded error combines a recognized code with such a status, so this body is synthetic.
+    """
+    http_client = AsyncClient(
+        transport=MockTransport(
+            lambda _: Response(
+                403, json={"error": {"message": "No access.", "code": "model_not_found"}}
+            )
+        )
+    )
+    async with Molto(http_client=http_client) as molto:
+        with pytest.raises(OpenAIPermissionDeniedError) as raised:
+            await getattr(molto, family)({"model": "example", **body}, api_key="test-api-key")
+    assert isinstance(raised.value.__cause__, ModelNotFoundError)
+    assert type(raised.value.__cause__.__cause__) is OpenAIPermissionDeniedError
+    assert raised.value.status_code == 403
