@@ -362,7 +362,7 @@ class MessagesClient(
             )
             if not isinstance(stream, AsyncStream):
                 raise TypeError("Messages request did not return a stream.")
-            self._capture_response_headers(stream.response.headers)
+            self.stream_response = stream.response
             async with stream:
                 async for event in stream:
                     yield event

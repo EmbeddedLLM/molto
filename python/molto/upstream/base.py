@@ -6,7 +6,7 @@ from contextlib import aclosing
 from typing import Any, ClassVar, NoReturn
 
 from anthropic import AsyncAnthropic
-from httpx import URL, AsyncClient, Headers, Request
+from httpx import URL, AsyncClient, Request, Response
 from openai import DEFAULT_MAX_RETRIES, APIStatusError, AsyncOpenAI, OpenAIError, omit
 from openai import AuthenticationError as OpenAIAuthenticationError
 from openai import NotFoundError as OpenAINotFoundError
@@ -69,7 +69,8 @@ class BaseHTTPClient:
         self._extra_body = extra_body
         self._extra_headers = extra_headers
         self._max_retries = max_retries
-        self.response_headers = Headers()
+        # The open response of a streaming request.
+        self.stream_response: Response | None = None
 
     @classmethod
     def resolve_base_url(cls, base_url: str | None) -> str:
@@ -78,10 +79,6 @@ class BaseHTTPClient:
         if not destination:
             raise ValueError(f"{cls.__name__} requires an explicit base_url.")
         return destination
-
-    def _capture_response_headers(self, headers: Headers) -> None:
-        self.response_headers.clear()
-        self.response_headers.update(headers)
 
     @staticmethod
     def _omit_custom_headers[T](variable: str, names: tuple[str, ...], omit: T) -> dict[str, T]:

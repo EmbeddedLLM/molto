@@ -2,7 +2,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from time import time_ns
 from typing import Any, Literal, Self, get_args
 
-from httpx import AsyncClient, Headers
+from httpx import AsyncClient, Headers, Response
 from openai import DEFAULT_MAX_RETRIES
 from opentelemetry import trace
 from opentelemetry.trace import Span, SpanKind, Status, StatusCode
@@ -187,16 +187,17 @@ class MoltoStream[EventT](AsyncIterator[EventT]):
         self,
         events: list[EventT],
         stream: AsyncIterator[EventT],
-        response_headers: Headers,
+        response: Response | None,
     ) -> None:
         self._events = events
         self._stream = stream
+        self._response = response
         self._closed = False
         self._span: Span | None = None
         # When the caller last received an event; an abandoned stream's span ends here.
         # The prefetch has just received the first event.
         self._last_event_ns = time_ns()
-        self.response_headers = Headers(response_headers)
+        self.response_headers = Headers(response.headers if response is not None else None)
 
     def __aiter__(self) -> AsyncIterator[EventT]:
         return self
@@ -212,9 +213,12 @@ class MoltoStream[EventT](AsyncIterator[EventT]):
             self._last_event_ns = time_ns()
             return event
         except StopAsyncIteration:
-            self._end_span()
+            self._end_span(outcome="closed" if self._closed else "completed")
             raise
         except BaseException as error:
+            # `aclose()` from another task closes the response, which fails this read.
+            if self._closed and isinstance(error, Exception):
+                raise StopAsyncIteration from None
             self._end_span(error)
             raise
 
@@ -231,7 +235,11 @@ class MoltoStream[EventT](AsyncIterator[EventT]):
         self._events.clear()
         close = getattr(self._stream, "aclose", None)
         try:
-            if close is not None:
+            # An async generator cannot be closed while another task is reading it.
+            # Close the response instead, as the SDK streams do, which ends that read.
+            if getattr(self._stream, "ag_running", False) and self._response is not None:
+                await self._response.aclose()
+            elif close is not None:
                 await close()
         except BaseException as error:
             self._end_span(error)
@@ -288,7 +296,7 @@ async def _run_native[EventT, ResponseT: BaseModel](
     if _streams(body, native=True):
         return await _prefetch_stream(
             adapter.project_native_events(observe(upstream.native_events(body), record_event)),
-            upstream.response_headers,
+            upstream,
         )
     response = await adapter.project_native_response(upstream.native_response(body))
     recorder.record_response(response_attributes, response)
@@ -309,14 +317,14 @@ def _streams(body: Mapping[str, Any] | BaseModel, *, native: bool) -> bool:
 
 
 async def _prefetch_stream[EventT](
-    stream: AsyncIterator[EventT], response_headers: Headers
+    stream: AsyncIterator[EventT], upstream: BaseHTTPClient
 ) -> MoltoStream[EventT]:
     """Start a stream now so setup failures are raised by the coordinator await."""
     try:
         first_event = await anext(stream)
     except StopAsyncIteration:
-        return MoltoStream([], stream, response_headers)
-    return MoltoStream([first_event], stream, response_headers)
+        return MoltoStream([], stream, upstream.stream_response)
+    return MoltoStream([first_event], stream, upstream.stream_response)
 
 
 async def _traced[ResultT](
@@ -681,7 +689,7 @@ class Molto:
             normalized_request,
         )
         if request.stream is True:
-            return await _prefetch_stream(projected_events, upstream.response_headers)
+            return await _prefetch_stream(projected_events, upstream)
         return await adapter.project_response(projected_events, normalized_request)
 
     async def chat_completions(
@@ -764,7 +772,7 @@ class Molto:
             normalized_request,
         )
         if request.stream is True:
-            return await _prefetch_stream(projected_events, upstream.response_headers)
+            return await _prefetch_stream(projected_events, upstream)
         return await adapter.project_response(projected_events, normalized_request)
 
     async def messages(
@@ -860,5 +868,5 @@ class Molto:
             normalized_request,
         )
         if request.stream is True:
-            return await _prefetch_stream(projected_events, upstream.response_headers)
+            return await _prefetch_stream(projected_events, upstream)
         return await adapter.project_response(projected_events, normalized_request)

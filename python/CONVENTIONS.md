@@ -176,7 +176,7 @@ Pass native request properties recognized as SDK body parameters through the cor
 
 Context-manage every returned SDK stream so completion and early termination release its response. Do not close the short-lived SDK wrapper because it borrows Molto's shared HTTP client; only `Molto.aclose()` closes that client.
 
-Propagate closure through every intermediate iterator as well. An `async for` loop does not close its input when its enclosing generator is closed. Adapter lifecycle wrappers close both the projector and its normalized source; client wrappers and normalizers close their input generators. Collection errors, cancellation, and explicit early closure must release the HTTP response before returning control to the caller.
+Propagate closure through every intermediate iterator as well. An `async for` loop does not close its input when its enclosing generator is closed. Adapter lifecycle wrappers close both the projector and its normalized source; client wrappers and normalizers close their input generators. Collection errors, cancellation, and explicit early closure must release the HTTP response before returning control to the caller. The one exception is `MoltoStream.aclose()` called while a cancelled reading task is still unwinding: that task releases the response when it finishes, which can be shortly after `aclose()` returns.
 
 Let the SDK own request serialization, authentication, HTTP, SSE decoding, terminal markers, retries, non-success responses, and OpenAI exception construction. Preserve the original SDK exception for unknown errors. Map only the known semantic errors covered by the documented error translation contract, on native and translated routes alike; do not add compatibility wrappers for the previous `httpx` errors.
 
