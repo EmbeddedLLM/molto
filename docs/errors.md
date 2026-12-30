@@ -42,7 +42,7 @@ The current Responses model-not-found recordings return HTTP `404` in both strea
 
 ## HTTP errors
 
-Molto preserves the upstream status, request, response, message, and body. Translated routes select the downstream SDK class from that status, not the normalized category. For example, an Anthropic model-not-found `404` becomes an OpenAI `NotFoundError` with the original Anthropic body.
+Molto preserves the upstream status, request, response, message, body, and `request_id`. Translated routes select the downstream SDK class from that status, not the normalized category. For example, an Anthropic model-not-found `404` becomes an OpenAI `NotFoundError` with the original Anthropic body.
 
 For recognized HTTP errors on translated routes, select the outward class from the preserved upstream status:
 

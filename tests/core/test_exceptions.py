@@ -604,3 +604,39 @@ async def test_native_routes_keep_the_sdk_error_class(family: str, body: dict[st
     assert isinstance(raised.value.__cause__, ModelNotFoundError)
     assert type(raised.value.__cause__.__cause__) is OpenAIPermissionDeniedError
     assert raised.value.status_code == 403
+
+
+@pytest.mark.parametrize("stream", [False, True], ids=["non_stream", "stream"])
+@pytest.mark.parametrize("sent_for", ["upstream", "downstream"])
+@pytest.mark.parametrize(("downstream", "upstream"), ROUTES)
+async def test_errors_keep_the_upstream_request_id(
+    downstream: Protocol, upstream: Protocol, sent_for: str, stream: bool
+) -> None:
+    """Ensures the caller can quote the provider's request ID, whose header name differs per SDK.
+
+    A gateway may send the header that only the caller's SDK knows, which must keep working.
+    The responses are synthetic because no recorded conversational error has a request ID.
+    """
+    protocol = upstream if sent_for == "upstream" else downstream
+    header = "request-id" if protocol == "messages" else "x-request-id"
+    http_client = AsyncClient(
+        transport=MockTransport(
+            lambda _: Response(
+                401, headers={header: "req_1"}, json={"error": {"message": "Invalid key."}}
+            )
+        )
+    )
+    messages = [{"role": "user", "content": "Hello"}]
+    body = {
+        "responses": {"input": "Hello", "max_output_tokens": 16},
+        "chat/completions": {"messages": messages, "max_completion_tokens": 16},
+        "messages": {"messages": messages, "max_tokens": 16},
+    }[downstream]
+    async with Molto(http_client=http_client) as molto:
+        with pytest.raises((OpenAIAuthenticationError, AnthropicAuthenticationError)) as raised:
+            await get_coordinator(molto, downstream)(
+                {"model": "example", "stream": stream, **body},
+                endpoint=upstream,
+                api_key="test-api-key",
+            )
+    assert raised.value.request_id == "req_1"

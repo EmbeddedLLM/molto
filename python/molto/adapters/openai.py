@@ -138,11 +138,14 @@ def raise_openai_error(error: Exception, *, native: bool) -> NoReturn:
         404: OpenAINotFoundError,
     }
     error_type = error_map.get(getattr(cause, "status_code", None), OpenAIAPIStatusError)
-    raise error_type(
+    projected = error_type(
         error.message,
         response=error.response,
         body=error.body,
-    ) from error
+    )
+    # Each SDK reads only its own provider's header, so prefer the upstream SDK's ID.
+    projected.request_id = getattr(cause, "request_id", None) or projected.request_id
+    raise projected from error
 
 
 _RESPONSES_TRANSLATABLE_FIELDS = frozenset(
