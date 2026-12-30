@@ -1,3 +1,4 @@
+from asyncio import CancelledError
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from time import time_ns
 from typing import Any, Literal, Self, get_args
@@ -225,7 +226,13 @@ class MoltoStream[EventT](AsyncIterator[EventT]):
     async def __aenter__(self) -> Self:
         return self
 
-    async def __aexit__(self, *args: object) -> None:
+    async def __aexit__(
+        self, exc_type: object, error: BaseException | None, traceback: object
+    ) -> None:
+        # The caller can also be cancelled between two reads, for example while it
+        # writes to its own client. `aclose()` alone would report `closed`.
+        if isinstance(error, CancelledError):
+            self._end_span(error)
         await self.aclose()
 
     async def aclose(self) -> None:

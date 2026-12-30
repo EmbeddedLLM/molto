@@ -1167,6 +1167,31 @@ async def test_cancelling_a_coordinator_stream_ends_its_span_without_error(
     _assert_cancelled(_molto_span(exporter))
 
 
+async def test_cancelling_between_events_reports_cancelled(exporter: InMemorySpanExporter):
+    """Ensures a cancellation inside `async with`, away from a read, reports `cancelled`.
+
+    A server that forwards events is mostly writing to its client when that client hangs up.
+    """
+    received = asyncio.Event()
+
+    async def forward() -> None:
+        async with stream:
+            async for _ in stream:
+                received.set()
+                await asyncio.Event().wait()
+
+    async with Molto(http_client=_replay(SIMPLE_STREAM)) as molto:
+        stream = await molto.responses(body=_request_body(SIMPLE_STREAM), api_key="test-key")
+        consumer = asyncio.create_task(forward())
+        await received.wait()
+        consumer.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await consumer
+
+    assert _outcome(exporter) == "cancelled"
+    _assert_cancelled(_molto_span(exporter))
+
+
 # Recorded calls compared with and without an SDK: native and translated, streaming and
 # non-streaming, and an upstream failure in both modes.
 FRESH_INTERPRETER_CASES = [
