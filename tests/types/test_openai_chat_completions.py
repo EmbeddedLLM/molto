@@ -179,6 +179,16 @@ def test_request_rejects_unsupported_user_content(content):
         )
 
 
+def test_request_rejects_ultrafast_service_tier():
+    """Asserts that Chat Completions rejects `ultrafast`, which only the Responses SDK accepts."""
+    with pytest.raises(ValidationError, match="service_tier"):
+        OpenAIChatCompletionsCreateRequest(
+            messages=[{"role": "user", "content": "Hello"}],
+            model="gpt-6-astra",
+            service_tier="ultrafast",
+        )
+
+
 def test_non_streaming_chat_completion_uses_sdk_model():
     assert OpenAIChatCompletionsResponse is ChatCompletion
     assert set(OpenAIChatCompletionsResponse.model_fields) == {
