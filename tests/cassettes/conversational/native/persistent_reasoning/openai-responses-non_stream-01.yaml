@@ -1,0 +1,181 @@
+filename: 2026-12-21-01a29872-91ca-73f2-9ee2-2a0ca99f8303
+request:
+  body:
+    include:
+    - reasoning.encrypted_content
+    input:
+    - content: Check the clock and tell me the current UTC time in one short sentence.
+      role: user
+    - deadline: '2026-12-22T11:52:52.359360377Z'
+      id: rd_0b29a5107b3a5201016b2913147c9887d2a52516517b21b372
+      reason: activated
+      type: reasoning_deadline
+    - current_time: '2026-12-21T11:52:52.494318396Z'
+      id: ctr_0b29a5107b3a5201016b291314834887d2bd8be2da0942170f
+      type: current_time_reminder
+    - call_id: call_6e8f244d814d49459c5efe9fd14f4881
+      id: cc_0b29a5107b3a5201016b291315521087d2a44fcf689f3a4f01
+      type: clock_call
+    - call_id: call_6e8f244d814d49459c5efe9fd14f4881
+      id: cco_0b29a5107b3a5201016b291315970487d28af6ac2b5334db75
+      output: '2026-12-21T11:52:53.589914777Z'
+      type: clock_call_output
+    - current_time: '2026-12-21T11:52:53.627764153Z'
+      id: ctr_0b29a5107b3a5201016b291315a59887d2b435e384abfe1751
+      type: current_time_reminder
+    - content: []
+      encrypted_content: gAAAAABrKRMWuiqjPNsp8bGMRj_YtwiLz0wcC9u5CFNSpYrctdwVzXzuhc_kTcdhrw8Ek3UFBWL-MmwaBDCm3idPPN5akr_O-DYihBQGqgLxpUeSLGYIN7nJ4raQfsDD8lRDMo5gr-_2nIesOd1wVhTugE3avBwldAGL84zIPRfGX27t3dQn74YFAl068c9J_coOEabMjZAi3GWmbsUQgCgnYNIt9QVBy5rKGOp4l6Wp46Y_wAX300L8E7ajEKG2ojXbondXSGXmrSaSrg1HrOBSsjoFqiyXCypv5Q-cxvfSrCtyeef_Ezd6Lrp4y1SDT2waUKZX8l6xZeQZruWv-GwTXa7UWioJBP0diJsQB5V7DwJC7B0nuvEasSLx90M41ieht6DUNo-F01XqtyiTFz5rl_KeUEmaAF4Z4cEVTDa6B4AzlAU4vqIeWQV3bBR3E8WHjPf0mT8M57d93yttsmDIGprqjkiOdXzv-ZbhaoJb6FeS_x-pMnNZW7gRZzPR_P3J1QmExHwxopzlKdTYrEmwID1pKnhcKNwKjJwnzuxzKfP7xzMvn6Rt6IeXdw_1zRHZTnn1LBUIUffIn6VP0az5DQwVjggS_3A1WQ7Q5tyHr0WBnt3j0NY7trJZXWrqXt78ZSY0xUKbiBuCgndUD9-RN8E8v5z76kzrIisSCrRMe7a3vCQXCCB6DatWgzFxYDpVldiT8pE7qfSzt_MgJv_ob9_3aaTGaRuOty73nGB4fe2E6P8XraqBogtOmcEEbs7wQSmucjEID3I-YaEOigCrAh4QdsyZ--fOiZcHERwPJIrJqZSkmCKo7EVtXPwScpROhkwyYMxd7x5gMbO1NC0sd7VuJL_LRtnwiky-x2EOAA4q9Ffeg0LaeO27R7THfEJ8DgLvp18AFLQaB0b3mNFeoDsxD3fb5Mn2WWmTfi5dBDf2hq_8v8ZjZuGgd2WZYUGDIzBtfRbmcptmiqLxtu9n1jFQqrxDRB9YDDMgaCbZKkhU_7EnS3AN0Ulguy3PgKZDeW-J9hX122gIZVFNc4H72DfnfpaNMAayLcM03Vwevvc1uLG3RiBXha9q430FiVp6bRV5lh0G3tKosJ60K4gPKdorjNha2FvM4QEISDpMdUIQEWN5rKBVLkMvSRoLVgL6uH_YVFFWyi0t8r-lHajXCvz46FFhfPzJJvRqeNPGz5kVCXmkDDtd2bkvx3xTkMJHu7F1LC3OjMvHBPrggSRGxyrABfxUa_i3K2xc4ZhX5uGnhNnFbYnSW0TUXFdsrMKIFVAUMzyYOXZ2HRz16-wDNPx8BJM2a3jrAX1ik3TwWRVhs0r3vgnS7y-vb-TYfUyiN0bGsXJboDrMEX4iLz2IRVtgOvTwraKJgIHXjb6OlADLCMfoqgx-k2K6msoFwS4zn-GdStNgVt89Ugr_tgu1ccsRVO2seZ2A2fFCmqCrYXQtgxf-Qd1PQE1EEtUmuget77kp-HhKWPpbZsSAuQb4IBSFqFXokQ1ujr_iehB4_vbKV7-Uq29uzYsmhnVkuO6-ybIFmAPTLtKyHQ9K-daKXZTWBx7JI6gqfN-8qccTACyvHELTwoWH2-deTygUnyjLU4YcpNVxYkJ7onXQYEv-GtrSpMNgqgeOIFTrECsa9b6Ejxj8x2No4c1hMqJL-0o9CQoHgDS34kwHM2ElAXoKKh7B8RV0tXXf2liVBgDQGuTm3FNVUgzRtb-18s-X5ra0M5vqgsZ7Fd_dAUuxV_B2z3T9XNpwKjWU2MbW8wgW-gTmf6XGb4VNjp-3ld6iSK_yxynO4A31AG7ldiDR8Vs3C92m1g35ZKTNDHht4Z2QuxXL8j0iM2sIcnN-k-ONry2wSqLFeSYw5pumR9MbwkQ8UYQA3PkhUyAksEeHPpP25jj4TOPxSTVmJvT34kNJlltT7yf9DYEz8p8h9UsYDtp0lA282p_N2z-1kuZb9FRfOlw8Hk4Au-sXC_JeutE5Z7Gq49blBM_VY-piYn-V1j9Ik7lCZXkOfoTstV5qj8viaEXhGzb-Eg6fbxS5dimOtp18mn5ZcVqWjiViWOrA-TzoFXLhQgrBntPovTITZASgse1e_qipCLlsosA6exi2ZMUdi9sm7wB0UL7QvXaG2boNKY6jupgmY72YV8oV6-hWTDMa55W140I2Z5VqZewbpWYOlx9ppoXtoa7RU86aljUu8SIOeuXcRSrgTv7nFnkufQuPUN1HqnUa0D2O2GmPu8dRJ6tp_8PiX8FxeRjPfVVrit-AMERT0yNvRH3x_x5uKfmnrSeNLWepWxd3EoL7bv3gdo0sb6M0oXW1NHBacDwPNVxlFZKxYCBewPul62NZebQNnY4BwlFuFDkON9A15r7_o9i8gpzpTeRvnZ-_ULtTtXF5LByDt0z7r-Rsrkgk_Ik_M-tfuTb9ymC7pG9_XQWcBFuOftgtzfHKOZ3fDRAvOaaUkpvgWhljJe9lAMeU5gClg5Atlt4LKDyhIRglXfzlqXZtK7Okh-v8f7YbjkWIACYaLw86kiLr4hkYHuFBgS31Q7B--T0nI0viaRVFPHIJksey9-_ID9GTKGGF6qdAIA-S4NeMcZrRwe5Yw-zRhcfsxS9w4fU2rJgwPJP48LkwITuKKxq_ObKsROnIxITHQYMfhqtydnpYdhdhUHP_d7SnEGFYMxE2KnHGOxtS3G70FidG-CBogybkUEZXMYTKo1ySsgDks5d6A_Js5ptTj1RyoHPLjGc9zBxbFMZA0LNnGWe4SjUk3-hdwHKOP5tiVBYdZSJs9Aq4vjDcVFZUr6yOertXoheYDJngRt6BtX9RyC89cL70neE4Byj_Mb5eE1p3z6ZfMh0PgoZ6UEVs4TRwcjtWRgQ4o1twZBWRx8aCmDkRT1mqjb3ra4IPe0_wfxVG7uk4VHuTKAdLo-7RDJOZ9baG1wPBqzYAtbNDHQEN5m0i6HGq6ts5CGYIKtvJyua4meD60QjTqLC1cdXeWLUTjiJ0hQA=
+      id: rs_0b29a5107b3a5201016b291316e6fc87d2ad4648b5c93a107f
+      summary: []
+      type: reasoning
+    - content:
+      - annotations: []
+        logprobs: []
+        text: It is 11:52:53 UTC.
+        type: output_text
+      id: msg_0b29a5107b3a5201016b291316e6ec87d2a38051d5930e90f9
+      phase: final_answer
+      role: assistant
+      status: completed
+      type: message
+    - content: Check the clock again and tell me how many seconds have passed.
+      role: user
+    max_output_tokens: 4096
+    model: gpt-6.3-astra
+    reasoning:
+      experimental:
+        persistent:
+          deadline: 24h
+    store: false
+    stream: false
+    tools:
+    - type: clock
+  headers:
+    accept: application/json
+    accept-encoding: gzip, deflate, zstd
+    authorization: Bearer ***
+    connection: keep-alive
+    content-length: '4541'
+    content-type: application/json
+    user-agent: OpenAI/Python 3.74.0
+  method: POST
+  path: /v1/responses
+  query_params: {}
+request_id: 01a29872-91ca-73f2-9ee2-2a0ca99f8303
+response:
+  body:
+    access_programs:
+      cyber: standard
+    background: false
+    billing:
+      payer: openai
+    completed_at: 1797853978
+    created_at: 1797853975
+    error: null
+    frequency_penalty: 0.0
+    id: resp_0b29a5107b3a5201016b291317a0d087d2a306b21b8dbd0deb
+    image:
+      context_compression: disabled
+    incomplete_details: null
+    input_transformations: []
+    instructions: null
+    max_output_tokens: 4096
+    max_tool_calls: null
+    metadata: {}
+    model: gpt-6.3-astra
+    moderation: null
+    object: response
+    output:
+    - deadline: '2026-12-22T11:52:55.628401687Z'
+      id: rd_0b29a5107b3a5201016b291317c48487d2b4e4da3fad6343f0
+      reason: turn_start
+      type: reasoning_deadline
+    - current_time: '2026-12-21T11:52:55.768135338Z'
+      id: ctr_0b29a5107b3a5201016b291317cc9887d2aa37a5bf36ab051f
+      type: current_time_reminder
+    - call_id: call_2a01423f3fe144f0b7e8592da4a9f5b6
+      id: cc_0b29a5107b3a5201016b2913189b6087d289bde96a5394c6fa
+      type: clock_call
+    - call_id: call_2a01423f3fe144f0b7e8592da4a9f5b6
+      id: cco_0b29a5107b3a5201016b291318be0887d29e248f6af249e5bd
+      output: '2026-12-21T11:52:56.742351343Z'
+      type: clock_call_output
+    - current_time: '2026-12-21T11:52:56.778687945Z'
+      id: ctr_0b29a5107b3a5201016b291318cef887d29491a5109e10e6ba
+      type: current_time_reminder
+    - content: []
+      encrypted_content: gAAAAABrKRMZEM6qiWYaaYxXUjT1-auThaWatNZffMnu6XHRB4oLFW2Obo660ztCak6535kWnBfnSBI3gFUg7isK-hXp8xkIw14hJKlP4udp2j_bZyCKw-BbbU4DxWZu9KA4OcTNoDO0t4be_ns663bQYA0LJkSXQ6auFMRNrkKDLwBh6vzOGRVT_1OVquxjBTR6iwixkCaQ5opDnzpBU2iLjEnosn3Xsw24k7bbztPrd6E-DOQ7LuDkgJTMMxnQot6mmvMDBpKq36X7PiInqAFfXFrG8eGEWgXAT-_nN_UH2UTqal5eRaRcU7wYQjAb0kzaude3WXZE1HoyTh3KamR8exZx1IZWvyV-6gJiXA67M9P13iRhmR40RG9XpIk4u5i5jjkLbESjE61GsNKN5bjxhkGjlUjmw4-HKWRk8u2tVgVA6YkgiTj4CkkNdOOe9Vkx7aF_1kz3qJd4K3WLzHLdsrmrOHkx7FORpwIaNyH6qWBP5ko1mrhhgS9UbYGPqfykUfqslACqZPFybwFzNrWPF4ra5UrGsNlwjjkOB_XfMBKjQGfl6cc6B8C4UOwuPhtVXCukAu2CL3hKhJV6Q67WJGugtDG7Vm0tJ1Ps765mK1vXAoMilv4ngsYNOLLmbOgthyXnhfrVobWlp7a-nEQQLIWK8aF_ZWr1gDYkygI34j80CnnQvWjCSk2irHzuNgq2cpACw0L6wCihJKYRBObZSn4ozm_HPf6nJJlssSYVZddsd882ns7hGyEwnKkq7Mm8Sg77KytxLcRH-uJCVwGbeTm5AYiArt7L21BNyHkXONZd4GI7C3uDsqNEyBH0U35IE8U_MVVYhH2Sdvd4nmUtGZhdunqrNgQFObdStznzWxgimiwNNe-rGTiBPEUlKwBX_SvN2sXg0KfqJ5FtlW6e1j7lQE7ekJa6ichMc1O33t7MRufE19N8ZZ_h27MiQhdKQcEdCtsnHjLtCXfiNZmhajKEuy9TEvBXqLNqd26TZ8We9ZP4gFDJBRH_aE53GHAV8HHhYAx7M3buvuWLqz1s07baRahkH-QXN-wXVS9OfsaSiEbW6bkIiGHqLdqCYt-hoLiOwNFt0hO682ZgNRU7StLVFzhwXSwALkhJ3t7vw8Eoe6Nc9poATa41_wJGCtevX7Jp02oAVUc3r251g2l79r0zjbCJsyfxBwVoMHs1gJdHQbpSb6tIkFFnZ32UTu10n9oJ6eGVg3mpIT7QM_jYuZxIs1v89BFboBLKk4ilUYbldzdxhY1yPTeCwE782_kjPeM0mruKqq39jLqQlObaDg2x-F1w6UZTaoo0DW_2hx9n1z90OaNlqzsaQf6DxascWV06mmUbcJ8sb47QxOZ_ala2cO3gworlRKqmF0xnxkgy5KIBIIyNykB42h7zpV-o5RPTDgnGbZLaSMeG6tTRurlRSiZOr_sWJ0YfF7ClMa8xQ4qH3vxJrzzj06b0wVsHUCr45v7M6rnMSPoKgoidqS5SN-ibqj9OwseROGzBM93FwYY0XM12Cu7ER7Fd0lVEMjqHi4yifK6lI6Cr-z__DTQKgunB8rwRWgU3T31cRagwF2eK0xnnSjONurR_RxEFXdyB829MInog9mOwGUX0ps1tjZk00S8b9FWkCDKJxIBlY5lkIpP0BX_pHkr8AZ3Ey4nljWBkpgTgqwWK31tVub1UXb4hpjlXWGZly5XqNtRXAzDWYmhs-lYv3fwYxYRS_4UG-DA9tgWbJw4NhrD5hEmDp9NZDRyRAMLyOtNyKPslJ7YMNiMowTR1T5-V9EceqTxuFtiNprwagZKIhpVx7-MQR8qMB3Mguzq9BoXt_yJ8lZzto4ACOAHNrzCIn03kGmcjLPSl5r-ZhXg5jghxMKGf70Rsawrzy8Tr-dKUh9_cnEhgZDQv9zJXAmEu-nmbPqzbobRhM573k7Pt72I-kr7wnY3RJaivcghEK4HoNVyh1bLEHWVZdRHPQvyh8LxHbjEpurEr83-6j3RZpowu_XNyJJN8Ae0415tVNthEX5W6YBJHvWiqQzYiF7N1uwesjHL2M6uuzWKnLstgpH7ecbJC94JJ3tK1JCmIKXuwtnQrgiLhq05PSzdRm9y74smRtzfD9tCHZDqeVzij65VAqlsFMAQsIcUKTSmype5yUP-Kk0DpeCGtvDIksK-v6hS9JhBe9aK8JdVcdbO2JewQhBpGnYFzzBl4DZ846tpdCIJvmd3ryoVTb8apGGIj3mBroPwH2K1gdW7eaf8xf6STRQhtw9_oYvP3Z5OvfT0Pv_9zbo6RJ_x9EElALzTeBj9CVt5Esc84rQ3Lhnr2DGjPLmeaWng_0lZ-hZfb2spzzK4Jind_fCRiz9yX92ESB3UZ08zk4CrDpJjOuefufs5jRk6LOvlL0Sb_LunNw3MI5maBZ2duKvSQEkVldBcQMoCFePYmqzK9l1EAr3yzsSgWMDVg7o06BjF-6bgD2JqO0wZahURHndWsrtg3lk0AKsWmNg8pkBIzGrOvpKy4AD8y2YZ_Q5SBQU-zvc0RCdZnVNXT9XyKb3CUIpJgdsy-tiFhRZpkYnUElF4W9E5_oJvFoIlXOQoeN58lsxCPrIXaUMDxSzRQUAegWcadRmc20Sb6KC4hQ2rDUSHAFEk1GU3HLjAgE3tqmWLiWkbm1PnDDv87196BeYNPSFn8xS4l-ufofF4DpE2HgJve46jKcqf-roj-nEuE9yIbumloGkFswzUgmIyywdbglBbWFWDVOq1jVfiudFGzu227ZxSo8cTf9zcPDRmZDysgG3dy2ggC4Gq2mizf6rmH1SYeUApVgFcw3npqyvzRXbbr15WIy467z1SE1ZWjpZq2Fl_-lcuBvmkdCaGhdcfIHAWk3L4NzkwxwESIlW2L9zY0JUDDb4hPVApu_6XH1254s2MbVB_eZuDf7uMp27EgOOSi5w0lHxlroMfzwKLDu8_paTDWp7eFdU9KyiXc9pbeNPtkOvmh6eX7X2vSkmLHfdJU_HAFX1eXL2Pxn_xnUxabvOfxk-luaWl7S-pjxQIv-7mmS-AsSpDAz2t7r_xs0oFcSoe77a2XYv9JCIdLhpEPknwJv3TDY4PI6Q8gTL_aFScPR8jN461mVkkuXYZsriGD6My3rOluh9_bWd2wRzTVsevlocmAuMe5mo71HXfjz_PVclQdKmfMlXNd58sYVAgs9ez82L28nEmNghyv0unS6CJIGc3kivIWvtuT2ondFdfgrJW3ZcGko2En_rB2y7NQrIDIL708KoJT4ZwuIe5mn_f-t3Nh5ky_17vqtQBRtNFJ-lyUov5EZqFO_j2OMthFUYLJnMprdifFys-Bi5WFdprZNN3wJg1NlMUQc328lqx0-m0zECujplDvqHQRBEogGOhTtKt3udVD3G2JGfqsH7_OeKB2Y1wGuUcYQB1R58utkKud5DbwfXnszQc=
+      id: rs_0b29a5107b3a5201016b291319c74c87d2b1d0b079db7df88b
+      summary: []
+      type: reasoning
+    - content:
+      - annotations: []
+        logprobs: []
+        text: 3 seconds have passed.
+        type: output_text
+      id: msg_0b29a5107b3a5201016b291319c74487d284de994a45f2c1b0
+      phase: final_answer
+      role: assistant
+      status: completed
+      type: message
+    parallel_tool_calls: true
+    presence_penalty: 0.0
+    previous_response_id: null
+    prompt_cache_key: null
+    prompt_cache_retention: 24h
+    reasoning:
+      context: all_turns
+      effort: null
+      experimental:
+        persistent:
+          deadline: 24h
+      mode: standard
+      summary: null
+    safety_identifier: null
+    service_tier: default
+    status: completed
+    store: false
+    temperature: 1.0
+    text:
+      format:
+        type: text
+      verbosity: medium
+    tool_choice: auto
+    tool_usage:
+      image_gen:
+        input_tokens: 0
+        input_tokens_details:
+          image_tokens: 0
+          text_tokens: 0
+        output_tokens: 0
+        output_tokens_details:
+          image_tokens: 0
+          text_tokens: 0
+        total_tokens: 0
+      web_search:
+        num_requests: 0
+    tools:
+    - type: clock
+    top_logprobs: 0
+    top_p: 1.0
+    truncation: disabled
+    usage:
+      input_tokens: 1164
+      input_tokens_details:
+        cache_write_tokens: 0
+        cache_write_tokens_details:
+          ttl_12h_tokens: 0
+          ttl_30m_tokens: 0
+        cached_tokens: 0
+      output_tokens: 35
+      output_tokens_details:
+        reasoning_tokens: 10
+      total_tokens: 1199
+    user: null
+  headers:
+    connection: keep-alive
+    content-type: application/json
+    x-request-id: req_601b9c87a6d14ab8b524e2a5cdb52ebe
+  status_code: 200
+timestamp: '2026-12-21T11:52:54.986552+00:00'
+upstream_url: https://api.openai.com/v1/responses

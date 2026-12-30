@@ -30,7 +30,7 @@ See [Cross-protocol comparison](protocols/comparison.md) for side-by-side format
 
 ## Routing and providers
 
-When `provider` is omitted on a conversational call, the endpoint supplies its canonical default (`openai` for `responses` and `chat/completions`, and `anthropic` for `messages`), while an explicit `provider` overrides that default without changing the endpoint or an explicit `base_url` (though it can change the default host or require an explicit `base_url`, as with Bedrock). Both native and translated routes require an explicit registration in `LLM_CLIENTS` for the selected `(provider, endpoint)` pair, and a custom `base_url` does not bypass this requirement.
+When `provider` is omitted on a conversational call, the endpoint supplies its canonical default (`openai` for `responses` and `chat/completions`, and `anthropic` for `messages`), while an explicit `provider` overrides that default without changing the endpoint or an explicit `base_url` (though it can change the default host or require an explicit `base_url`, as with Bedrock and vLLM). Both native and translated routes require an explicit registration in `LLM_CLIENTS` for the selected `(provider, endpoint)` pair, and a custom `base_url` does not bypass this requirement.
 
 While Responses labels raw reasoning text and summaries explicitly on the wire, Chat and Messages leave them unlabeled, so the selected client classifies that text—by model name on hosts that serve mixed model families.
 
@@ -47,6 +47,8 @@ Three rules make this principle concrete:
 - Retaining unknown output data does not authorize projecting it into another protocol.
 
 "Closed" applies recursively to nested request models, and "lossless-or-rejected" means every populated input field must either affect the normalized or target request or be rejected. The documented omission exceptions are optional Responses output-item IDs on Chat Completions and Messages, caller-defined prompt-cache keys on Messages, the `format="unknown"` label on raw-only Responses reasoning history, and the behavior-neutral Responses settings `include=["reasoning.encrypted_content"]`, `include=["web_search_call.action.sources"]`, and `store=false` on translated routes. Native passthrough forwards all of these fields unchanged, whereas `store=true`, named reasoning formats, and formatted summary/signature state remain rejected on translated routes. Responses still preserves output-item IDs (including on marked assistant history), both OpenAI protocols preserve cache keys, and portable call identities such as `tool_call_id` are never silently dropped. Shared Chat history groups text and tool calls into separate fields, preserving order within each kind and retaining explicit assistant-message boundaries while losing their interleaving.
+
+The rule covers the translated request body. `extra_body` is outside it: Molto forwards it unchanged without validating it, and callers who use it take responsibility for its effect on the request and the result.
 
 Cross-protocol semantic input rejections raise `molto.types.exceptions.UnsupportedInput` (a `ValueError` subclass), while schema validation on translated routes surfaces the validation errors from the protocol's Pydantic request model. Molto's local public request models reject unknown top-level fields, and nested fields follow their declared schemas.
 
@@ -186,7 +188,9 @@ Service-tier labels are not portable across providers: native passthrough preser
 | OpenAI Chat Completions | `default`                           |
 | Anthropic Messages      | `standard` in `message_start.usage` |
 
-Request `service_tier` is not forwarded across protocols. Anthropic request values and response values also use different vocabularies and must not be treated as direct aliases.
+Request `service_tier` is not forwarded across protocols: translated routes reject it with `UnsupportedInput`, including the Responses-only `ultrafast` tier. Anthropic request values and response values also use different vocabularies and must not be treated as direct aliases.
+
+A caller that knows the upstream provider accepts a tier can send it through `extra_body`, for example `extra_body={"service_tier": "priority"}` on a Chat Completions call routed to the OpenAI Responses endpoint. Molto forwards `extra_body` unchanged and does not check the value against the provider, so an unsupported tier fails or is ignored upstream. The translated result still reports the target default from the table above, not the tier the provider applied.
 
 ### Termination
 

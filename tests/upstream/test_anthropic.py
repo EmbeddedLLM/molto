@@ -53,6 +53,7 @@ from molto.upstream.openai import OpenAIResponsesClient
 from molto.upstream.registry import LLM_CLIENTS
 from molto.upstream.vllm import VLLMMessagesClient, VLLMResponsesClient
 from molto.utils.test import stub_native_events
+from tests.destinations import VLLM_ORIGIN
 
 VLLM_CAPABILITIES = VLLMResponsesClient._build_capabilities()
 
@@ -315,7 +316,7 @@ async def _collect_client_events(
     client_type: type[MessagesClient] = VLLMMessagesClient,
 ) -> list:
     async with httpx.AsyncClient() as http_client:
-        client = client_type(http_client)
+        client = client_type(http_client, base_url=VLLM_ORIGIN)
         stub_native_events(
             monkeypatch,
             client,
@@ -365,7 +366,7 @@ async def test_client_starts_non_empty_thinking_block_immediately(
     )
 
     async with httpx.AsyncClient() as http_client:
-        client = client_type(http_client)
+        client = client_type(http_client, base_url=VLLM_ORIGIN)
         stub_native_events(monkeypatch, client, [native_event])
         stream = client.events(
             NormalizedRequest(
@@ -399,7 +400,7 @@ async def test_client_defers_completely_empty_thinking_block_start(
     )
 
     async with httpx.AsyncClient() as http_client:
-        client = VLLMMessagesClient(http_client)
+        client = VLLMMessagesClient(http_client, base_url=VLLM_ORIGIN)
         stub_native_events(monkeypatch, client, [native_event])
         stream = client.events(
             NormalizedRequest(
@@ -1304,7 +1305,7 @@ async def test_client_forwards_same_provider_opaque_reasoning_state(
     native_events = [_MESSAGE_START, *_MESSAGE_END_EVENTS]
 
     async with httpx.AsyncClient() as http_client:
-        client = VLLMMessagesClient(http_client)
+        client = VLLMMessagesClient(http_client, base_url=VLLM_ORIGIN)
         captured_requests = stub_native_events(
             monkeypatch,
             client,
@@ -1799,7 +1800,7 @@ async def test_client_normalizes_streamed_tool_call(monkeypatch: pytest.MonkeyPa
     ]
 
     async with httpx.AsyncClient() as http_client:
-        client = VLLMMessagesClient(http_client)
+        client = VLLMMessagesClient(http_client, base_url=VLLM_ORIGIN)
         stub_native_events(
             monkeypatch,
             client,
