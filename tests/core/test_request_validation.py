@@ -9,7 +9,7 @@ from anthropic import NOT_GIVEN as ANTHROPIC_NOT_GIVEN
 from anthropic import BadRequestError as AnthropicBadRequestError
 from anthropic import omit as anthropic_omit
 from anthropic.types import TextBlock
-from httpx import Request
+from httpx import AsyncClient, MockTransport, Request, Response
 from openai import NOT_GIVEN as OPENAI_NOT_GIVEN
 from openai import BadRequestError as OpenAIBadRequestError
 from openai import omit as openai_omit
@@ -24,6 +24,7 @@ from molto.types.openai_chat_completions import OpenAIChatCompletionsCreateReque
 from molto.types.openai_responses import OpenAIResponsesCreateRequest
 from molto.upstream.anthropic import AnthropicMessagesClient
 from molto.upstream.openai import OpenAIChatCompletionsClient, OpenAIResponsesClient
+from molto.utils.io import json_loads
 from molto.utils.test import (
     assert_stream_lifecycle,
     collect_sdk_response,
@@ -336,6 +337,93 @@ async def test_translated_responses_reject_native_only_features(
                 body=body, endpoint=upstream, api_key="test-api-key"
             )
     assert not requests
+
+
+_FORMS = pytest.mark.parametrize("typed", [False, True], ids=["dict", "model"])
+
+
+async def _translate(
+    downstream: Protocol,
+    upstream: Protocol,
+    additions: dict[str, Any],
+    *,
+    typed: bool,
+    stream: bool,
+    requests: list[Request] | None = None,
+) -> dict[str, Any]:
+    """Translate the simple-text request with `additions` and return the upstream body.
+
+    The recorded upstream reply only completes the call. It does not show that a provider
+    accepts the added fields.
+    """
+    requests = [] if requests is None else requests
+    path = _matched_cassette_path("simple_text", downstream, "stream-00.yaml")
+    body = deepcopy(_read_cassette(path)["request"]["body"]) | additions | {"stream": stream}
+    reply = "".join(
+        _read_cassette(_matched_cassette_path("simple_text", upstream, "stream-00.yaml"))[
+            "response"
+        ]["sse"]
+    )
+
+    def respond(request: Request) -> Response:
+        requests.append(request)
+        return Response(200, headers={"content-type": "text/event-stream"}, content=reply.encode())
+
+    async with AsyncClient(transport=MockTransport(respond)) as http_client:
+        result = await get_coordinator(Molto(http_client=http_client), downstream)(
+            body=_REQUEST_MODELS[downstream].model_validate(body) if typed else body,
+            endpoint=upstream,
+            api_key="test-api-key",
+        )
+        if stream:
+            assert [event async for event in result]
+    [request] = requests
+    return json_loads(request.content)
+
+
+@_FORMS
+@pytest.mark.parametrize("stream", [False, True], ids=["non-stream", "stream"])
+@pytest.mark.parametrize("upstream", ["responses", "chat/completions"])
+@pytest.mark.parametrize("effort", ["low", "medium", "high", "xhigh", "max"])
+async def test_messages_effort_applies_without_thinking(
+    effort: str, upstream: Protocol, stream: bool, typed: bool
+) -> None:
+    """Ensures `output_config.effort` reaches OpenAI upstreams when `thinking` is omitted.
+
+    Anthropic applies effort with or without thinking. The caller did not ask for summarized
+    thinking, so the translated request must not ask for a reasoning summary.
+    """
+    sent = await _translate(
+        "messages",
+        upstream,
+        {"output_config": {"effort": effort}},
+        typed=typed,
+        stream=stream,
+    )
+    if upstream == "responses":
+        assert sent["reasoning"] == {"effort": effort}
+    else:
+        assert sent["reasoning_effort"] == effort
+
+
+@pytest.mark.parametrize("upstream", ["responses", "chat/completions"])
+@pytest.mark.parametrize(
+    ("additions", "expected"),
+    [
+        ({"output_config": {"effort": None}}, None),
+        ({"output_config": {"effort": "low"}, "thinking": {"type": "disabled"}}, "none"),
+    ],
+    ids=["null_effort", "thinking_disabled"],
+)
+async def test_messages_effort_without_reasoning(
+    additions: dict[str, Any], expected: str | None, upstream: Protocol
+) -> None:
+    """Ensures a null effort requests nothing and disabled thinking keeps reasoning off."""
+    sent = await _translate("messages", upstream, additions, typed=False, stream=False)
+    if upstream == "responses":
+        assert sent.get("reasoning") == (None if expected is None else {"effort": expected})
+    else:
+        assert sent.get("reasoning_effort") == expected
 
 
 @pytest.mark.parametrize(("downstream", "upstream"), ROUTES)

@@ -607,7 +607,12 @@ class AnthropicMessagesAdapter(
                 raise UnsupportedInput(f"Unsupported Anthropic tool choice: {choice_type!r}.")
             if "disable_parallel_tool_use" in request.tool_choice:
                 data["parallel_tool_calls"] = not request.tool_choice["disable_parallel_tool_use"]
-        if request.thinking is not None:
+        output_effort = (request.output_config or {}).get("effort")
+        if request.thinking is None:
+            if output_effort is not None:
+                # Effort applies without `thinking`, but the caller did not ask for a summary.
+                data["reasoning"] = Reasoning(effort=output_effort)
+        else:
             thinking_type = request.thinking.get("type")
             if thinking_type == "disabled":
                 data["reasoning"] = Reasoning(effort="none")
@@ -616,11 +621,6 @@ class AnthropicMessagesAdapter(
                     "Only Anthropic thinking with summarized display is currently supported."
                 )
             elif thinking_type in {"adaptive", "enabled"}:
-                output_effort = (
-                    request.output_config.get("effort")
-                    if request.output_config is not None
-                    else None
-                )
                 effort = output_effort or (
                     "high"
                     if thinking_type == "adaptive"
