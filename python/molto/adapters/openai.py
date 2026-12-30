@@ -21,7 +21,7 @@ from openai.lib.streaming.chat import ChatCompletionStreamState
 from pydantic import BaseModel
 
 from molto.adapters.base import BaseAdapter, ReasoningTextStream
-from molto.providers import ClientCapabilities, ReasoningRepresentation
+from molto.providers import ReasoningRepresentation
 from molto.types.exceptions import (
     APIException,
     AuthenticationError,
@@ -342,12 +342,6 @@ class OpenAIResponsesAdapter(
     ]
 ):
     """Translate the downstream OpenAI Responses protocol to and from normalized IR."""
-
-    def __init__(
-        self,
-        capabilities: ClientCapabilities,
-    ) -> None:
-        super().__init__(capabilities)
 
     @staticmethod
     def _translate_tool(tool: dict[str, Any]) -> FunctionTool | WebSearchTool:
