@@ -151,7 +151,7 @@ For a translated non-streaming request, this projected Responses event stream is
 The implemented normalized path accepts:
 
 - string input and text messages with `system`, `developer`, `user`, and `assistant` roles.
-- ordered mixed text and image user input, using remote URLs or base64 data URLs.
+- ordered mixed text and image user input, using remote URLs or base64 data URLs. An image part with a `file_id` is rejected, even when it also has an `image_url`.
 - raw reasoning and reasoning-summary history. The `format="unknown"` label is accepted and omitted only for raw-only history; named formats and formatted summary/signature state are rejected. Native passthrough preserves the field.
 - client-defined function tools, tool choice, parallel-call control, calls, successful results, and streamed JSON argument deltas. A tool or call with `async=true` is rejected.
 - `prompt_cache_key`, `prompt_cache_options`, `prompt_cache_retention`, and supported content-part `prompt_cache_breakpoint` markers. Within `prompt_cache_options`, only `mode` and `ttl` are supported; `prewarm=true` and `comparison_response_id` are rejected.

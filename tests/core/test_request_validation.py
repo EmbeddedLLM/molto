@@ -729,6 +729,228 @@ async def test_messages_sdk_output_replays_unmodified(scenario: str, stream_help
     assert len(sent["input"]) > len(recorded["messages"])
 
 
+_SEARCH_CALL = {
+    "type": "web_search_call",
+    "id": "ws_1",
+    "status": "completed",
+    "action": {"type": "search", "query": "Molto"},
+}
+_IMAGE_WITH_FILE = {
+    "type": "input_image",
+    "image_url": "https://example.com/image.png",
+    "file_id": "file_1",
+}
+
+
+@pytest.mark.parametrize("upstream", ["chat/completions", "messages"])
+@pytest.mark.parametrize(
+    ("items", "match"),
+    [
+        ([{"role": "user", "content": [_IMAGE_WITH_FILE]}], "file_id"),
+        ([_RESPONSES_CALL, {**_RESPONSES_CALL_OUTPUT, "output": [_IMAGE_WITH_FILE]}], "file_id"),
+        ([_RESPONSES_CALL, {"type": "function_call_output", "output": "ok"}], "tool_call_id"),
+    ],
+    ids=["user_image", "output_image", "missing_call_id"],
+)
+async def test_responses_unrepresentable_history_is_rejected(
+    items: list[dict[str, Any]], match: str, upstream: Protocol
+) -> None:
+    """Ensures a second image reference is not dropped and a missing call ID is not a `KeyError`."""
+    await _assert_rejected("responses", upstream, {"input": items}, match)
+
+
+@pytest.mark.parametrize(
+    ("additions", "action", "match"),
+    [
+        ({"results": [{"type": "text_result", "url": "https://example.com/"}]}, {}, "results"),
+        (
+            {"status": "searching"},
+            {"sources": [{"type": "url", "url": "https://example.com/"}]},
+            "unfinished",
+        ),
+        ({}, {"queries": ["other"]}, "query"),
+    ],
+    ids=["results", "unfinished_sources", "conflicting_query"],
+)
+async def test_responses_unrepresentable_searches_are_rejected(
+    additions: dict[str, Any], action: dict[str, Any], match: str
+) -> None:
+    """Ensures search history that a Messages call and result cannot carry is not dropped."""
+    search = {**_SEARCH_CALL, "action": {**_SEARCH_CALL["action"], **action}, **additions}
+    await _assert_rejected(
+        "responses",
+        "messages",
+        {"input": [search, {"role": "user", "content": "Hello"}]},
+        match,
+    )
+
+
+@_FORMS
+@pytest.mark.parametrize(
+    ("downstream", "upstream", "plain", "with_empty"),
+    [
+        (
+            "responses",
+            "messages",
+            {"input": [_SEARCH_CALL, {"role": "user", "content": "Hello"}]},
+            {"input": [{**_SEARCH_CALL, "results": []}, {"role": "user", "content": "Hello"}]},
+        ),
+        (
+            "messages",
+            "responses",
+            {"system": [_MESSAGES_TEXT], "messages": [{"role": "user", "content": "Hello"}]},
+            {
+                "system": [{**_MESSAGES_TEXT, "citations": []}],
+                "messages": [{"role": "user", "content": [{**_MESSAGES_TEXT, "citations": []}]}],
+            },
+        ),
+    ],
+    ids=["search_results", "input_citations"],
+)
+async def test_empty_untranslated_lists_are_accepted(
+    downstream: Protocol,
+    upstream: Protocol,
+    plain: dict[str, Any],
+    with_empty: dict[str, Any],
+    typed: bool,
+) -> None:
+    """Ensures an empty list is not mistaken for data, which a lazily validated list would be."""
+    sent = [
+        await _translate(downstream, upstream, additions, typed=typed, stream=False)
+        for additions in (plain, with_empty)
+    ]
+    assert sent[0] == sent[1]
+
+
+_DOCUMENT_CITED_TEXT = {
+    **_MESSAGES_TEXT,
+    "citations": [
+        {
+            "type": "char_location",
+            "cited_text": "Hello",
+            "document_index": 0,
+            "document_title": None,
+            "start_char_index": 0,
+            "end_char_index": 5,
+        }
+    ],
+}
+
+
+@pytest.mark.parametrize("upstream", ["responses", "chat/completions"])
+@pytest.mark.parametrize(
+    "additions",
+    [
+        {"messages": [{"role": "user", "content": [_DOCUMENT_CITED_TEXT]}]},
+        {"system": [_DOCUMENT_CITED_TEXT]},
+        {
+            "messages": [
+                {"role": "assistant", "content": [_MESSAGES_TOOL_USE]},
+                {
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "tool_result",
+                            "tool_use_id": "call_1",
+                            "content": [_DOCUMENT_CITED_TEXT],
+                        }
+                    ],
+                },
+            ]
+        },
+    ],
+    ids=["user", "system", "tool_result"],
+)
+async def test_messages_input_citations_are_rejected(
+    additions: dict[str, Any], upstream: Protocol
+) -> None:
+    """Ensures citations on input text are rejected like those on assistant text."""
+    await _assert_rejected("messages", upstream, additions, "citations")
+
+
+async def test_messages_indirect_search_results_are_rejected() -> None:
+    """Ensures a search result keeps its caller check when the call itself has no caller."""
+    result = {
+        **_MESSAGES_SEARCH_RESULT,
+        "caller": {"type": "code_execution_20250825", "tool_id": "srvtoolu_2"},
+    }
+    await _assert_rejected(
+        "messages",
+        "responses",
+        {
+            "messages": [
+                {"role": "assistant", "content": [_MESSAGES_SEARCH, result]},
+                {"role": "user", "content": "Continue"},
+            ]
+        },
+        "directly invoked",
+    )
+
+
+@pytest.mark.parametrize("upstream", ["responses", "chat/completions"])
+async def test_messages_empty_user_message_is_preserved(upstream: Protocol) -> None:
+    """Ensures an empty user message does not vanish and join its neighbors, as on other routes."""
+    question = {"role": "user", "content": "Hello"}
+    sent = await _translate(
+        "messages",
+        upstream,
+        {"messages": [question, {"role": "user", "content": []}, question]},
+        typed=False,
+        stream=False,
+    )
+    items = sent["input" if upstream == "responses" else "messages"]
+    assert [bool(item["content"]) for item in items] == [True, False, True]
+
+
+@_FORMS
+@pytest.mark.parametrize(
+    ("plain", "with_default"),
+    [
+        (
+            {"thinking": {"type": "adaptive"}},
+            {"thinking": {"type": "adaptive", "display": None}},
+        ),
+        (
+            {"tools": [{"name": "lookup", "input_schema": {"type": "object"}}]},
+            {
+                "tools": [
+                    {
+                        "name": "lookup",
+                        "input_schema": {"type": "object"},
+                        "allowed_callers": ["direct"],
+                        "input_examples": [],
+                    }
+                ]
+            },
+        ),
+        (
+            {"tools": [{"type": "web_search_20250305", "name": "web_search"}]},
+            {
+                "tools": [
+                    {
+                        "type": "web_search_20250305",
+                        "name": "web_search",
+                        "cache_control": None,
+                        "defer_loading": False,
+                        "strict": False,
+                    }
+                ]
+            },
+        ),
+    ],
+    ids=["thinking", "function_tool", "search_tool"],
+)
+async def test_messages_default_values_are_accepted(
+    plain: dict[str, Any], with_default: dict[str, Any], typed: bool
+) -> None:
+    """Ensures an explicit provider default translates in the same way as its omission."""
+    sent = [
+        await _translate("messages", "responses", additions, typed=typed, stream=False)
+        for additions in (plain, with_default)
+    ]
+    assert sent[0] == sent[1]
+
+
 @pytest.mark.parametrize(("downstream", "upstream"), ROUTES)
 async def test_coordinators_reject_caller_defined_models(
     downstream: Protocol, upstream: Protocol

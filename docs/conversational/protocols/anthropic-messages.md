@@ -163,7 +163,7 @@ The adapter currently applies these rules:
 
 - A string message becomes one text block.
 - One user message becomes one normalized user input. Ordered text and image blocks remain ordered, and remote URL and base64 image sources remain distinguishable.
-- Top-level system text is placed before conversation input. Each system text block and each mid-conversation system text block becomes a role-less system prompt. The distinction between top-level and inline system instructions is lost.
+- Top-level system text is placed before conversation input. Each system text block and each mid-conversation system text block becomes a role-less system prompt. Citations on user, system, or tool-result text are rejected. The distinction between top-level and inline system instructions is lost.
 - An assistant message becomes one `AssistantInput` with ordered thinking, text, and direct client tool-call parts. Its enclosing boundary and text-part markers are retained.
 - A `tool_result` becomes a tool return with ordered text or image content. `is_error=true` becomes a failed outcome.
 - `tool_use` history preserves its ID, name, and JSON input. Only direct caller metadata is translatable; server or other caller types are rejected. Reconstructed request-history `tool_use` blocks carry only `id`, `name`, and `input`; `caller` is omitted.

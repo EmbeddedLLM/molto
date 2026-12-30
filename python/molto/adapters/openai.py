@@ -244,6 +244,17 @@ def _with_breakpoint_defaults(request: NormalizedRequest) -> NormalizedRequest:
     return request
 
 
+def _responses_image(part: dict[str, Any]) -> ImageUrlInput:
+    image_url = part.get("image_url")
+    if image_url is None or part.get("file_id") is not None:
+        raise UnsupportedInput("Responses input_image requires image_url without file_id.")
+    return ImageUrlInput(
+        url=image_url,
+        detail=part.get("detail"),
+        cache_breakpoint=_cache_breakpoint(part),
+    )
+
+
 def _prompt_cache(
     key: str | None,
     options: dict[str, Any] | None,
@@ -426,6 +437,10 @@ class OpenAIResponsesAdapter(
         message_type = message.get("type", "message")
         if message_type == "web_search_call":
             call = search_call_from_responses(message)
+            if message.get("results"):
+                raise UnsupportedInput("Responses web search results cannot be translated.")
+            if call.queries and call.query and call.query not in call.queries:
+                raise UnsupportedInput("Responses web search query must be one of its queries.")
             sources = (message.get("action") or {}).get("sources") or []
             # Neither Messages nor Chat can represent a source without a URL.
             if any(source.get("url") is None for source in sources):
@@ -433,6 +448,8 @@ class OpenAIResponsesAdapter(
             parts = [call]
             if call.action == "search" and call.status in {"completed", "failed"}:
                 parts.append(search_result_from_responses(message))
+            elif sources:
+                raise UnsupportedInput("Sources of an unfinished web search cannot be translated.")
             return parts
         if message_type == "reasoning":
             content = message.get("content") or []
@@ -482,16 +499,7 @@ class OpenAIResponsesAdapter(
                             )
                         )
                     elif part_type == "input_image":
-                        image_url = part.get("image_url")
-                        if image_url is None:
-                            raise UnsupportedInput("Responses input_image requires image_url.")
-                        content.append(
-                            ImageUrlInput(
-                                url=image_url,
-                                detail=part.get("detail"),
-                                cache_breakpoint=_cache_breakpoint(part),
-                            )
-                        )
+                        content.append(_responses_image(part))
                     else:
                         raise UnsupportedInput(
                             f"Unsupported Responses function output content: {part_type}."
@@ -501,7 +509,7 @@ class OpenAIResponsesAdapter(
             return [
                 ToolReturn(
                     id=message.get("id"),
-                    tool_call_id=message["call_id"],
+                    tool_call_id=message.get("call_id"),
                     tool_name=message.get("name"),
                     content=content,
                     outcome="success",
@@ -528,16 +536,7 @@ class OpenAIResponsesAdapter(
                             )
                         )
                     elif part_type == "input_image":
-                        image_url = part.get("image_url")
-                        if image_url is None:
-                            raise UnsupportedInput("Responses input_image requires image_url.")
-                        parts.append(
-                            ImageUrlInput(
-                                url=image_url,
-                                detail=part.get("detail"),
-                                cache_breakpoint=_cache_breakpoint(part),
-                            )
-                        )
+                        parts.append(_responses_image(part))
                     else:
                         raise UnsupportedInput(
                             f"Unsupported Responses user content type: {part_type}"

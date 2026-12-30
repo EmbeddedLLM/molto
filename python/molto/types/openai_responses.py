@@ -44,6 +44,7 @@ from openai.types.responses.response_function_web_search_param import (
     ActionSearch,
     ActionSearchSource,
     ResponseFunctionWebSearchParam,
+    Result,
 )
 from openai.types.responses.response_includable import ResponseIncludable
 from openai.types.responses.response_input_file_param import ResponseInputFileParam
@@ -84,7 +85,7 @@ from openai.types.shared.metadata import Metadata
 from openai.types.shared.reasoning import Reasoning
 from openai.types.shared.responses_model import ResponsesModel
 from pydantic import BaseModel, Discriminator, Field, TypeAdapter, field_validator
-from typing_extensions import Required, TypedDict
+from typing_extensions import NotRequired, Required, TypedDict
 
 from molto.types.base import ExcludeNoneModel
 
@@ -164,6 +165,7 @@ class ResponseFunctionWebSearchHistoryParam(ResponseFunctionWebSearchParam):
     """Search history carrying original provider state alongside native sources."""
 
     action: Required[ResponseWebSearchActionSearchParam | ActionOpenPage | ActionFind]
+    results: NotRequired[list[Result] | None]
 
 
 class AnthropicCitationMetadataParam(TypedDict):
