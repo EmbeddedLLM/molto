@@ -226,7 +226,12 @@ def _chat_tool_choice(choice: Any) -> ToolChoice | None:
 
 
 def _cache_breakpoint(part: dict[str, Any]) -> CacheBreakpoint | None:
-    return CacheBreakpoint() if part.get("prompt_cache_breakpoint") is not None else None
+    marker = part.get("prompt_cache_breakpoint")
+    if marker is None:
+        return None
+    # The part position already carries `mode="explicit"`, the only mode of a marker.
+    # Passing the other members lets the strict model reject unsupported ones.
+    return CacheBreakpoint(**{key: value for key, value in marker.items() if key != "mode"})
 
 
 def _with_breakpoint_defaults(request: NormalizedRequest) -> NormalizedRequest:
@@ -245,15 +250,14 @@ def _prompt_cache(
     retention: str | None,
 ) -> PromptCache | None:
     """Normalize the cache fields that Responses and Chat Completions spell identically."""
-    options = dict(options or {})
+    # `prewarm=false` is the default. Passing every other populated option
+    # lets the strict model reject unsupported ones.
+    options = {
+        name: value for name, value in (options or {}).items() if value not in (None, False)
+    }
     if key is None and retention is None and not options:
         return None
-    return PromptCache(
-        key=key,
-        mode=options.get("mode"),
-        ttl=options.get("ttl"),
-        retention=retention,
-    )
+    return PromptCache(key=key, retention=retention, **options)
 
 
 def _validate_responses_function_metadata(
@@ -266,6 +270,8 @@ def _validate_responses_function_metadata(
         raise UnsupportedInput("Only direct Responses function calls are supported.")
     if item.get("namespace") is not None:
         raise UnsupportedInput("Namespaced Responses function calls are not supported.")
+    if item.get("async"):
+        raise UnsupportedInput("Asynchronous Responses function calls are not supported.")
     if item.get("status") not in statuses:
         raise UnsupportedInput(
             f"Unsupported Responses function call status: {item.get('status')!r}."
@@ -393,6 +399,8 @@ class OpenAIResponsesAdapter(
             )
         if tool.get("defer_loading"):
             raise UnsupportedInput("Deferred Responses function tools are not supported.")
+        if tool.get("async"):
+            raise UnsupportedInput("Asynchronous Responses function tools are not supported.")
         if tool.get("output_schema") is not None:
             raise UnsupportedInput("Responses function output schemas are not supported.")
         # Use a strict default without rewriting schemas or overriding explicit false.

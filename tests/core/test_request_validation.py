@@ -24,7 +24,7 @@ from molto.types.openai_chat_completions import OpenAIChatCompletionsCreateReque
 from molto.types.openai_responses import OpenAIResponsesCreateRequest
 from molto.upstream.anthropic import AnthropicMessagesClient
 from molto.upstream.openai import OpenAIChatCompletionsClient, OpenAIResponsesClient
-from molto.utils.io import json_loads
+from molto.utils.io import json_dumps, json_loads
 from molto.utils.test import (
     assert_stream_lifecycle,
     collect_sdk_response,
@@ -36,6 +36,7 @@ from tests.core.test_interface import (
     ROUTES,
     Protocol,
     _assert_matched_response,
+    _breakpoint_input,
     _get_http_client,
     _matched_cassette_path,
     _read_cassette,
@@ -493,6 +494,98 @@ async def test_native_chat_forwards_message_names(typed: bool) -> None:
         stream=True,
     )
     assert sent["messages"] == messages
+
+
+_RESPONSES_TOOL = {"type": "function", "name": "lookup", "parameters": {"type": "object"}}
+_RESPONSES_CALL = {
+    "type": "function_call",
+    "call_id": "call_1",
+    "name": "lookup",
+    "arguments": "{}",
+}
+_RESPONSES_CALL_OUTPUT = {"type": "function_call_output", "call_id": "call_1", "output": "ok"}
+
+
+@pytest.mark.parametrize("upstream", ["chat/completions", "messages"])
+@pytest.mark.parametrize(
+    ("additions", "match"),
+    [
+        ({"prompt_cache_options": {"prewarm": True}}, "prewarm"),
+        (
+            {"prompt_cache_options": {"comparison_response_id": "resp_1"}},
+            "comparison_response_id",
+        ),
+        ({"tools": [{**_RESPONSES_TOOL, "async": True}]}, "Asynchronous"),
+        ({"input": [{**_RESPONSES_CALL, "async": True}, _RESPONSES_CALL_OUTPUT]}, "Asynchronous"),
+    ],
+    ids=["prewarm", "comparison_response_id", "async_tool", "async_call"],
+)
+async def test_responses_nested_members_without_mapping_are_rejected(
+    additions: dict[str, Any], match: str, upstream: Protocol
+) -> None:
+    """Ensures nested settings that change a Responses request are not silently dropped.
+
+    Without `prewarm`, for example, a cache preparation becomes a normal billed generation.
+    """
+    await _assert_rejected("responses", upstream, additions, match)
+
+
+@pytest.mark.parametrize("upstream", ["chat/completions", "messages"])
+async def test_responses_nested_default_values_are_accepted(upstream: Protocol) -> None:
+    """Ensures an explicit default of an untranslated nested member translates as its omission."""
+    plain, with_defaults = [
+        await _translate("responses", upstream, additions, typed=False, stream=False)
+        for additions in (
+            {
+                "tools": [_RESPONSES_TOOL],
+                "input": [_RESPONSES_CALL, _RESPONSES_CALL_OUTPUT],
+                "prompt_cache_options": {"mode": "implicit"},
+            },
+            {
+                "tools": [{**_RESPONSES_TOOL, "async": False}],
+                "input": [{**_RESPONSES_CALL, "async": False}, _RESPONSES_CALL_OUTPUT],
+                "prompt_cache_options": {
+                    "mode": "implicit",
+                    "prewarm": False,
+                    "comparison_response_id": None,
+                },
+            },
+        )
+    ]
+    assert with_defaults == plain
+
+
+@pytest.mark.parametrize(
+    ("position", "downstream", "upstream"),
+    [
+        (position, downstream, upstream)
+        for position in ("user", "image", "system", "assistant", "tool")
+        for downstream, upstream in _TRANSLATED_ROUTES
+        if downstream != "messages"
+    ],
+)
+async def test_cache_breakpoint_lifetimes_are_translated_or_rejected(
+    position: str, downstream: Protocol, upstream: Protocol
+) -> None:
+    """Ensures a marker keeps its `30m` lifetime and rejects the unsupported `12h`."""
+    marker = {"mode": "explicit", "ttl": "30m"}
+    sent = await _translate(
+        downstream,
+        upstream,
+        _breakpoint_input(downstream, position, marker),
+        typed=False,
+        stream=False,
+    )
+    if upstream == "messages":
+        assert '"cache_control":{"type":"ephemeral","ttl":"1h"}' in json_dumps(sent)
+    else:
+        assert sent["prompt_cache_options"]["ttl"] == "30m"
+    await _assert_rejected(
+        downstream,
+        upstream,
+        _breakpoint_input(downstream, position, {**marker, "ttl": "12h"}),
+        "12h",
+    )
 
 
 @pytest.mark.parametrize(("downstream", "upstream"), ROUTES)

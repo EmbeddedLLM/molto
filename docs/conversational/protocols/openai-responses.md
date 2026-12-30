@@ -153,8 +153,8 @@ The implemented normalized path accepts:
 - string input and text messages with `system`, `developer`, `user`, and `assistant` roles.
 - ordered mixed text and image user input, using remote URLs or base64 data URLs.
 - raw reasoning and reasoning-summary history. The `format="unknown"` label is accepted and omitted only for raw-only history; named formats and formatted summary/signature state are rejected. Native passthrough preserves the field.
-- client-defined function tools, tool choice, parallel-call control, calls, successful results, and streamed JSON argument deltas.
-- `prompt_cache_key`, `prompt_cache_options`, `prompt_cache_retention`, and supported content-part `prompt_cache_breakpoint` markers.
+- client-defined function tools, tool choice, parallel-call control, calls, successful results, and streamed JSON argument deltas. A tool or call with `async=true` is rejected.
+- `prompt_cache_key`, `prompt_cache_options`, `prompt_cache_retention`, and supported content-part `prompt_cache_breakpoint` markers. Within `prompt_cache_options`, only `mode` and `ttl` are supported; `prewarm=true` and `comparison_response_id` are rejected.
 - model, streaming mode, output-token limit, reasoning effort, temperature, `top_p`, and `include_obfuscation` when the upstream protocol has an equivalent stream option.
 - within `reasoning`, only `effort` and `summary`. Other populated members, such as `mode`, `context`, and `experimental`, are rejected.
 - the behavior-neutral compatibility settings `include=["reasoning.encrypted_content"]`, `include=["web_search_call.action.sources"]`, and `store=false`, which are accepted and omitted from the translated upstream request.
