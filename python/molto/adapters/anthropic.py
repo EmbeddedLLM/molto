@@ -16,6 +16,7 @@ from anthropic import APIStatusError as AnthropicAPIStatusError
 from anthropic import AuthenticationError as AnthropicAuthenticationError
 from anthropic import NotFoundError as AnthropicNotFoundError
 from httpx import Response
+from pydantic import BaseModel
 from pydantic_core import from_json
 
 from molto.adapters.base import BaseAdapter, ReasoningTextStream
@@ -118,6 +119,36 @@ _MESSAGES_TRANSLATABLE_FIELDS = frozenset(
 )
 
 
+_TOOL_USE_FIELDS = {"type", "id", "name", "input", "caller", "cache_control"}
+# Every field that translation handles on the content blocks that Claude returns.
+# The content union accepts these blocks as SDK response models, which allow unknown fields.
+_CONTENT_BLOCK_FIELDS = {
+    # The SDK derives `parsed_output` from `text` and does not send it to the provider either.
+    "text": {"type", "text", "citations", "cache_control", "parsed_output"},
+    "thinking": {"type", "thinking", "signature", "cache_control"},
+    "tool_use": _TOOL_USE_FIELDS,
+    "server_tool_use": _TOOL_USE_FIELDS,
+    "web_search_tool_result": {"type", "tool_use_id", "content", "caller", "cache_control"},
+    "web_search_result_location": {"type", "url", "title", "cited_text", "encrypted_index"},
+    "web_search_tool_result_error": {"type", "error_code"},
+    # The `caller` of a tool use.
+    "direct": {"type"},
+}
+
+
+def _reject_unknown_fields(block: dict[str, Any]) -> None:
+    """Reject populated fields that translation would drop from a block or a citation."""
+    for nested in (block.get("caller"), block.get("content")):
+        if isinstance(nested, dict | BaseModel):
+            _reject_unknown_fields(dict(nested))
+    fields = _CONTENT_BLOCK_FIELDS.get(block.get("type"))
+    if fields is None:
+        return
+    unknown = {key for key, value in block.items() if value is not None and key not in fields}
+    if unknown:
+        raise UnsupportedInput(f"Unsupported Anthropic {block['type']} fields: {sorted(unknown)}.")
+
+
 def _reject_cache_breakpoint(block: dict[str, Any]) -> None:
     """Reject markers on blocks with no corresponding OpenAI content part."""
     if block.get("cache_control") is not None:
@@ -128,7 +159,17 @@ def _reject_cache_breakpoint(block: dict[str, Any]) -> None:
 
 def _cache_breakpoint(block: dict[str, Any]) -> CacheBreakpoint | None:
     control = block.get("cache_control")
-    return CacheBreakpoint(ttl=control.get("ttl")) if control is not None else None
+    if control is None:
+        return None
+    # `ephemeral` is the only cache type. Passing every other member
+    # lets the strict model reject unsupported ones.
+    return CacheBreakpoint(
+        **{
+            key: value
+            for key, value in control.items()
+            if value is not None and (key, value) != ("type", "ephemeral")
+        }
+    )
 
 
 def _reasoning_effort_from_budget(budget_tokens: int) -> ReasoningEffort:
@@ -155,6 +196,7 @@ def _citations(citations: list[dict[str, Any]] | None, text: str) -> list[WebCit
         citation = dict(citation)
         if citation["type"] != "web_search_result_location":
             raise UnsupportedInput(f"Unsupported Anthropic citation: {citation['type']}.")
+        _reject_unknown_fields(citation)
         result.append(citation_from_messages(citation, text=text))
     return result
 
@@ -548,6 +590,8 @@ class AnthropicMessagesAdapter(
                 content_blocks: list[dict[str, Any]] = [{"type": "text", "text": message.content}]
             else:
                 content_blocks = [dict(block) for block in message.content]
+                for block in content_blocks:
+                    _reject_unknown_fields(block)
 
             if message.role == "system":
                 normalized_input.extend(self._normalize_system_blocks(content_blocks))

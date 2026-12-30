@@ -50,7 +50,7 @@ Three rules make this principle concrete:
 
 The rule covers the translated request body. `extra_body` is outside it: Molto forwards it unchanged without validating it, and callers who use it take responsibility for its effect on the request and the result.
 
-Cross-protocol semantic input rejections raise `molto.types.exceptions.UnsupportedInput` (a `ValueError` subclass), while schema validation on translated routes surfaces the validation errors from the protocol's Pydantic request model. Molto's local public request models reject unknown top-level fields, and nested fields follow their declared schemas.
+Cross-protocol semantic input rejections raise `molto.types.exceptions.UnsupportedInput` (a `ValueError` subclass), while schema validation on translated routes surfaces the validation errors from the protocol's Pydantic request model. Molto's local public request models reject unknown top-level fields. Nested fields follow their declared schemas, and translation also rejects [unknown fields on Messages content blocks](protocols/anthropic-messages.md).
 
 Native same-protocol routes preserve request dictionaries—including unknown properties, nested extensions, and explicit nulls—without validating them against Molto's protocol models, leaving validation to the SDK and upstream provider. Explicit `extra_body` overrides take precedence over fields supplied in `body`, including Molto's own [Anthropic search metadata extension](web-search.md#preserving-anthropic-search-history).
 

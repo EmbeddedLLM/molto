@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 from anthropic import NOT_GIVEN as ANTHROPIC_NOT_GIVEN
+from anthropic import AsyncAnthropic
 from anthropic import BadRequestError as AnthropicBadRequestError
 from anthropic import omit as anthropic_omit
 from anthropic.types import TextBlock
@@ -586,6 +587,146 @@ async def test_cache_breakpoint_lifetimes_are_translated_or_rejected(
         _breakpoint_input(downstream, position, {**marker, "ttl": "12h"}),
         "12h",
     )
+
+
+_MESSAGES_TEXT = {"type": "text", "text": "Hello"}
+_MESSAGES_TOOL_USE = {"type": "tool_use", "id": "call_1", "name": "lookup", "input": {}}
+_MESSAGES_SEARCH = {
+    "type": "server_tool_use",
+    "id": "srvtoolu_1",
+    "name": "web_search",
+    "input": {"query": "Molto"},
+}
+_MESSAGES_SEARCH_RESULT = {
+    "type": "web_search_tool_result",
+    "tool_use_id": "srvtoolu_1",
+    "content": [],
+}
+_MESSAGES_CITATION = {
+    "type": "web_search_result_location",
+    "url": "https://example.com/",
+    "title": "Example",
+    "cited_text": "Hello",
+    "encrypted_index": "opaque",
+}
+
+
+@pytest.mark.parametrize("upstream", ["responses", "chat/completions"])
+@pytest.mark.parametrize(
+    ("role", "blocks"),
+    [
+        ("user", [{**_MESSAGES_TEXT, "bogus": 1}]),
+        ("system", [{**_MESSAGES_TEXT, "bogus": 1}]),
+        ("assistant", [{**_MESSAGES_TEXT, "bogus": 1}]),
+        ("assistant", [{**_MESSAGES_TOOL_USE, "bogus": 1}]),
+        ("assistant", [{"type": "thinking", "thinking": "Hm", "signature": "", "bogus": 1}]),
+        ("assistant", [{**_MESSAGES_SEARCH, "bogus": 1}, _MESSAGES_SEARCH_RESULT]),
+        ("assistant", [_MESSAGES_SEARCH, {**_MESSAGES_SEARCH_RESULT, "bogus": 1}]),
+        ("assistant", [{**_MESSAGES_TEXT, "citations": [{**_MESSAGES_CITATION, "bogus": 1}]}]),
+        ("assistant", [{**_MESSAGES_TOOL_USE, "caller": {"type": "direct", "bogus": 1}}]),
+        (
+            "assistant",
+            [
+                _MESSAGES_SEARCH,
+                {
+                    **_MESSAGES_SEARCH_RESULT,
+                    "content": {
+                        "type": "web_search_tool_result_error",
+                        "error_code": "unavailable",
+                        "bogus": 1,
+                    },
+                },
+            ],
+        ),
+        ("user", [{**_MESSAGES_TEXT, "cache_control": {"type": "ephemeral", "bogus": 1}}]),
+        ("user", [{**_MESSAGES_TEXT, "cache_control": {"type": "bogus"}}]),
+    ],
+    ids=[
+        "user_text",
+        "system_text",
+        "assistant_text",
+        "tool_use",
+        "thinking",
+        "search",
+        "search_result",
+        "citation",
+        "tool_caller",
+        "search_error",
+        "cache_control",
+        "cache_control_type",
+    ],
+)
+async def test_messages_unknown_block_members_are_rejected(
+    role: str, blocks: list[dict[str, Any]], upstream: Protocol
+) -> None:
+    """Ensures the SDK response models in the content union do not hide unknown members."""
+    messages = [{"role": role, "content": blocks}, {"role": "user", "content": "Continue"}]
+    await _assert_rejected("messages", upstream, {"messages": messages}, "bogus")
+
+
+async def test_messages_sdk_only_block_members_are_omitted() -> None:
+    """Ensures null members and the `parsed_output` that the SDK derives do not prevent replay."""
+    text = {**_MESSAGES_TEXT, "cache_control": {"type": "ephemeral"}}
+    parsed = {
+        **_MESSAGES_TEXT,
+        "cache_control": {"type": "ephemeral", "scope": None},
+        "citations": None,
+        "parsed_output": {"greeting": "Hello"},
+    }
+    plain, with_members = [
+        await _translate(
+            "messages",
+            "responses",
+            {
+                "messages": [
+                    {"role": "assistant", "content": [block]},
+                    {"role": "user", "content": "Continue"},
+                ]
+            },
+            typed=False,
+            stream=False,
+        )
+        for block in (text, parsed)
+    ]
+    assert with_members == plain
+
+
+@pytest.mark.parametrize("stream_helper", [False, True], ids=["create", "stream_helper"])
+@pytest.mark.parametrize("scenario", ["tool_call", "web_search"])
+async def test_messages_sdk_output_replays_unmodified(scenario: str, stream_helper: bool) -> None:
+    """Ensures dumped SDK messages stay valid history although they contain null output fields.
+
+    The Anthropic SDK stream helper also adds a null `parsed_output` to each text block.
+    """
+    path = _matched_cassette_path(scenario, "messages", "stream-00.yaml")
+    recorded = _read_cassette(path)["request"]["body"]
+    async with _get_http_client([path], "messages") as http_client:
+        if stream_helper:
+            sdk = AsyncAnthropic(api_key="test-api-key", http_client=http_client)
+            request = {key: value for key, value in recorded.items() if key != "stream"}
+            async with sdk.messages.stream(**request) as stream:
+                message = await stream.get_final_message()
+        else:
+            events = await sdk_result(http_client, "messages", recorded)
+            message = collect_sdk_response("messages", events)
+    history = [
+        *recorded["messages"],
+        {"role": "assistant", "content": message.model_dump()["content"]},
+    ]
+    if scenario == "tool_call":
+        history.append(
+            {
+                "role": "user",
+                "content": [
+                    {"type": "tool_result", "tool_use_id": block.id, "content": "ok"}
+                    for block in message.content
+                    if block.type == "tool_use"
+                ],
+            }
+        )
+    additions = {"messages": history, "tools": recorded["tools"]}
+    sent = await _translate("messages", "responses", additions, typed=False, stream=False)
+    assert len(sent["input"]) > len(recorded["messages"])
 
 
 @pytest.mark.parametrize(("downstream", "upstream"), ROUTES)

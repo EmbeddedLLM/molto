@@ -177,6 +177,8 @@ Within a user message, tool results must precede ordinary user content for the c
 
 `cache_control` on system text, user text/images, assistant text, and nested tool-result text/images becomes a positional `CacheBreakpoint` with optional lifetime. Block-only caching selects normalized explicit mode; top-level `cache_control` selects implicit mode while preserving block markers. Markers on outer `tool_result`, `tool_use`, thinking blocks, and tool definitions are rejected on translated routes because OpenAI has no corresponding content-part marker. Native passthrough preserves these provider-native fields.
 
+Translated routes reject a populated unknown field on a content block, a citation, or `cache_control`. Null fields are accepted, because the Anthropic SDK adds them to the messages that it returns. The SDK helpers for structured output also add `parsed_output` to a text block; Molto omits it, because the SDK derives it from the block's text.
+
 The request wrapper also accepts `container`, `inference_geo`, `metadata`, `service_tier`, `stop_sequences`, `top_k`, and `user_profile_id`. These fields are available in native passthrough but are rejected across the normalized path. Within `output_config`, only `effort` is normalized.
 
 ### Messages event projection
