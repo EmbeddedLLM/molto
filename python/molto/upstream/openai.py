@@ -438,7 +438,7 @@ class ResponsesClient(
             signature=item.encrypted_content or None,
         )
 
-    async def _create(
+    async def _send_native_request(
         self, request: OpenAIResponsesCreateRequest | dict[str, Any]
     ) -> OpenAIResponsesResponse | AsyncStream[ResponseStreamEvent]:
         sdk_client = self._make_sdk_client()
@@ -926,7 +926,7 @@ class ChatCompletionsClient(
             }
         return body
 
-    async def _create(
+    async def _send_native_request(
         self, request: OpenAIChatCompletionsCreateRequest | dict[str, Any]
     ) -> OpenAIChatCompletionsCreateResult:
         sdk_client = self._make_sdk_client()
@@ -1335,8 +1335,12 @@ class ChatCompletionsClient(
             events.append(PartEndEvent(index=active_part_index, part=part))
             return events
 
-        def end_tool_call(tool_call_index: int) -> list[ModelResponseStreamEvent]:
-            state = tool_calls[tool_call_index]
+        def end_active_tool_call() -> list[ModelResponseStreamEvent]:
+            nonlocal active_tool_call_index
+            if active_tool_call_index is None:
+                return []
+            state = tool_calls[active_tool_call_index]
+            active_tool_call_index = None
             return [
                 PartEndEvent(
                     index=state.part_index,
@@ -1378,10 +1382,8 @@ class ChatCompletionsClient(
                 # ends an active text part and starts a new thinking part. Empty
                 # reasoning chunks carry nothing and never start or switch parts.
                 if reasoning_delta or signature:
-                    if active_tool_call_index is not None:
-                        for event in end_tool_call(active_tool_call_index):
-                            yield event
-                        active_tool_call_index = None
+                    for event in end_active_tool_call():
+                        yield event
                     if active_part == "text":
                         for event in end_active_part():
                             yield event
@@ -1397,10 +1399,8 @@ class ChatCompletionsClient(
                         pending_signature = signature
 
                 if visible_text:
-                    if active_tool_call_index is not None:
-                        for event in end_tool_call(active_tool_call_index):
-                            yield event
-                        active_tool_call_index = None
+                    for event in end_active_tool_call():
+                        yield event
                     if active_part == "thinking":
                         for event in end_active_part():
                             yield event
@@ -1433,9 +1433,8 @@ class ChatCompletionsClient(
                                     "The first Chat Completions chunk for a tool call must "
                                     "include its ID and function name."
                                 )
-                            if active_tool_call_index is not None:
-                                for event in end_tool_call(active_tool_call_index):
-                                    yield event
+                            for event in end_active_tool_call():
+                                yield event
                             if tool_signature:
                                 part = Thinking(content="", summary="", signature=tool_signature)
                                 yield PartStartEvent(index=next_part_index, part=part)
@@ -1499,11 +1498,9 @@ class ChatCompletionsClient(
                     )
                     for event in end_active_part():
                         yield event
-                    if active_tool_call_index is not None:
-                        for event in end_tool_call(active_tool_call_index):
-                            yield event
+                    for event in end_active_tool_call():
+                        yield event
                     tool_calls.clear()
-                    active_tool_call_index = None
 
             if chunk.usage is not None:
                 usage = _chat_usage(chunk.usage)

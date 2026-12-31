@@ -355,7 +355,7 @@ class MessagesClient(
             max_retries=self._max_retries,
         )
 
-    async def _create(
+    async def _send_native_request(
         self, request: AnthropicMessagesCreateRequest | dict[str, Any]
     ) -> AnthropicMessagesCreateResult:
         sdk_client = self._make_sdk_client()

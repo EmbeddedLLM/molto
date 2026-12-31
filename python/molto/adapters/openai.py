@@ -8,7 +8,7 @@ compatibility mappings.
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
-from typing import Any, NoReturn
+from typing import Any, Literal, NoReturn
 from uuid import uuid4
 
 from httpx import Response
@@ -647,6 +647,17 @@ class OpenAIResponsesAdapter(
             event = OpenAIResponsesStreamEventAdapter.validate_python(data)
             return event
 
+        def item_event(
+            kind: Literal["added", "done"], item: dict[str, Any], output_index: int
+        ) -> BaseModel:
+            return event(
+                {
+                    "type": f"response.output_item.{kind}",
+                    "item": item,
+                    "output_index": output_index,
+                }
+            )
+
         def response_data(
             metadata: ResponseStartEvent | ResponseEndEvent,
             *,
@@ -719,13 +730,7 @@ class OpenAIResponsesAdapter(
                     item = {**search_call_to_responses(part), "status": "in_progress"}
                     item_ids[output_index] = part.id
                     search_calls[part.id] = (output_index, item)
-                    yield event(
-                        {
-                            "type": "response.output_item.added",
-                            "item": item,
-                            "output_index": output_index,
-                        }
-                    )
+                    yield item_event("added", item, output_index)
                     yield event(
                         {
                             "type": "response.web_search_call.in_progress",
@@ -780,13 +785,7 @@ class OpenAIResponsesAdapter(
                 else:
                     raise ValueError(f"Unsupported output part: {type(part)}")
                 item_ids[output_index] = item_id
-                yield event(
-                    {
-                        "type": "response.output_item.added",
-                        "item": item,
-                        "output_index": output_index,
-                    }
-                )
+                yield item_event("added", item, output_index)
                 # Seed the part lifecycle from a non-empty start snapshot so the
                 # streamed text stays consistent with the completed item.
                 if isinstance(part, Thinking):
@@ -938,13 +937,7 @@ class OpenAIResponsesAdapter(
                             }
                         )
                     output_items[output_index] = item
-                    yield event(
-                        {
-                            "type": "response.output_item.done",
-                            "item": item,
-                            "output_index": output_index,
-                        }
-                    )
+                    yield item_event("done", item, output_index)
                     continue
                 if isinstance(part, SearchCall):
                     output_index, initial = search_calls[part.id]
@@ -953,13 +946,7 @@ class OpenAIResponsesAdapter(
                         item = {**initial, "status": part.status}
                         output_items[output_index] = item
                         search_calls.pop(part.id)
-                        yield event(
-                            {
-                                "type": "response.output_item.done",
-                                "item": item,
-                                "output_index": output_index,
-                            }
-                        )
+                        yield item_event("done", item, output_index)
                     continue
                 if not isinstance(part, (TextOutput, Thinking, ToolCall)):
                     raise ValueError(f"Unsupported output part: {type(part)}")
@@ -1092,13 +1079,7 @@ class OpenAIResponsesAdapter(
                 for part_event in part_events:
                     yield event(part_event)
                 output_items[output_index] = completed_item
-                yield event(
-                    {
-                        "type": "response.output_item.done",
-                        "item": completed_item,
-                        "output_index": output_index,
-                    }
-                )
+                yield item_event("done", completed_item, output_index)
 
             elif isinstance(normalized_event, ResponseEndEvent):
                 if response_start is None:
@@ -1106,13 +1087,7 @@ class OpenAIResponsesAdapter(
                 termination_reason = normalized_event.termination_reason
                 for output_index, item in search_calls.values():
                     output_items[output_index] = item
-                    yield event(
-                        {
-                            "type": "response.output_item.done",
-                            "item": item,
-                            "output_index": output_index,
-                        }
-                    )
+                    yield item_event("done", item, output_index)
                 search_calls.clear()
                 if termination_reason in {
                     "content_filter",

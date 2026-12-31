@@ -272,7 +272,7 @@ class BaseLLMClient[
         raise NotImplementedError
 
     @abstractmethod
-    async def _create(
+    async def _send_native_request(
         self, request: NativeRequestT | dict[str, Any]
     ) -> NativeResponseT | OpenAIAsyncStream[NativeEventT] | AnthropicAsyncStream[NativeEventT]:
         """Call the SDK resource, checking credentials before preparing request arguments."""
@@ -284,7 +284,7 @@ class BaseLLMClient[
         """Yield SDK events and close the stream when iteration ends."""
         response = None
         try:
-            stream = await self._create(request)
+            stream = await self._send_native_request(request)
             if not isinstance(stream, OpenAIAsyncStream | AnthropicAsyncStream):
                 raise TypeError(f"{self.PROTOCOL_NAME} request did not return a stream.")
             # OpenAI annotates this as httpx2, but both SDKs use our injected httpx client.
@@ -301,7 +301,7 @@ class BaseLLMClient[
     async def native_response(self, request: NativeRequestT | dict[str, Any]) -> NativeResponseT:
         """Return the SDK's non-streaming response."""
         try:
-            response = await self._create(request)
+            response = await self._send_native_request(request)
             if isinstance(response, OpenAIAsyncStream | AnthropicAsyncStream):
                 raise TypeError(
                     f"{self.PROTOCOL_NAME} request did not return a non-streaming response."
