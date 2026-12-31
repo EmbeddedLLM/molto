@@ -27,6 +27,7 @@ from molto.utils.test import (
     reconstructable_responses_event,
     sdk_result,
 )
+from tests.http_client import no_http
 
 DESTINATIONS = [
     ("fireworks", "responses", "https://api.fireworks.ai/inference/v1", "/responses"),
@@ -376,15 +377,10 @@ async def test_missing_provider_credentials_never_use_other_accounts(
     if downstream == "responses":
         body = {"model": "example", "stream": stream, "input": "Hi", "max_output_tokens": 20}
 
-    def unexpected(request):
-        pytest.fail("Missing provider credential reached HTTP")
-
     expected_type = (
         AnthropicAuthenticationError if downstream == "messages" else OpenAIAuthenticationError
     )
-    async with Molto(
-        http_client=httpx.AsyncClient(transport=httpx.MockTransport(unexpected))
-    ) as molto:
+    async with Molto(http_client=no_http()) as molto:
         with pytest.raises(
             expected_type, match=LLM_CLIENTS[provider, endpoint].REQUIRED_API_KEY
         ) as error:
@@ -453,13 +449,7 @@ async def test_unregistered_routes_rejected_before_http(
         if downstream == "messages":
             body["max_tokens"] = 20
     before = deepcopy(body)
-    async with Molto(
-        http_client=httpx.AsyncClient(
-            transport=httpx.MockTransport(
-                lambda _: pytest.fail("Unregistered provider protocol reached HTTP")
-            )
-        )
-    ) as client:
+    async with Molto(http_client=no_http()) as client:
         with pytest.raises(ValueError, match="Unsupported upstream endpoint") as error:
             await getattr(client, downstream)(
                 body,
@@ -471,23 +461,6 @@ async def test_unregistered_routes_rejected_before_http(
     assert repr(provider) in str(error.value)
     assert repr(endpoint) in str(error.value)
     assert body == before
-
-
-async def test_native_bedrock_messages_requires_explicit_destination():
-    """Ensures Bedrock Messages cannot send its credential to a default Anthropic URL."""
-    async with Molto(
-        http_client=httpx.AsyncClient(
-            transport=httpx.MockTransport(
-                lambda _: pytest.fail("Missing Bedrock destination reached HTTP")
-            )
-        )
-    ) as client:
-        with pytest.raises(ValueError, match="explicit base_url"):
-            await client.messages(
-                {"model": "test", "messages": [], "max_tokens": 20},
-                provider="bedrock",
-                api_key="selected-key",
-            )
 
 
 def tool_chunk(calls, finish=None):

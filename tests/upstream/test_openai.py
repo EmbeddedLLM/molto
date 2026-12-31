@@ -12,7 +12,6 @@ from openai.types.responses import ResponseOutputItem
 
 from molto import Molto
 from molto.adapters.openai import OpenAIChatCompletionsAdapter, OpenAIResponsesAdapter
-from molto.core import DUMMY_KEY
 from molto.providers import ClientCapabilities
 from molto.types.exceptions import (
     AuthenticationError,
@@ -67,7 +66,7 @@ from molto.upstream.openai import (
 from molto.upstream.registry import LLM_CLIENTS
 from molto.upstream.vllm import VLLMResponsesClient
 from molto.utils.test import collect_sdk_response, get_coordinator
-from tests.destinations import VLLM_ORIGIN, base_url_for
+from tests.destinations import base_url_for
 
 OPENAI_CAPABILITIES = OpenAIResponsesClient._build_capabilities()
 VLLM_CAPABILITIES = VLLMResponsesClient._build_capabilities()
@@ -3545,34 +3544,16 @@ async def test_chat_completions_events_retain_finish_reason(
     assert response_end.termination_reason == "max_output_tokens"
 
 
-async def test_vllm_uses_explicit_url_and_dummy_credential(
-    monkeypatch: pytest.MonkeyPatch,
-):
-    monkeypatch.setenv("OPENAI_API_KEY", "environment-api-key")
-    monkeypatch.setenv("OPENAI_ORG_ID", "environment-organization")
-    monkeypatch.setenv("OPENAI_PROJECT_ID", "environment-project")
-    monkeypatch.setenv("OPENAI_BASE_URL", "https://environment.invalid/v1")
-    requests: list[httpx.Request] = []
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        requests.append(request)
-        return _sse_response("[DONE]")
-
-    http_client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    client = Molto(http_client=http_client)
-    stream = await client.responses(
-        body={"input": "Hi", "model": "m", "stream": True},
-        provider="vllm",
-        base_url=base_url_for("vllm", "responses"),
-    )
-
-    assert [event async for event in stream] == []
-    assert len(requests) == 1
-    assert str(requests[0].url) == f"{VLLM_ORIGIN}/v1/responses"
-    assert requests[0].headers["authorization"] == f"Bearer {DUMMY_KEY}"
-    assert "openai-organization" not in requests[0].headers
-    assert "openai-project" not in requests[0].headers
-    await client.aclose()
+async def test_responses_stream_with_only_terminal_marker_is_empty():
+    """Ensures a native Responses stream containing only [DONE] yields no events."""
+    transport = httpx.MockTransport(lambda _: _sse_response("[DONE]"))
+    async with Molto(http_client=httpx.AsyncClient(transport=transport)) as client:
+        stream = await client.responses(
+            {"input": "Hi", "model": "m", "stream": True},
+            provider="vllm",
+            base_url=base_url_for("vllm", "responses"),
+        )
+        assert [event async for event in stream] == []
 
 
 async def test_chat_completions_sdk_consumes_terminal_marker():

@@ -7,6 +7,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from time import time_ns
 from typing import Any, NamedTuple
+from unittest.mock import Mock
 
 import openai
 import pytest
@@ -31,9 +32,11 @@ from pydantic import SecretStr, ValidationError
 from molto.configs import ENV_CONFIG
 from molto.core import Molto, MoltoStream, _prefetch_stream, _streams, _traced
 from molto.types.exceptions import ContextLengthExceededError, UnsupportedInput
+from molto.types.openai_embeddings import OpenAIEmbeddingsResponse
+from molto.types.rerank import RerankResponse
 from molto.upstream.registry import EMBEDDING_CLIENTS, RERANK_CLIENTS
 from molto.utils.io import json_dumps, json_loads, read_yaml
-from molto.utils.telemetry import ATTRIBUTE_KEYS, ResolvedRoute
+from molto.utils.telemetry import ResolvedRoute
 from molto.utils.test import replay_transport, replayed_outcomes
 from molto.version import __version__
 
@@ -42,7 +45,44 @@ ROUTE = ResolvedRoute("responses", "responses", "openai", "https://api.openai.co
 # Placed in request content, extensions, headers, and credentials; it must never
 # reach a span.
 CONTENT_MARKER = "secret-content-marker"
-# Event attribute keys Molto may record; anything else could carry content.
+# Pin the documented names independently of the keys emitted by the implementation.
+SPAN_ATTRIBUTE_KEYS = {
+    "error.type",
+    "gen_ai.embeddings.dimension.count",
+    "gen_ai.operation.name",
+    "gen_ai.provider.name",
+    "gen_ai.request.choice.count",
+    "gen_ai.request.encoding_formats",
+    "gen_ai.request.frequency_penalty",
+    "gen_ai.request.max_tokens",
+    "gen_ai.request.model",
+    "gen_ai.request.presence_penalty",
+    "gen_ai.request.seed",
+    "gen_ai.request.stream",
+    "gen_ai.request.temperature",
+    "gen_ai.request.top_k",
+    "gen_ai.request.top_p",
+    "gen_ai.response.finish_reasons",
+    "gen_ai.response.id",
+    "gen_ai.response.model",
+    "gen_ai.usage.cache_read.input_tokens",
+    "gen_ai.usage.cache_write.input_tokens",
+    "gen_ai.usage.input_tokens",
+    "gen_ai.usage.output_tokens",
+    "gen_ai.usage.reasoning.output_tokens",
+    "http.response.status_code",
+    "molto.downstream.protocol",
+    "molto.error.phase",
+    "molto.rerank.document.count",
+    "molto.rerank.top_n",
+    "molto.route",
+    "molto.stream.outcome",
+    "molto.upstream.endpoint",
+    "molto.usage.search_units",
+    "molto.usage.web_search_requests",
+    "server.address",
+    "server.port",
+}
 EVENT_ATTRIBUTE_KEYS = {
     "molto.first_token": set(),
     "exception": {
@@ -956,7 +996,7 @@ _MARKED_EXTENSIONS = {
 
 def _assert_carries_no_content(span: ReadableSpan) -> None:
     """Spans hold only contract keys, and no recorded value contains the marker."""
-    assert set(span.attributes) <= ATTRIBUTE_KEYS
+    assert set(span.attributes) <= SPAN_ATTRIBUTE_KEYS
     recorded = [*span.attributes.values()]
     for event in span.events:
         assert set(event.attributes) <= EVENT_ATTRIBUTE_KEYS[event.name]
@@ -1953,15 +1993,33 @@ async def _call_embeddings_or_rerank(
     cassette: dict[str, Any],
     body: dict[str, Any],
     **arguments: Any,
-) -> None:
+) -> OpenAIEmbeddingsResponse | RerankResponse:
     """Call the case's coordinator, replaying `cassette`; `arguments` override the defaults."""
     async with Molto(http_client=AsyncClient(transport=replay_transport(cassette))) as molto:
-        await getattr(molto, case.method)(
+        return await getattr(molto, case.method)(
             body,
             endpoint=case.endpoint,
             provider=case.provider,
             **{"api_key": "test-key", "base_url": case.base_url, **arguments},
         )
+
+
+@pytest.mark.parametrize(("method", "provider"), [("embeddings", "openai"), ("rerank", "cohere")])
+async def test_usage_extraction_failure_preserves_response(
+    exporter: InMemorySpanExporter, monkeypatch: pytest.MonkeyPatch, method: str, provider: str
+):
+    """Ensures a usage extraction failure leaves the response and span status intact."""
+    case = _embeddings_or_rerank_case(method, provider)
+    recording = case.recording
+    broken = Mock(side_effect=TypeError("unexpected provider usage"))
+    monkeypatch.setattr("molto.utils.telemetry.usage_attributes", broken)
+
+    response = await _call_embeddings_or_rerank(case, recording, _embeddings_or_rerank_body(case))
+
+    broken.assert_called_once()
+    # The SDK keeps requested base64 vectors as strings despite its list[float] annotation.
+    assert response.model_dump(exclude_unset=True, warnings=False) == recording["response"]["body"]
+    assert _molto_span(exporter).status.status_code is StatusCode.UNSET
 
 
 def test_embeddings_or_rerank_cases_cover_every_registered_route():

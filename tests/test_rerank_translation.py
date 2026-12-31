@@ -21,6 +21,7 @@ from molto.types.rerank import (
     JinaRerankRequest,
     VoyageRerankRequest,
 )
+from tests.http_client import no_http
 from tests.rerank_cassettes import load_recording, replay_recording
 
 VOYAGE = "voyage/rerank"
@@ -44,10 +45,6 @@ def _ranked(provider, results, seen=None):
         return httpx.Response(200, json=body)
 
     return httpx.AsyncClient(transport=httpx.MockTransport(respond))
-
-
-def _no_http():
-    return httpx.AsyncClient(transport=httpx.MockTransport(lambda _: pytest.fail("HTTP")))
 
 
 def _public_body(wire):
@@ -133,7 +130,7 @@ async def test_recorded_errors(provider, scenario, error_type, cause_type):
 )
 async def test_cohere_only_controls_are_rejected_before_http(endpoint, change):
     """Ensures a Cohere-only control is never dropped silently on a translated route."""
-    async with Molto(_no_http()) as molto:
+    async with Molto(no_http()) as molto:
         with pytest.raises(UnsupportedInput):
             await molto.rerank({**BODY, **change}, endpoint=endpoint, api_key="test-key")
 
@@ -155,7 +152,7 @@ async def test_foreign_and_structured_fields_fail_validation(endpoint, change):
 
     A translated request accepts only the Cohere v2 fields and its provider's own controls.
     """
-    async with Molto(_no_http()) as molto:
+    async with Molto(no_http()) as molto:
         with pytest.raises(ValidationError):
             await molto.rerank({**BODY, **change}, endpoint=endpoint, api_key="test-key")
 
@@ -171,7 +168,7 @@ async def test_foreign_and_structured_fields_fail_validation(endpoint, change):
 )
 async def test_typed_request_must_match_its_route(endpoint, body):
     """Ensures a typed request for one rerank protocol is never sent through another."""
-    async with Molto(_no_http()) as molto:
+    async with Molto(no_http()) as molto:
         with pytest.raises(TypeError, match="body must be"):
             await molto.rerank(body, endpoint=endpoint, api_key="test-key")
 
@@ -212,7 +209,7 @@ async def test_missing_credential_does_not_use_openai(endpoint, field, monkeypat
     """Ensures an absent provider key never leaks an ambient OpenAI key to another service."""
     monkeypatch.setattr(ENV_CONFIG, field, SecretStr(""))
     monkeypatch.setenv("OPENAI_API_KEY", "must-not-leak")
-    async with Molto(_no_http()) as molto:
+    async with Molto(no_http()) as molto:
         with pytest.raises(AuthenticationError):
             await molto.rerank(BODY, endpoint=endpoint)
 
@@ -404,7 +401,7 @@ async def test_infinity_typed_request_reaches_the_provider():
 
 async def test_infinity_requires_a_base_url():
     """Ensures the self-hosted Infinity route is never sent to an implicit destination."""
-    async with Molto(_no_http()) as molto:
+    async with Molto(no_http()) as molto:
         with pytest.raises(ValueError, match="base_url"):
             await molto.rerank(BODY, endpoint=INFINITY)
 

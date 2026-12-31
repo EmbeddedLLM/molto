@@ -26,6 +26,7 @@ from molto.upstream.registry import RERANK_CLIENTS
 from molto.upstream.vllm import VLLMRerankClient
 from molto.upstream.voyageai import VoyageAIRerankClient
 from tests.destinations import VLLM_ORIGIN
+from tests.http_client import no_http
 
 BODY = {"model": "rerank-v3.5", "query": "capital", "documents": ["a", "b", "a"], "top_n": 2}
 # Synthetic vLLM 0.33.0 shape: the document and usage are vLLM extensions.
@@ -46,10 +47,6 @@ def _replay(seen: list[Request], body: Any = VLLM_RESPONSE, status: int = 200) -
         return Response(status, json=body, request=request)
 
     return AsyncClient(transport=MockTransport(handler))
-
-
-def _no_http() -> AsyncClient:
-    return AsyncClient(transport=MockTransport(lambda _: pytest.fail("Unexpected HTTP request")))
 
 
 async def test_native_rerank_forwards_body_and_keeps_upstream_results() -> None:
@@ -110,7 +107,7 @@ class _CallerModel(BaseModel):
 )
 async def test_rerank_rejects_other_models(body: BaseModel) -> None:
     """Asserts that only a dictionary or the route's request model is accepted."""
-    async with Molto(http_client=_no_http()) as molto:
+    async with Molto(http_client=no_http()) as molto:
         with pytest.raises(TypeError, match="body must be"):
             await molto.rerank(body, api_key="key")
 
@@ -126,7 +123,7 @@ async def test_rerank_rejects_unregistered_routes_before_http(
 
     An empty provider never selects the default one.
     """
-    async with Molto(http_client=_no_http()) as molto:
+    async with Molto(http_client=no_http()) as molto:
         with pytest.raises(ValueError, match="rerank endpoint") as error:
             await molto.rerank(
                 {**BODY, "unknown": True}, endpoint=endpoint, provider=provider, api_key="key"
@@ -201,7 +198,7 @@ async def test_rerank_missing_cohere_key_fails_before_http(monkeypatch) -> None:
     """Ensures a missing Cohere key fails locally and never falls back to another key."""
     monkeypatch.setattr(ENV_CONFIG, "cohere_api_key", SecretStr(""))
     monkeypatch.setattr(ENV_CONFIG, "openai_api_key", SecretStr("openai-key"))
-    async with Molto(http_client=_no_http()) as molto:
+    async with Molto(http_client=no_http()) as molto:
         with pytest.raises(OpenAIAuthenticationError) as error:
             await molto.rerank(BODY)
     assert error.value.status_code == 401
@@ -213,7 +210,7 @@ async def test_rerank_missing_cohere_key_fails_before_http(monkeypatch) -> None:
 async def test_vllm_rerank_requires_base_url_and_never_sends_the_cohere_key(monkeypatch) -> None:
     """Ensures vLLM needs an explicit destination and receives the placeholder key."""
     monkeypatch.setattr(ENV_CONFIG, "cohere_api_key", SecretStr("cohere-key"))
-    async with Molto(http_client=_no_http()) as molto:
+    async with Molto(http_client=no_http()) as molto:
         with pytest.raises(ValueError, match="base_url"):
             await molto.rerank(BODY, provider="vllm")
     seen: list[Request] = []

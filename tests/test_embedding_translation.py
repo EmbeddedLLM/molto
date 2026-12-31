@@ -19,6 +19,7 @@ from molto.types.exceptions import (
     UnsupportedInput,
 )
 from molto.types.exceptions import AuthenticationError as NormalizedAuthenticationError
+from tests.http_client import no_http
 
 CASSETTES = Path(__file__).parent / "cassettes" / "embeddings"
 
@@ -241,10 +242,7 @@ async def test_hosted_missing_credentials_do_not_use_openai(endpoint, field, mon
     monkeypatch.setattr(ENV_CONFIG, field, SecretStr(""))
     monkeypatch.setenv("OPENAI_API_KEY", "must-not-leak")
 
-    def respond(request):
-        pytest.fail("No request may be made without the selected provider credential.")
-
-    async with Molto(httpx.AsyncClient(transport=httpx.MockTransport(respond))) as molto:
+    async with Molto(no_http()) as molto:
         with pytest.raises(AuthenticationError):
             await molto.embeddings(
                 {"model": "model", "input": "hello", **TASK_FIELDS[endpoint]}, endpoint=endpoint
@@ -255,11 +253,7 @@ async def test_hosted_missing_credentials_do_not_use_openai(endpoint, field, mon
 @pytest.mark.parametrize("change", [{"input": [1, 2]}, {"input": [[1], [2]]}, {"user": "user"}])
 async def test_unsupported_translation_is_local(endpoint, change):
     """Ensures token IDs and OpenAI user metadata cannot silently disappear in native translation."""
-
-    def respond(request):
-        pytest.fail("Unsupported translation must be rejected before HTTP.")
-
-    async with Molto(httpx.AsyncClient(transport=httpx.MockTransport(respond))) as molto:
+    async with Molto(no_http()) as molto:
         with pytest.raises(UnsupportedInput):
             await molto.embeddings(
                 {"model": "model", "input": "hello", **TASK_FIELDS[endpoint], **change},
@@ -285,9 +279,7 @@ async def test_native_task_fields_are_not_interchangeable(endpoint, fields):
     Each translated request model holds only its own provider's fields and values,
     so a missing or foreign field fails validation before HTTP.
     """
-    async with Molto(
-        httpx.AsyncClient(transport=httpx.MockTransport(lambda _: pytest.fail("HTTP")))
-    ) as molto:
+    async with Molto(no_http()) as molto:
         with pytest.raises(ValidationError):
             await molto.embeddings(
                 {"model": "model", "input": "hello", **fields},
@@ -316,9 +308,7 @@ async def test_typed_request_must_match_its_route(endpoint, body):
     The route models are siblings, so a request for another route would otherwise
     send or drop the other provider's fields.
     """
-    async with Molto(
-        httpx.AsyncClient(transport=httpx.MockTransport(lambda _: pytest.fail("HTTP")))
-    ) as molto:
+    async with Molto(no_http()) as molto:
         with pytest.raises(TypeError, match="body must be"):
             await molto.embeddings(body, endpoint=endpoint, api_key="test-key")
 

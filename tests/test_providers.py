@@ -20,6 +20,7 @@ from molto.upstream.anthropic import MessagesClient
 from molto.upstream.openai import OpenAIResponsesClient
 from molto.upstream.registry import LLM_CLIENTS
 from tests.destinations import VLLM_ORIGIN, base_url_for
+from tests.http_client import no_http
 
 
 def test_registered_clients_declare_reasoning_classification() -> None:
@@ -225,9 +226,15 @@ def test_required_api_key_names_a_secret_setting(client_type) -> None:
 async def test_vllm_sends_placeholder_instead_of_configured_keys(
     monkeypatch: pytest.MonkeyPatch, coordinator: str, endpoint: str
 ) -> None:
-    """Ensures every vLLM protocol calls the given server without a configured provider key."""
+    """Ensures every vLLM protocol uses the explicit URL and only the placeholder credential."""
     monkeypatch.setattr(ENV_CONFIG, "openai_api_key", SecretStr("configured-openai-key"))
     monkeypatch.setattr(ENV_CONFIG, "anthropic_api_key", SecretStr("configured-anthropic-key"))
+    for sdk in ("OPENAI", "ANTHROPIC"):
+        monkeypatch.setenv(f"{sdk}_API_KEY", "configured-sdk-key")
+        monkeypatch.setenv(f"{sdk}_BASE_URL", "https://environment.invalid/v1")
+    monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", "configured-token")
+    monkeypatch.setenv("OPENAI_ORG_ID", "configured-organization")
+    monkeypatch.setenv("OPENAI_PROJECT_ID", "configured-project")
     requests: list[httpx.Request] = []
 
     def reject(request: httpx.Request) -> httpx.Response:
@@ -248,8 +255,10 @@ async def test_vllm_sends_placeholder_instead_of_configured_keys(
     assert len(requests) == 1
     assert str(requests[0].url) == f"{VLLM_ORIGIN}/v1/{endpoint}"
     headers = requests[0].headers
-    credential = headers.get("x-api-key") or headers["authorization"].removeprefix("Bearer ")
-    assert credential == DUMMY_KEY
+    assert headers.get_list("authorization") == [f"Bearer {DUMMY_KEY}"]
+    assert headers.get_list("x-api-key") == ([DUMMY_KEY] if endpoint == "messages" else [])
+    assert "openai-organization" not in headers
+    assert "openai-project" not in headers
     assert not any("configured-" in value for value in headers.values())
 
 
@@ -269,27 +278,21 @@ _STREAMING_BODIES = {
 }
 
 
+@pytest.mark.parametrize(("provider", "api_key"), [("vllm", None), ("bedrock", "selected-key")])
+@pytest.mark.parametrize("stream", [False, True])
 @pytest.mark.parametrize("endpoint", ["responses", "chat/completions", "messages"])
 @pytest.mark.parametrize("coordinator", ["responses", "chat_completions", "messages"])
-async def test_vllm_requires_base_url_on_every_conversational_route(
-    coordinator: str, endpoint: str
+async def test_provider_without_default_url_requires_base_url_on_every_route(
+    coordinator: str, endpoint: str, stream: bool, provider: str, api_key: str | None
 ) -> None:
-    """Ensures a vLLM call without `base_url` fails before HTTP on native and translated routes.
-
-    vLLM is self-hosted and has no default destination.
-    Its clients inherited the default of their protocol,
-    so the request went to `api.openai.com` or `api.anthropic.com`.
-    """
-
-    def reached_http(request: httpx.Request) -> httpx.Response:
-        pytest.fail(f"A vLLM call without base_url was sent to {request.url}")
-
-    async with Molto(
-        http_client=httpx.AsyncClient(transport=httpx.MockTransport(reached_http))
-    ) as molto:
+    """Ensures vLLM and Bedrock cannot send prompts or keys to a protocol's default server."""
+    async with Molto(http_client=no_http()) as molto:
         with pytest.raises(ValueError, match="explicit base_url"):
             await getattr(molto, coordinator)(
-                body=_STREAMING_BODIES[coordinator], endpoint=endpoint, provider="vllm"
+                body={**_STREAMING_BODIES[coordinator], "stream": stream},
+                endpoint=endpoint,
+                provider=provider,
+                api_key=api_key,
             )
 
 
@@ -310,8 +313,7 @@ async def test_account_selection_requires_openai(method, endpoint, provider, sel
     body = _STREAMING_BODIES.get(method, {"model": "m", "input": "Hi"})
     if endpoint == "cohere/embed":
         body = {**body, "input_type": "search_query"}
-    transport = httpx.MockTransport(lambda _: pytest.fail("Account selection reached HTTP"))
-    async with Molto(http_client=httpx.AsyncClient(transport=transport)) as client:
+    async with Molto(http_client=no_http()) as client:
         with pytest.raises(ValueError, match="OpenAI"):
             await getattr(client, method)(
                 body,

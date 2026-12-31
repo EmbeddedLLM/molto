@@ -14,7 +14,7 @@ from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from pydantic import BaseModel
 
-from molto.providers import LLMProvider
+from molto.providers import EmbeddingProvider, LLMProvider, RerankProvider
 from molto.types.anthropic_messages import AnthropicMessagesCreateRequest
 from molto.types.exceptions import AuthenticationError, ContextLengthExceededError
 from molto.types.normalized import PartDeltaEvent, TextDelta, ThinkingDelta
@@ -407,12 +407,16 @@ def test_mistyped_embedding_and_rerank_fields_are_omitted(protocol: str):
 GEN_AI_PROVIDER_NAMES = {
     "anthropic": "anthropic",
     "bedrock": "aws.bedrock",
+    "cohere": "cohere",
     "fireworks": "fireworks",
     "gemini": "gcp.gemini",
+    "infinity": "infinity",
+    "jina": "jina",
     "openai": "openai",
     "openrouter": "openrouter",
     "togetherai": "togetherai",
     "vllm": "vllm",
+    "voyageai": "voyageai",
 }
 
 
@@ -423,7 +427,12 @@ def test_provider_set_is_pinned_for_gen_ai_naming():
     the obvious Molto names, so a new provider must either match the convention
     or add a mapping before this table is updated.
     """
-    assert set(get_args(LLMProvider)) == set(GEN_AI_PROVIDER_NAMES)
+    providers = {
+        *get_args(LLMProvider),
+        *get_args(EmbeddingProvider),
+        *get_args(RerankProvider),
+    }
+    assert providers == set(GEN_AI_PROVIDER_NAMES)
 
 
 @pytest.mark.parametrize(("provider", "expected"), GEN_AI_PROVIDER_NAMES.items())
