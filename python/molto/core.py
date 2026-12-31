@@ -35,6 +35,7 @@ from molto.types.anthropic_messages import (
     AnthropicMessagesResponse,
     AnthropicMessagesStreamEvent,
 )
+from molto.types.exceptions import StreamClosedError
 from molto.types.openai_chat_completions import (
     OpenAIChatCompletionsCreateRequest,
     OpenAIChatCompletionsResponse,
@@ -194,6 +195,7 @@ class MoltoStream[EventT](AsyncIterator[EventT]):
         self._stream = stream
         self._response = response
         self._closed = False
+        self._finished = False
         self._span: Span | None = None
         # When the caller last received an event; an abandoned stream's span ends here.
         # The prefetch has just received the first event.
@@ -205,7 +207,8 @@ class MoltoStream[EventT](AsyncIterator[EventT]):
 
     async def __anext__(self) -> EventT:
         if self._closed:
-            raise StopAsyncIteration
+            # A normal end would let a partial answer pass for a complete one.
+            raise StreamClosedError("The stream was closed before its end.")
         if self._events:
             self._last_event_ns = time_ns()
             return self._events.pop()
@@ -213,14 +216,12 @@ class MoltoStream[EventT](AsyncIterator[EventT]):
             event = await anext(self._stream)
             self._last_event_ns = time_ns()
             return event
-        except StopAsyncIteration:
-            self._end_span(outcome="closed" if self._closed else "completed")
-            raise
         except BaseException as error:
-            # `aclose()` from another task closes the response, which fails this read.
+            # `aclose()` from another task closes the response, which ends this read.
             if self._closed and isinstance(error, Exception):
-                raise StopAsyncIteration from None
-            self._end_span(error)
+                raise StreamClosedError("The stream was closed before its end.") from error
+            self._finished = isinstance(error, StopAsyncIteration)
+            self._end_span(None if self._finished else error)
             raise
 
     async def __aenter__(self) -> Self:
@@ -236,7 +237,7 @@ class MoltoStream[EventT](AsyncIterator[EventT]):
         await self.aclose()
 
     async def aclose(self) -> None:
-        if self._closed:
+        if self._closed or self._finished:
             return
         self._closed = True
         self._events.clear()
@@ -251,8 +252,8 @@ class MoltoStream[EventT](AsyncIterator[EventT]):
         except BaseException as error:
             self._end_span(error)
             raise
-        # A stream already exhausted or failed has ended its span, so this records
-        # `closed` only for a stream the caller stopped before its end.
+        # A failed stream has already ended its span, so this records `closed`
+        # only for a stream the caller stopped before its end.
         self._end_span(outcome="closed")
 
     def attach_span(self, span: Span) -> None:

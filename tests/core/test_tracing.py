@@ -31,7 +31,11 @@ from pydantic import SecretStr, ValidationError
 
 from molto.configs import ENV_CONFIG
 from molto.core import Molto, MoltoStream, _prefetch_stream, _streams, _traced
-from molto.types.exceptions import ContextLengthExceededError, UnsupportedInput
+from molto.types.exceptions import (
+    ContextLengthExceededError,
+    StreamClosedError,
+    UnsupportedInput,
+)
 from molto.upstream.registry import EMBEDDING_CLIENTS, RERANK_CLIENTS
 from molto.utils.io import json_dumps, json_loads, read_yaml
 from molto.utils.telemetry import ATTRIBUTE_KEYS, ResolvedRoute
@@ -1496,8 +1500,9 @@ async def test_closing_during_a_pending_read_releases_the_response(
 ) -> None:
     """Ensures `aclose()` from another task ends a pending read and releases its response.
 
-    A stop button closes the stream this way. The reading task ends normally, unless
-    its own caller cancelled it just before.
+    A stop button closes the stream this way. The reading task gets `StreamClosedError`,
+    so it cannot mistake the partial answer for a complete one, unless its own caller
+    cancelled it just before.
     """
     recorded = _cassette(cassette)
     stalled = asyncio.Event()
@@ -1525,7 +1530,10 @@ async def test_closing_during_a_pending_read_releases_the_response(
                 await reader
         else:
             assert body.released
-            await reader
+            with pytest.raises(StreamClosedError) as raised:
+                await reader
+            # The failed read stays visible, in case it was a genuine upstream error.
+            assert raised.value.__cause__ is not None
         await stream.aclose()
 
     assert body.released
@@ -1533,6 +1541,25 @@ async def test_closing_during_a_pending_read_releases_the_response(
     assert _molto_span(exporter).status.status_code is StatusCode.UNSET
     if not cancel_reader:
         assert _outcome(exporter) == "closed"
+
+
+@pytest.mark.parametrize("finished", [False, True], ids=["partial", "finished"])
+async def test_reading_a_closed_stream(exporter: InMemorySpanExporter, finished: bool) -> None:
+    """Ensures a read after `aclose()` ends normally only if the stream had already ended.
+
+    Otherwise a reader that was between two events when another task closed the stream
+    would take the partial answer for a complete one.
+    """
+    stream = await _traced_stream(_events("a", "b"))
+    assert await anext(stream) == "a"
+    if finished:
+        assert [event async for event in stream] == ["b"]
+    await stream.aclose()
+
+    with pytest.raises(StopAsyncIteration if finished else StreamClosedError):
+        await anext(stream)
+
+    assert _outcome(exporter) == ("completed" if finished else "closed")
 
 
 async def test_dropped_stream_swallows_telemetry_failures(

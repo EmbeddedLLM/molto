@@ -5,6 +5,10 @@ class UnsupportedInput(ValueError):
     """A cross-protocol input cannot be translated without losing its semantics."""
 
 
+class StreamClosedError(Exception):
+    """A stream was read after `MoltoStream.aclose()` stopped it before its end."""
+
+
 class APIException(Exception):
     """Base exception class for normalized API errors."""
 

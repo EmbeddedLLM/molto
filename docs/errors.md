@@ -61,6 +61,12 @@ Molto exposes the downstream SDK's plain `APIError`, preserving request, message
 
 To retain the stream response, `native_events()` passes `stream.response` to `_handle_error()` even though the SDK's plain `APIError` has no response.
 
+## Reading a closed stream
+
+Reading a stream after `aclose()` stopped it before its end raises `molto.types.exceptions.StreamClosedError`. This also applies to a read that is still waiting when another task calls `aclose()`; the error from that interrupted read is then `error.__cause__`. A partial answer therefore cannot pass for a complete one, and retry code can tell a deliberate stop from a network failure.
+
+A stream already read to its end keeps ending normally after `aclose()`. Leaving `async with` or `async for` early raises nothing, because nothing reads the stream again.
+
 ## Missing SDK credentials
 
 Molto checks the resolved API key before constructing the SDK client. If the key is empty, Molto raises its own `AuthenticationError` and the downstream adapter converts it to the caller's SDK exception. No HTTP call occurs, even if the environment supplies `OPENAI_ADMIN_KEY` or authentication headers through `ANTHROPIC_CUSTOM_HEADERS`.

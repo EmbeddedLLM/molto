@@ -88,7 +88,7 @@ Every streaming span records how the stream ended in `molto.stream.outcome`:
 | Value | When |
 | --- | --- |
 | `completed` | The caller read the stream to its end. Closing it afterwards keeps `completed`. |
-| `closed` | The caller called `aclose()` before the end, for example by leaving `async with` early. Another task may call `aclose()` while a read is waiting for the next event: Molto closes the upstream response, as the SDK streams do. Over HTTP/1.1, which Molto's default client uses, the reading task then sees the stream end at once. |
+| `closed` | The caller called `aclose()` before the end, for example by leaving `async with` early. Another task may call `aclose()` while a read is waiting for the next event: Molto closes the upstream response, as the SDK streams do. Over HTTP/1.1, which Molto's default client uses, the reading task then gets [`StreamClosedError`](../errors.md#reading-a-closed-stream) at once. |
 | `cancelled` | The caller's task was cancelled before the first event arrived, while reading the stream, or between two events inside its `async with` block. This is how a client hanging up appears. The status stays `UNSET` and the cancellation is re-raised. Any other exit that is not an `Exception`, such as `KeyboardInterrupt`, also reports `cancelled`, because it too is the caller stopping the call rather than the call failing. |
 | `error` | The call failed, while the caller read the stream or before the first event. `molto.error.phase` says which, and the [error attributes](#errors) describe the failure. |
 | `abandoned` | The caller dropped the stream without consuming or closing it. The span ends at the last event received; its upstream response stayed open until garbage collection. |
