@@ -135,7 +135,7 @@ Both SDK factories call `BaseHTTPClient._require_api_key()` before constructing 
 
 ## Error translation
 
-Upstream clients normalize recognized SDK failures as `APIException`; downstream adapters project them into their SDK namespace. Both native and translated routes use this pipeline for streaming and non-streaming requests. See [Errors](../docs/errors.md) for recognition rules, status mappings, and special cases.
+Upstream clients normalize recognized SDK failures as `APIException`. The adapters use `raise_sdk_error()` to project them into the caller's SDK. Native conversational requests keep the original SDK status subclass. Translated requests select the downstream class from the upstream HTTP status. See [Errors](../docs/errors.md) for recognition rules, status mappings, and stream errors.
 
 ## Instrumentation
 

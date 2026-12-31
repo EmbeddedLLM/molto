@@ -11,15 +11,10 @@ from collections.abc import AsyncIterator
 from contextlib import aclosing
 from typing import Any, Literal, NoReturn, TypeAlias
 
-from anthropic import APIError as AnthropicAPIError
-from anthropic import APIStatusError as AnthropicAPIStatusError
-from anthropic import AuthenticationError as AnthropicAuthenticationError
-from anthropic import BadRequestError as AnthropicBadRequestError
-from anthropic import NotFoundError as AnthropicNotFoundError
-from httpx import Response
+import anthropic
 from pydantic_core import from_json
 
-from molto.adapters.base import BaseAdapter, ReasoningTextStream
+from molto.adapters.base import BaseAdapter, ReasoningTextStream, raise_sdk_error
 from molto.providers import ClientCapabilities
 from molto.types.anthropic_messages import (
     AnthropicMessagesCreateRequest,
@@ -27,11 +22,7 @@ from molto.types.anthropic_messages import (
     AnthropicMessagesStreamEvent,
     AnthropicMessagesStreamEventAdapter,
 )
-from molto.types.exceptions import (
-    APIException,
-    AuthenticationError,
-    UnsupportedInput,
-)
+from molto.types.exceptions import UnsupportedInput
 from molto.types.normalized import (
     AssistantInput,
     CacheBreakpoint,
@@ -907,47 +898,4 @@ class AnthropicMessagesAdapter(
                     yield event({"type": "message_stop"})
 
     def _handle_error(self, error: Exception) -> NoReturn:
-        cause = error.__cause__
-        if (not isinstance(error, APIException)) or cause is None:
-            raise error
-        if error.response is None:
-            if isinstance(error, AuthenticationError):
-                assert error.request is not None
-                # SDK auth errors require HTTP metadata even for local credential failures.
-                # Keep the synthetic response out of the normalized upstream evidence.
-                raise AnthropicAuthenticationError(
-                    error.message,
-                    response=Response(401, request=error.request),
-                    body=error.body,
-                ) from error
-            raise error
-        if getattr(cause, "status_code", None) is None:
-            raise AnthropicAPIError(
-                error.message,
-                request=error.response.request,
-                body=error.body,
-            ) from error
-        error_map = {
-            400: AnthropicBadRequestError,
-            401: AnthropicAuthenticationError,
-            404: AnthropicNotFoundError,
-        }
-        # Same-protocol passthrough: the upstream exception is already
-        # downstream-native, so preserve its SDK subclass. Reconstruct a
-        # fresh instance rather than re-raise the cause: chaining it
-        # `from error` would make the two exceptions each other's cause.
-        if isinstance(cause, AnthropicAPIStatusError):
-            raise type(cause)(
-                cause.message,
-                response=cause.response,
-                body=cause.body,
-            ) from error
-        else:
-            error_type = error_map.get(
-                getattr(cause, "status_code", None), AnthropicAPIStatusError
-            )
-            raise error_type(
-                error.message,
-                response=error.response,
-                body=error.body,
-            ) from error
+        raise_sdk_error(error, sdk=anthropic, native=self.native_request is None)

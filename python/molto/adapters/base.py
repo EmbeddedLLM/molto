@@ -2,12 +2,14 @@ from abc import ABC, abstractmethod
 from collections.abc import AsyncIterator, Awaitable
 from contextlib import AsyncExitStack
 from dataclasses import dataclass
+from types import ModuleType
 from typing import NoReturn
 
+from httpx import Response
 from pydantic import BaseModel, ValidationError
 
 from molto.providers import ClientCapabilities, ReasoningRepresentation
-from molto.types.exceptions import UnsupportedInput
+from molto.types.exceptions import APIException, AuthenticationError, UnsupportedInput
 from molto.types.normalized import (
     ModelResponseStreamEvent,
     NormalizedRequest,
@@ -33,6 +35,38 @@ class ReasoningTextStream:
             text = text[self.emitted :]
         self.emitted += len(text)
         return text
+
+
+def raise_sdk_error(error: Exception, *, sdk: ModuleType, native: bool) -> NoReturn:
+    """Project a normalized failure using the OpenAI or Anthropic SDK's exception classes."""
+    cause = error.__cause__
+    if not isinstance(error, APIException) or cause is None:
+        raise error
+    if native and isinstance(cause, sdk.APIStatusError):
+        # Reusing the original exception would make it and the normalized error
+        # each other's cause. Preserve the native SDK subclass on a fresh instance.
+        raise type(cause)(cause.message, response=cause.response, body=cause.body) from error
+    if error.response is None:
+        if not isinstance(error, AuthenticationError):
+            raise error
+        # Only the outward error needs HTTP metadata for a local credential failure.
+        assert error.request is not None
+        raise sdk.AuthenticationError(
+            error.message, response=Response(401, request=error.request), body=error.body
+        ) from error
+
+    status = getattr(cause, "status_code", None)
+    if status is None:
+        # An error inside a successful stream has no HTTP error status.
+        raise sdk.APIError(
+            error.message, request=error.response.request, body=error.body
+        ) from error
+    error_type = {
+        400: sdk.BadRequestError,
+        401: sdk.AuthenticationError,
+        404: sdk.NotFoundError,
+    }.get(status, sdk.APIStatusError)
+    raise error_type(error.message, response=error.response, body=error.body) from error
 
 
 class BaseAdapter[

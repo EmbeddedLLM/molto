@@ -11,22 +11,13 @@ from collections.abc import AsyncIterator
 from typing import Any, Literal, NoReturn
 from uuid import uuid4
 
-from httpx import Response
-from openai import APIError as OpenAIAPIError
-from openai import APIStatusError as OpenAIAPIStatusError
-from openai import AuthenticationError as OpenAIAuthenticationError
-from openai import BadRequestError as OpenAIBadRequestError
-from openai import NotFoundError as OpenAINotFoundError
+import openai
 from openai.lib.streaming.chat import ChatCompletionStreamState
 from pydantic import BaseModel
 
-from molto.adapters.base import BaseAdapter, ReasoningTextStream
+from molto.adapters.base import BaseAdapter, ReasoningTextStream, raise_sdk_error
 from molto.providers import ReasoningRepresentation
-from molto.types.exceptions import (
-    APIException,
-    AuthenticationError,
-    UnsupportedInput,
-)
+from molto.types.exceptions import UnsupportedInput
 from molto.types.normalized import (
     AssistantInput,
     CacheBreakpoint,
@@ -98,39 +89,9 @@ _CHAT_FINISH_REASONS: dict[TerminationReason, str] = {
 }
 
 
-def raise_openai_error(error: Exception) -> NoReturn:
-    """Raise a normalized `APIException` as its OpenAI SDK error; re-raise other errors."""
-    cause = error.__cause__
-    if (not isinstance(error, APIException)) or cause is None:
-        raise error
-    if error.response is None:
-        if isinstance(error, AuthenticationError):
-            assert error.request is not None
-            # SDK auth errors require HTTP metadata even for local credential failures.
-            # Keep the synthetic response out of the normalized upstream evidence.
-            raise OpenAIAuthenticationError(
-                error.message,
-                response=Response(401, request=error.request),
-                body=error.body,
-            ) from error
-        raise error
-    if getattr(cause, "status_code", None) is None:
-        raise OpenAIAPIError(
-            error.message,
-            request=error.response.request,
-            body=error.body,
-        ) from error
-    error_map = {
-        400: OpenAIBadRequestError,
-        401: OpenAIAuthenticationError,
-        404: OpenAINotFoundError,
-    }
-    error_type = error_map.get(getattr(cause, "status_code", None), OpenAIAPIStatusError)
-    raise error_type(
-        error.message,
-        response=error.response,
-        body=error.body,
-    ) from error
+def raise_openai_error(error: Exception, *, native: bool = False) -> NoReturn:
+    """Project failures for conversational, embedding and rerank clients using OpenAI types."""
+    raise_sdk_error(error, sdk=openai, native=native)
 
 
 _RESPONSES_TRANSLATABLE_FIELDS = frozenset(
@@ -1119,19 +1080,7 @@ class OpenAIResponsesAdapter(
                 )
 
     def _handle_error(self, error: Exception) -> NoReturn:
-        cause = error.__cause__
-        if self.native_request is None and isinstance(cause, OpenAIAPIStatusError):
-            # Same-protocol passthrough: the upstream exception is already
-            # downstream-native, so preserve its SDK subclass. Reconstruct a
-            # fresh instance rather than re-raise the cause: chaining it
-            # `from error` would make the two exceptions each other's cause.
-            # This only works on errors that have a Normalized exception class in molto
-            raise type(cause)(
-                cause.message,
-                response=cause.response,
-                body=cause.body,
-            ) from error
-        raise_openai_error(error)
+        raise_openai_error(error, native=self.native_request is None)
 
 
 class OpenAIChatCompletionsAdapter(
@@ -1737,11 +1686,4 @@ class OpenAIChatCompletionsAdapter(
                 )
 
     def _handle_error(self, error: Exception) -> NoReturn:
-        cause = error.__cause__
-        if self.native_request is None and isinstance(cause, OpenAIAPIStatusError):
-            raise type(cause)(
-                cause.message,
-                response=cause.response,
-                body=cause.body,
-            ) from error
-        raise_openai_error(error)
+        raise_openai_error(error, native=self.native_request is None)
