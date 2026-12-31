@@ -145,6 +145,30 @@ def _prompt_cache_breakpoint_fields(breakpoint: CacheBreakpoint | None) -> dict[
     return {"prompt_cache_breakpoint": {"mode": "explicit"}} if breakpoint is not None else {}
 
 
+def _responses_content_part(part: SystemPrompt | TextInput | ImageUrlInput) -> dict[str, Any]:
+    """Project one normalized content part into a Responses input part."""
+    marker = _prompt_cache_breakpoint_fields(part.cache_breakpoint)
+    if isinstance(part, ImageUrlInput):
+        image = {"type": "input_image", "image_url": part.url, **marker}
+        if part.detail is not None:
+            image["detail"] = part.detail
+        return image
+    return {"type": "input_text", "text": part.content, **marker}
+
+
+def _chat_content_part(
+    part: SystemPrompt | TextInput | ImageUrlInput | TextOutput,
+) -> dict[str, Any]:
+    """Project one normalized content part into a Chat Completions content part."""
+    marker = _prompt_cache_breakpoint_fields(part.cache_breakpoint)
+    if isinstance(part, ImageUrlInput):
+        image_url = {"url": part.url}
+        if part.detail is not None:
+            image_url["detail"] = part.detail
+        return {"type": "image_url", "image_url": image_url, **marker}
+    return {"type": "text", "text": part.content, **marker}
+
+
 def _validate_responses_function_call(
     item: Any,
     *,
@@ -561,38 +585,9 @@ class ResponsesClient(
         items: list[dict[str, Any]] = []
         for item in request.input:
             if isinstance(item, SystemPrompt):
-                items.append(
-                    {
-                        "role": "developer",
-                        "content": [
-                            {
-                                "type": "input_text",
-                                "text": item.content,
-                                **_prompt_cache_breakpoint_fields(item.cache_breakpoint),
-                            }
-                        ],
-                    }
-                )
+                items.append({"role": "developer", "content": [_responses_content_part(item)]})
             elif isinstance(item, UserInput):
-                content: list[dict[str, Any]] = []
-                for part in item.content:
-                    if isinstance(part, TextInput):
-                        content.append(
-                            {
-                                "type": "input_text",
-                                "text": part.content,
-                                **_prompt_cache_breakpoint_fields(part.cache_breakpoint),
-                            }
-                        )
-                    elif isinstance(part, ImageUrlInput):
-                        image = {
-                            "type": "input_image",
-                            "image_url": part.url,
-                            **_prompt_cache_breakpoint_fields(part.cache_breakpoint),
-                        }
-                        if part.detail is not None:
-                            image["detail"] = part.detail
-                        content.append(image)
+                content = [_responses_content_part(part) for part in item.content]
                 items.append({"role": "user", "content": content})
             elif isinstance(item, AssistantInput):
                 ResponsesClient._append_assistant_items(items, item.content, message_id=item.id)
@@ -605,29 +600,10 @@ class ResponsesClient(
                     raise UnsupportedInput(
                         "OpenAI protocols cannot preserve non-successful tool outcomes."
                     )
-                output: list[dict[str, Any]] = []
-                for part in item.content:
-                    if isinstance(part, TextInput):
-                        output.append(
-                            {
-                                "type": "input_text",
-                                "text": part.content,
-                                **_prompt_cache_breakpoint_fields(part.cache_breakpoint),
-                            }
-                        )
-                    elif isinstance(part, ImageUrlInput):
-                        image = {
-                            "type": "input_image",
-                            "image_url": part.url,
-                            **_prompt_cache_breakpoint_fields(part.cache_breakpoint),
-                        }
-                        if part.detail is not None:
-                            image["detail"] = part.detail
-                        output.append(image)
                 function_output = {
                     "type": "function_call_output",
                     "call_id": item.tool_call_id,
-                    "output": output,
+                    "output": [_responses_content_part(part) for part in item.content],
                 }
                 if item.id is not None:
                     function_output["id"] = item.id
@@ -1046,13 +1022,7 @@ class ChatCompletionsClient(
                 if part.signature:
                     attach(message, part.signature)
             elif isinstance(part, TextOutput):
-                text_parts.append(
-                    {
-                        "type": "text",
-                        "text": part.content,
-                        **_prompt_cache_breakpoint_fields(part.cache_breakpoint),
-                    }
-                )
+                text_parts.append(_chat_content_part(part))
             elif isinstance(part, ToolCall):
                 call = {
                     "id": part.tool_call_id,
@@ -1127,41 +1097,10 @@ class ChatCompletionsClient(
                 flush_deferred_images()
             if isinstance(item, SystemPrompt):
                 flush_assistant()
-                messages.append(
-                    {
-                        "role": "developer",
-                        "content": [
-                            {
-                                "type": "text",
-                                "text": item.content,
-                                **_prompt_cache_breakpoint_fields(item.cache_breakpoint),
-                            }
-                        ],
-                    }
-                )
+                messages.append({"role": "developer", "content": [_chat_content_part(item)]})
             elif isinstance(item, UserInput):
                 flush_assistant()
-                content: list[dict[str, Any]] = []
-                for part in item.content:
-                    if isinstance(part, TextInput):
-                        content.append(
-                            {
-                                "type": "text",
-                                "text": part.content,
-                                **_prompt_cache_breakpoint_fields(part.cache_breakpoint),
-                            }
-                        )
-                    elif isinstance(part, ImageUrlInput):
-                        image_url = {"url": part.url}
-                        if part.detail is not None:
-                            image_url["detail"] = part.detail
-                        content.append(
-                            {
-                                "type": "image_url",
-                                "image_url": image_url,
-                                **_prompt_cache_breakpoint_fields(part.cache_breakpoint),
-                            }
-                        )
+                content = [_chat_content_part(part) for part in item.content]
                 messages.append({"role": "user", "content": content})
             elif isinstance(item, AssistantInput):
                 # Standalone Responses reasoning/calls can share a wire message,
@@ -1198,22 +1137,13 @@ class ChatCompletionsClient(
                         "Chat Completions cannot preserve prompt cache breakpoints when "
                         "tool-result images must move past the marked part."
                     )
-                content: list[dict[str, Any]] = []
+                content = []
                 image_content: list[dict[str, Any]] = []
                 for part in item.content:
                     if isinstance(part, TextInput):
-                        content.append(
-                            {
-                                "type": "text",
-                                "text": part.content,
-                                **_prompt_cache_breakpoint_fields(part.cache_breakpoint),
-                            }
-                        )
+                        content.append(_chat_content_part(part))
                     elif isinstance(part, ImageUrlInput):
-                        image_url = {"url": part.url}
-                        if part.detail is not None:
-                            image_url["detail"] = part.detail
-                        image_content.append({"type": "image_url", "image_url": image_url})
+                        image_content.append(_chat_content_part(part))
                 if image_content:
                     content.append(
                         {

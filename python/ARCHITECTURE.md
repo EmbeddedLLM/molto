@@ -198,7 +198,7 @@ The facade filters `extra_headers` once at the credential boundary, removing cre
 
 The returned `MoltoStream` exposes a copy of the successful upstream response headers as `response_headers`. Coordinator prefetching opens the SDK stream and captures those headers before returning, including on translated routes. Molto retains all response headers; an HTTP server using Molto remains responsible for filtering connection-specific and framing headers before constructing its downstream response.
 
-Each coordinator deliberately chooses between a native and translated pipeline. This is a downstream protocol decision, not logic that belongs in an adapter or transport client.
+Each coordinator selects `_run_native()` or `_run_translated()` based on the downstream protocol and upstream endpoint. For translation, the coordinator validates the request and builds its adapter with `upstream.capabilities`. The shared `_run_translated()` helper normalizes the request and enables streaming on a copy for the upstream client. The original normalized request determines whether Molto streams the projected events or collects them into a complete response.
 
 `Molto` owns the injected or default `httpx.AsyncClient`. Short-lived `AsyncOpenAI` wrappers borrow that client and are not closed independently. Each returned SDK stream is context-managed so its response is released on completion or early termination; `Molto.aclose()` remains the only operation that closes the shared HTTP client.
 

@@ -21,7 +21,6 @@ from molto.providers import (
     DEFAULT_LLM_PROVIDER,
     DEFAULT_RERANK_PROVIDER,
     ChatReasoningField,
-    ClientCapabilities,
     EmbeddingEndpoint,
     EmbeddingProvider,
     LLMEndpoint,
@@ -295,6 +294,26 @@ async def _run_native[EventT, ResponseT: BaseModel](
     return response
 
 
+async def _run_translated[RequestT: BaseModel, EventT, ResponseT: BaseModel](
+    adapter: BaseAdapter[RequestT, EventT, ResponseT],
+    upstream: BaseLLMClient,
+    request: RequestT,
+    recorder: SpanRecorder,
+) -> MoltoStream[EventT] | ResponseT:
+    """Translate a validated request through the normalized representation."""
+    normalized_request = adapter.normalize_request(request)
+    projected_events = adapter.project_events(
+        observe(
+            upstream.events(normalized_request.model_copy(update={"stream": True})),
+            recorder.record_normalized,
+        ),
+        normalized_request,
+    )
+    if normalized_request.stream is True:
+        return await _prefetch_stream(projected_events, upstream.response_headers)
+    return await adapter.project_response(projected_events, normalized_request)
+
+
 def _streams(body: Mapping[str, Any] | BaseModel, *, native: bool) -> bool:
     """Return whether a coordinator streams `body`, by its route's rule.
 
@@ -559,8 +578,8 @@ class Molto:
         extra_body: Mapping[str, Any] | None,
         extra_headers: Mapping[str, str] | None,
         max_retries: int,
-    ) -> tuple[BaseLLMClient, ClientCapabilities]:
-        """Select a registered client and resolve its translation capabilities."""
+    ) -> BaseLLMClient:
+        """Construct the registered client, which resolves its own translation capabilities."""
         client_type = LLM_CLIENTS.get((provider, endpoint))
         if client_type is None:
             raise ValueError(
@@ -572,7 +591,7 @@ class Molto:
             raise ValueError("chat_reasoning_field must be 'reasoning' or 'reasoning_content'.")
         if extra_content_namespace is not None and not extra_content_namespace.strip():
             raise ValueError("extra_content_namespace must be a nonempty namespace.")
-        upstream = client_type(
+        return client_type(
             self._http_client,
             api_key=self._resolve_api_key(client_type, api_key),
             base_url=base_url,
@@ -584,7 +603,6 @@ class Molto:
             chat_reasoning_field=chat_reasoning_field,
             extra_content_namespace=extra_content_namespace,
         )
-        return upstream, upstream.capabilities
 
     async def responses(
         self,
@@ -630,7 +648,7 @@ class Molto:
         resolved_provider = self._resolve_provider(endpoint, provider)
         if not isinstance(body, (dict, OpenAIResponsesCreateRequest)):
             raise TypeError("body must be a dictionary or OpenAIResponsesCreateRequest.")
-        upstream, capabilities = self._upstream_client(
+        upstream = self._upstream_client(
             endpoint,
             resolved_provider,
             organization=organization,
@@ -647,7 +665,7 @@ class Molto:
         return await _traced(
             route,
             body,
-            lambda recorder: self._run_responses(body, endpoint, upstream, capabilities, recorder),
+            lambda recorder: self._run_responses(body, endpoint, upstream, recorder),
         )
 
     @staticmethod
@@ -655,12 +673,11 @@ class Molto:
         body: OpenAIResponsesCreateRequest | dict[str, Any],
         endpoint: LLMEndpoint,
         upstream: BaseLLMClient,
-        capabilities: ClientCapabilities,
         recorder: SpanRecorder,
     ) -> MoltoStream[OpenAIResponsesStreamEvent] | OpenAIResponsesResponse:
         if endpoint == "responses":
             body = request_to_dict(body)
-            adapter = OpenAIResponsesAdapter(capabilities)
+            adapter = OpenAIResponsesAdapter(upstream.capabilities)
             return await _run_native(
                 adapter,
                 upstream,
@@ -671,18 +688,8 @@ class Molto:
             )
 
         request = OpenAIResponsesCreateRequest.model_validate(body)
-        adapter = OpenAIResponsesAdapter(capabilities)
-        normalized_request = adapter.normalize_request(request)
-        projected_events = adapter.project_events(
-            observe(
-                upstream.events(normalized_request.model_copy(update={"stream": True})),
-                recorder.record_normalized,
-            ),
-            normalized_request,
-        )
-        if request.stream is True:
-            return await _prefetch_stream(projected_events, upstream.response_headers)
-        return await adapter.project_response(projected_events, normalized_request)
+        adapter = OpenAIResponsesAdapter(upstream.capabilities)
+        return await _run_translated(adapter, upstream, request, recorder)
 
     async def chat_completions(
         self,
@@ -711,7 +718,7 @@ class Molto:
         resolved_provider = self._resolve_provider(endpoint, provider)
         if not isinstance(body, (dict, OpenAIChatCompletionsCreateRequest)):
             raise TypeError("body must be a dictionary or OpenAIChatCompletionsCreateRequest.")
-        upstream, capabilities = self._upstream_client(
+        upstream = self._upstream_client(
             endpoint,
             resolved_provider,
             organization=organization,
@@ -728,9 +735,7 @@ class Molto:
         return await _traced(
             route,
             body,
-            lambda recorder: self._run_chat_completions(
-                body, endpoint, upstream, capabilities, recorder
-            ),
+            lambda recorder: self._run_chat_completions(body, endpoint, upstream, recorder),
         )
 
     @staticmethod
@@ -738,12 +743,11 @@ class Molto:
         body: OpenAIChatCompletionsCreateRequest | dict[str, Any],
         endpoint: LLMEndpoint,
         upstream: BaseLLMClient,
-        capabilities: ClientCapabilities,
         recorder: SpanRecorder,
     ) -> MoltoStream[OpenAIChatCompletionsStreamChunk] | OpenAIChatCompletionsResponse:
         if endpoint == "chat/completions":
             body = request_to_dict(body)
-            adapter = OpenAIChatCompletionsAdapter(capabilities)
+            adapter = OpenAIChatCompletionsAdapter(upstream.capabilities)
             return await _run_native(
                 adapter,
                 upstream,
@@ -754,18 +758,8 @@ class Molto:
             )
 
         request = OpenAIChatCompletionsCreateRequest.model_validate(body)
-        adapter = OpenAIChatCompletionsAdapter(capabilities)
-        normalized_request = adapter.normalize_request(request)
-        projected_events = adapter.project_events(
-            observe(
-                upstream.events(normalized_request.model_copy(update={"stream": True})),
-                recorder.record_normalized,
-            ),
-            normalized_request,
-        )
-        if request.stream is True:
-            return await _prefetch_stream(projected_events, upstream.response_headers)
-        return await adapter.project_response(projected_events, normalized_request)
+        adapter = OpenAIChatCompletionsAdapter(upstream.capabilities)
+        return await _run_translated(adapter, upstream, request, recorder)
 
     async def messages(
         self,
@@ -802,7 +796,7 @@ class Molto:
         resolved_provider = self._resolve_provider(endpoint, provider)
         if not isinstance(body, (dict, AnthropicMessagesCreateRequest)):
             raise TypeError("body must be a dictionary or AnthropicMessagesCreateRequest.")
-        upstream, capabilities = self._upstream_client(
+        upstream = self._upstream_client(
             endpoint,
             resolved_provider,
             organization=organization,
@@ -820,7 +814,7 @@ class Molto:
             route,
             body,
             lambda recorder: self._run_messages(
-                body, endpoint, upstream, capabilities, citation_policy, recorder
+                body, endpoint, upstream, citation_policy, recorder
             ),
         )
 
@@ -829,13 +823,14 @@ class Molto:
         body: AnthropicMessagesCreateRequest | dict[str, Any],
         endpoint: LLMEndpoint,
         upstream: BaseLLMClient,
-        capabilities: ClientCapabilities,
         citation_policy: CitationPolicy,
         recorder: SpanRecorder,
     ) -> MoltoStream[AnthropicMessagesStreamEvent] | AnthropicMessagesResponse:
         if endpoint == "messages":
             body = request_to_dict(body)
-            adapter = AnthropicMessagesAdapter(capabilities, citation_policy=citation_policy)
+            adapter = AnthropicMessagesAdapter(
+                upstream.capabilities, citation_policy=citation_policy
+            )
             return await _run_native(
                 adapter,
                 upstream,
@@ -848,17 +843,7 @@ class Molto:
         request = AnthropicMessagesCreateRequest.model_validate(body)
         # Chat normalization drops annotations, so buffering cannot recover citations.
         adapter = AnthropicMessagesAdapter(
-            capabilities,
+            upstream.capabilities,
             citation_policy="drop" if endpoint == "chat/completions" else citation_policy,
         )
-        normalized_request = adapter.normalize_request(request)
-        projected_events = adapter.project_events(
-            observe(
-                upstream.events(normalized_request.model_copy(update={"stream": True})),
-                recorder.record_normalized,
-            ),
-            normalized_request,
-        )
-        if request.stream is True:
-            return await _prefetch_stream(projected_events, upstream.response_headers)
-        return await adapter.project_response(projected_events, normalized_request)
+        return await _run_translated(adapter, upstream, request, recorder)

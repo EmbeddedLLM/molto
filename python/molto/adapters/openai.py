@@ -225,6 +225,29 @@ def _with_breakpoint_defaults(request: NormalizedRequest) -> NormalizedRequest:
     return request
 
 
+def _responses_input_part(
+    part: Any, *, function_output: bool = False
+) -> TextInput | ImageUrlInput:
+    """Normalize one Responses user message or function output part."""
+    if not function_output and isinstance(part, BaseModel):
+        part = part.model_dump()
+    part_type = part.get("type") if isinstance(part, dict) else None
+    if part_type == "input_text":
+        return TextInput(content=part["text"], cache_breakpoint=_cache_breakpoint(part))
+    if part_type == "input_image":
+        image_url = part.get("image_url")
+        if image_url is None:
+            raise UnsupportedInput("Responses input_image requires image_url.")
+        return ImageUrlInput(
+            url=image_url,
+            detail=part.get("detail"),
+            cache_breakpoint=_cache_breakpoint(part),
+        )
+    if function_output:
+        raise UnsupportedInput(f"Unsupported Responses function output content: {part_type}.")
+    raise UnsupportedInput(f"Unsupported Responses user content type: {part_type}")
+
+
 def _prompt_cache(
     key: str | None,
     options: dict[str, Any] | None,
@@ -450,30 +473,7 @@ class OpenAIResponsesAdapter(
             _validate_responses_function_metadata(message, statuses={None, "completed"})
             output = message["output"]
             if isinstance(output, list):
-                content: list[TextInput | ImageUrlInput] = []
-                for part in output:
-                    part_type = part.get("type") if isinstance(part, dict) else None
-                    if part_type == "input_text":
-                        content.append(
-                            TextInput(
-                                content=part["text"], cache_breakpoint=_cache_breakpoint(part)
-                            )
-                        )
-                    elif part_type == "input_image":
-                        image_url = part.get("image_url")
-                        if image_url is None:
-                            raise UnsupportedInput("Responses input_image requires image_url.")
-                        content.append(
-                            ImageUrlInput(
-                                url=image_url,
-                                detail=part.get("detail"),
-                                cache_breakpoint=_cache_breakpoint(part),
-                            )
-                        )
-                    else:
-                        raise UnsupportedInput(
-                            f"Unsupported Responses function output content: {part_type}."
-                        )
+                content = [_responses_input_part(part, function_output=True) for part in output]
             else:
                 content = [TextInput(content=output)]
             return [
@@ -494,33 +494,7 @@ class OpenAIResponsesAdapter(
             text_parts = [TextInput(content=content)]
         elif isinstance(content, list):
             if role == "user":
-                parts: list[TextInput | ImageUrlInput] = []
-                for part in content:
-                    if isinstance(part, BaseModel):
-                        part = part.model_dump()
-                    part_type = part.get("type") if isinstance(part, dict) else None
-                    if part_type == "input_text":
-                        parts.append(
-                            TextInput(
-                                content=part["text"], cache_breakpoint=_cache_breakpoint(part)
-                            )
-                        )
-                    elif part_type == "input_image":
-                        image_url = part.get("image_url")
-                        if image_url is None:
-                            raise UnsupportedInput("Responses input_image requires image_url.")
-                        parts.append(
-                            ImageUrlInput(
-                                url=image_url,
-                                detail=part.get("detail"),
-                                cache_breakpoint=_cache_breakpoint(part),
-                            )
-                        )
-                    else:
-                        raise UnsupportedInput(
-                            f"Unsupported Responses user content type: {part_type}"
-                        )
-                return [UserInput(content=parts)]
+                return [UserInput(content=[_responses_input_part(part) for part in content])]
             if role not in {"system", "developer", "assistant"}:
                 raise UnsupportedInput(f"Unsupported Responses message role: {role}")
 
