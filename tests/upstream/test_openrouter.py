@@ -2,27 +2,22 @@
 
 from itertools import chain
 
-import httpx
 import pytest
 
 from molto.types.normalized import (
-    NormalizedRequest,
     PartDeltaEvent,
     PartEndEvent,
     Thinking,
     ThinkingDelta,
 )
 from molto.upstream.openrouter import OpenRouterResponsesClient
-from molto.utils.test import stub_native_events
-from tests.upstream.test_openai import _response_completed, _response_event, _unexpected_http
+from tests.upstream.events import collect_events
+from tests.upstream.test_openai import _response_completed, _response_event
 
 
 async def normalized_events(monkeypatch, items):
-    async with httpx.AsyncClient(transport=httpx.MockTransport(_unexpected_http)) as transport:
-        client = OpenRouterResponsesClient(transport)
-        native_events = chain(map(_response_event, items), [_response_completed()])
-        stub_native_events(monkeypatch, client, native_events)
-        events = [event async for event in client.events(NormalizedRequest(model="m"))]
+    native_events = chain(map(_response_event, items), [_response_completed()])
+    events = await collect_events(monkeypatch, OpenRouterResponsesClient, native_events)
     return events[:-1]
 
 

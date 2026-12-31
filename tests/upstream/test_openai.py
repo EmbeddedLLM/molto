@@ -68,6 +68,7 @@ from molto.upstream.registry import LLM_CLIENTS
 from molto.upstream.vllm import VLLMResponsesClient
 from molto.utils.test import collect_sdk_response, get_coordinator, stub_native_events
 from tests.destinations import VLLM_ORIGIN, base_url_for
+from tests.upstream.events import collect_events
 
 OPENAI_CAPABILITIES = OpenAIResponsesClient._build_capabilities()
 VLLM_CAPABILITIES = VLLMResponsesClient._build_capabilities()
@@ -1992,10 +1993,9 @@ async def test_responses_events_normalize_explicit_reasoning_summary(
         ),
     ]
 
-    async with httpx.AsyncClient(transport=httpx.MockTransport(_unexpected_http)) as http_client:
-        client = OpenAIResponsesClient(http_client)
-        stub_native_events(monkeypatch, client, [*native_events, _response_completed()])
-        events = [event async for event in client.events(NormalizedRequest(model="m"))]
+    events = await collect_events(
+        monkeypatch, OpenAIResponsesClient, [*native_events, _response_completed()]
+    )
 
     assert events[:-1] == [
         PartStartEvent(index=0, part=Thinking(content="", summary="", id="rs_123")),
@@ -2102,10 +2102,9 @@ async def test_responses_events_preserve_completely_empty_reasoning_part(
         *_message_item_events("msg_b", "Bye", 2, 5),
     ]
 
-    async with httpx.AsyncClient(transport=httpx.MockTransport(_unexpected_http)) as http_client:
-        client = OpenAIResponsesClient(http_client)
-        stub_native_events(monkeypatch, client, [*native_events, _response_completed()])
-        events = [event async for event in client.events(NormalizedRequest(model="m"))]
+    events = await collect_events(
+        monkeypatch, OpenAIResponsesClient, [*native_events, _response_completed()]
+    )
 
     assert events[:-1] == [
         PartStartEvent(index=0, part=TextOutput(content="", id="msg_a")),
@@ -2154,10 +2153,9 @@ async def test_responses_events_preserve_encrypted_only_reasoning_part(
         ),
     ]
 
-    async with httpx.AsyncClient(transport=httpx.MockTransport(_unexpected_http)) as http_client:
-        client = OpenAIResponsesClient(http_client)
-        stub_native_events(monkeypatch, client, [*native_events, _response_completed()])
-        events = [event async for event in client.events(NormalizedRequest(model="m"))]
+    events = await collect_events(
+        monkeypatch, OpenAIResponsesClient, [*native_events, _response_completed()]
+    )
 
     assert events[:-1] == [
         PartStartEvent(
@@ -2324,10 +2322,9 @@ async def test_responses_events_preserve_unsigned_summary_completion(
         ),
     ]
 
-    async with httpx.AsyncClient(transport=httpx.MockTransport(_unexpected_http)) as http_client:
-        client = OpenAIResponsesClient(http_client)
-        stub_native_events(monkeypatch, client, [*native_events, _response_completed()])
-        events = [event async for event in client.events(NormalizedRequest(model="m"))]
+    events = await collect_events(
+        monkeypatch, OpenAIResponsesClient, [*native_events, _response_completed()]
+    )
 
     assert events[:-1] == [
         PartStartEvent(index=0, part=Thinking(content="", summary="", id="rs_123")),
@@ -2379,10 +2376,9 @@ async def test_responses_events_preserve_reasoning_added_snapshot_and_deltas(
         ),
     ]
 
-    async with httpx.AsyncClient(transport=httpx.MockTransport(_unexpected_http)) as http_client:
-        client = OpenAIResponsesClient(http_client)
-        stub_native_events(monkeypatch, client, [*native_events, _response_completed()])
-        events = [event async for event in client.events(NormalizedRequest(model="m"))]
+    events = await collect_events(
+        monkeypatch, OpenAIResponsesClient, [*native_events, _response_completed()]
+    )
 
     assert events[:-1] == [
         PartStartEvent(index=0, part=Thinking(content="Initial", summary="", id="rs_123")),
@@ -2443,10 +2439,9 @@ async def test_responses_events_complete_reasoning_part_without_deltas(
         ),
     ]
 
-    async with httpx.AsyncClient(transport=httpx.MockTransport(_unexpected_http)) as http_client:
-        client = OpenAIResponsesClient(http_client)
-        stub_native_events(monkeypatch, client, [*native_events, _response_completed()])
-        events = [event async for event in client.events(NormalizedRequest(model="m"))]
+    events = await collect_events(
+        monkeypatch, OpenAIResponsesClient, [*native_events, _response_completed()]
+    )
 
     assert events[:-1] == [
         PartStartEvent(index=0, part=Thinking(content="", summary="", id="rs_123")),
@@ -2700,13 +2695,10 @@ async def test_responses_events_translate_non_empty_part_added_snapshots(
     async def collect(
         selected_events: list[OpenAIResponsesStreamEvent],
     ) -> list[ModelResponseStreamEvent]:
-        async with httpx.AsyncClient(
-            transport=httpx.MockTransport(_unexpected_http)
-        ) as http_client:
-            client = OpenAIResponsesClient(http_client)
-            stub_native_events(monkeypatch, client, [*selected_events, _response_completed()])
-            events = [event async for event in client.events(NormalizedRequest(model="m"))]
-            return events[:-1]
+        events = await collect_events(
+            monkeypatch, OpenAIResponsesClient, [*selected_events, _response_completed()]
+        )
+        return events[:-1]
 
     events = [
         *(await collect(native_events[:3])),
@@ -2782,10 +2774,9 @@ async def test_responses_events_ignore_empty_reasoning_deltas(
         ),
     ]
 
-    async with httpx.AsyncClient(transport=httpx.MockTransport(_unexpected_http)) as http_client:
-        client = OpenAIResponsesClient(http_client)
-        stub_native_events(monkeypatch, client, [*native_events, _response_completed()])
-        events = [event async for event in client.events(NormalizedRequest(model="m"))]
+    events = await collect_events(
+        monkeypatch, OpenAIResponsesClient, [*native_events, _response_completed()]
+    )
 
     part = Thinking(id="rs_123", content="", summary="")
     assert events[:-1] == [PartStartEvent(index=0, part=part), PartEndEvent(index=0, part=part)]
@@ -2935,10 +2926,7 @@ async def test_responses_events_retain_incomplete_reason(
         ),
     ]
 
-    async with httpx.AsyncClient(transport=httpx.MockTransport(_unexpected_http)) as http_client:
-        client = OpenAIResponsesClient(http_client)
-        stub_native_events(monkeypatch, client, native_events)
-        events = [event async for event in client.events(NormalizedRequest(model="m"))]
+    events = await collect_events(monkeypatch, OpenAIResponsesClient, native_events)
 
     response_end = next(event for event in events if isinstance(event, ResponseEndEvent))
     assert response_end.termination_reason == termination_reason
@@ -2997,11 +2985,7 @@ async def test_responses_events_translate_function_call_lifecycle(
         ),
     ]
 
-    async with httpx.AsyncClient(transport=httpx.MockTransport(_unexpected_http)) as http_client:
-        client = OpenAIResponsesClient(http_client)
-        stub_native_events(monkeypatch, client, native_events)
-
-        events = [event async for event in client.events(NormalizedRequest(model="m"))]
+    events = await collect_events(monkeypatch, OpenAIResponsesClient, native_events)
 
     assert events == [
         ResponseStartEvent(
@@ -3133,10 +3117,7 @@ async def test_chat_completions_events_preserve_multiple_tool_call_indices(
         _chat_chunk(choices=[{"index": 0, "delta": {}, "finish_reason": "tool_calls"}]),
     ]
 
-    async with httpx.AsyncClient(transport=httpx.MockTransport(_unexpected_http)) as http_client:
-        client = OpenAIChatCompletionsClient(http_client)
-        stub_native_events(monkeypatch, client, native_chunks)
-        events = [event async for event in client.events(NormalizedRequest(model="m"))]
+    events = await collect_events(monkeypatch, OpenAIChatCompletionsClient, native_chunks)
 
     assert events == [
         ResponseStartEvent(
@@ -3312,10 +3293,7 @@ async def test_chat_completions_events_omit_empty_reasoning_part(
         _chat_chunk(choices=[{"index": 0, "delta": {}, "finish_reason": "stop"}]),
     ]
 
-    async with httpx.AsyncClient(transport=httpx.MockTransport(_unexpected_http)) as http_client:
-        client = RawOpenAIChatCompletionsClient(http_client)
-        stub_native_events(monkeypatch, client, native_chunks)
-        events = [event async for event in client.events(NormalizedRequest(model="m"))]
+    events = await collect_events(monkeypatch, RawOpenAIChatCompletionsClient, native_chunks)
 
     assert events == [
         ResponseStartEvent(
@@ -3345,10 +3323,7 @@ async def test_chat_completions_events_interleave_reasoning_and_text(
         _chat_chunk(choices=[{"index": 0, "delta": {}, "finish_reason": "stop"}]),
     ]
 
-    async with httpx.AsyncClient(transport=httpx.MockTransport(_unexpected_http)) as http_client:
-        client = RawOpenAIChatCompletionsClient(http_client)
-        stub_native_events(monkeypatch, client, native_chunks)
-        events = [event async for event in client.events(NormalizedRequest(model="m"))]
+    events = await collect_events(monkeypatch, RawOpenAIChatCompletionsClient, native_chunks)
 
     assert events == [
         ResponseStartEvent(
@@ -3398,10 +3373,7 @@ async def test_chat_completions_events_retain_finish_reason(
         _chat_chunk(choices=[{"index": 0, "delta": {}, "finish_reason": "length"}]),
     ]
 
-    async with httpx.AsyncClient(transport=httpx.MockTransport(_unexpected_http)) as http_client:
-        client = RawOpenAIChatCompletionsClient(http_client)
-        stub_native_events(monkeypatch, client, native_chunks)
-        events = [event async for event in client.events(NormalizedRequest(model="m"))]
+    events = await collect_events(monkeypatch, RawOpenAIChatCompletionsClient, native_chunks)
 
     response_end = next(event for event in events if isinstance(event, ResponseEndEvent))
     assert response_end.termination_reason == "max_output_tokens"

@@ -2,10 +2,7 @@
 
 from itertools import chain
 
-import httpx
-
 from molto.types.normalized import (
-    NormalizedRequest,
     PartDeltaEvent,
     PartEndEvent,
     PartStartEvent,
@@ -14,7 +11,7 @@ from molto.types.normalized import (
 )
 from molto.types.openai_responses import OpenAIResponsesStreamEventAdapter
 from molto.upstream.fireworks import FireworksResponsesClient
-from molto.utils.test import stub_native_events
+from tests.upstream.events import collect_events
 from tests.upstream.test_openai import _response_completed
 
 
@@ -58,10 +55,9 @@ async def test_summary_labeled_lifecycle_retains_wire_labels(monkeypatch):
         for index, item in enumerate(items)
     )
 
-    async with httpx.AsyncClient() as transport:
-        client = FireworksResponsesClient(transport)
-        stub_native_events(monkeypatch, client, chain(native_events, [_response_completed()]))
-        events = [event async for event in client.events(NormalizedRequest(model="m"))]
+    events = await collect_events(
+        monkeypatch, FireworksResponsesClient, chain(native_events, [_response_completed()])
+    )
     assert events[:-1] == [
         PartStartEvent(index=0, part=Thinking(id="rs_1", content="", summary="A")),
         PartDeltaEvent(index=0, delta=ThinkingDelta(summary_delta="B")),

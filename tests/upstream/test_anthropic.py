@@ -54,6 +54,7 @@ from molto.upstream.registry import LLM_CLIENTS
 from molto.upstream.vllm import VLLMMessagesClient, VLLMResponsesClient
 from molto.utils.test import stub_native_events
 from tests.destinations import VLLM_ORIGIN
+from tests.http_client import no_http
 
 VLLM_CAPABILITIES = VLLMResponsesClient._build_capabilities()
 
@@ -315,7 +316,7 @@ async def _collect_client_events(
     native_events: list[dict],
     client_type: type[MessagesClient] = VLLMMessagesClient,
 ) -> list:
-    async with httpx.AsyncClient() as http_client:
+    async with no_http() as http_client:
         client = client_type(http_client, base_url=VLLM_ORIGIN)
         stub_native_events(
             monkeypatch,
@@ -1755,7 +1756,7 @@ def test_anthropic_client_ignores_responses_history_item_ids():
 
 async def test_client_normalizes_streamed_tool_call(monkeypatch: pytest.MonkeyPatch):
     """Ensures streamed arguments form one tool call and preserve its ID and stop reason."""
-    native_events = [
+    native_events: list[dict] = [
         {
             "type": "message_start",
             "message": {
@@ -1799,24 +1800,7 @@ async def test_client_normalizes_streamed_tool_call(monkeypatch: pytest.MonkeyPa
         {"type": "message_stop"},
     ]
 
-    async with httpx.AsyncClient() as http_client:
-        client = VLLMMessagesClient(http_client, base_url=VLLM_ORIGIN)
-        stub_native_events(
-            monkeypatch,
-            client,
-            map(AnthropicMessagesStreamEventAdapter.validate_python, native_events),
-        )
-        events = [
-            event
-            async for event in client.events(
-                NormalizedRequest(
-                    input=[UserInput(content=[TextInput(content="Run it.")])],
-                    max_output_tokens=10,
-                    model="model",
-                    stream=True,
-                )
-            )
-        ]
+    events = await _collect_client_events(monkeypatch, native_events)
 
     assert events[1] == PartStartEvent(
         index=0,
