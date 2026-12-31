@@ -312,15 +312,22 @@ def test_responses_adapter_rejects_image_file_id():
         )
 
 
-def test_responses_adapter_rejects_input_file():
-    with pytest.raises(
-        UnsupportedInput, match="Unsupported Responses user content type: input_file"
-    ):
+@pytest.mark.parametrize(
+    ("message", "field", "match"),
+    [
+        ({"role": "user"}, "content", r"^Unsupported Responses user content type: input_file$"),
+        (
+            {"type": "function_call_output", "call_id": "call_1"},
+            "output",
+            r"^Unsupported Responses function output content: input_file\.$",
+        ),
+    ],
+)
+def test_responses_adapter_rejects_input_file(message, field, match):
+    """Ensures unsupported files identify the user message or function output that contained them."""
+    with pytest.raises(UnsupportedInput, match=match):
         OpenAIResponsesAdapter(_CAPABILITIES)._normalize_message(
-            {
-                "role": "user",
-                "content": [{"type": "input_file", "file_id": "file_123"}],
-            }
+            {**message, field: [{"type": "input_file", "file_id": "file_123"}]}
         )
 
 
