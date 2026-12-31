@@ -15,6 +15,7 @@ from molto.core import DUMMY_KEY
 from molto.upstream.infinity import InfinityEmbeddingsClient
 from molto.upstream.registry import EMBEDDING_CLIENTS
 from molto.upstream.vllm import VLLMEmbeddingsClient
+from tests.http_client import no_http
 
 ENGINES = ("infinity", "vllm")
 BASE_URL = "https://engine.example/v1"
@@ -148,13 +149,7 @@ async def test_engine_sdk_parity(engine, name, body, extra_body, api_key):
 @pytest.mark.parametrize("engine", ENGINES)
 async def test_engine_requires_explicit_destination(engine):
     """Ensures an engine credential cannot be sent to a hosted default destination."""
-
-    def unexpected_request(request: Request) -> Response:
-        pytest.fail("Missing engine URL must fail before HTTP")
-
-    async with Molto(
-        http_client=AsyncClient(transport=MockTransport(unexpected_request))
-    ) as molto:
+    async with Molto(http_client=no_http()) as molto:
         with pytest.raises(ValueError, match="base_url"):
             await molto.embeddings({"model": "test", "input": "text"}, provider=engine)
 

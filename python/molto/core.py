@@ -1,6 +1,6 @@
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from time import time_ns
-from typing import Any, Literal, Self, get_args
+from typing import Any, Literal, NamedTuple, Self, get_args
 
 from httpx import AsyncClient, Headers
 from openai import DEFAULT_MAX_RETRIES
@@ -117,6 +117,32 @@ _INGRESS_TRANSPORT_HEADERS = frozenset(
         "x-forwarded-proto",
         "x-real-ip",
     }
+)
+
+
+class _PostOperation(NamedTuple):
+    """Routing and tracing settings shared by every call to one non-streaming operation."""
+
+    family: str
+    defaults: Mapping[Any, EmbeddingProvider | RerankProvider]
+    clients: Mapping[tuple[Any, Any], type[BasePostClient]]
+    native_endpoint: Literal["embeddings", "rerank"]
+    response_attributes: Callable[[Any], MaybeAttributes]
+
+
+_EMBEDDINGS = _PostOperation(
+    family="embedding",
+    defaults=DEFAULT_EMBEDDING_PROVIDER,
+    clients=EMBEDDING_CLIENTS,
+    native_endpoint="embeddings",
+    response_attributes=embeddings_response_attributes,
+)
+_RERANK = _PostOperation(
+    family="rerank",
+    defaults=DEFAULT_RERANK_PROVIDER,
+    clients=RERANK_CLIENTS,
+    native_endpoint="rerank",
+    response_attributes=rerank_response_attributes,
 )
 
 
@@ -401,19 +427,15 @@ class Molto:
         `max_retries` limits how many times the provider SDK retries a failed upstream request.
         """
         return await self._run_embeddings_or_rerank(
-            "embedding",
-            DEFAULT_EMBEDDING_PROVIDER,
-            EMBEDDING_CLIENTS,
-            "embeddings",
-            embeddings_response_attributes,
-            body,
-            endpoint,
-            provider,
-            api_key,
-            base_url,
-            extra_body,
-            extra_headers,
-            max_retries,
+            _EMBEDDINGS,
+            body=body,
+            endpoint=endpoint,
+            provider=provider,
+            api_key=api_key,
+            base_url=base_url,
+            extra_body=extra_body,
+            extra_headers=extra_headers,
+            max_retries=max_retries,
             organization=organization,
             project=project,
         )
@@ -445,37 +467,29 @@ class Molto:
         See `docs/rerank/README.md` for supported forms and evidence limits.
         """
         return await self._run_embeddings_or_rerank(
-            "rerank",
-            DEFAULT_RERANK_PROVIDER,
-            RERANK_CLIENTS,
-            "rerank",
-            rerank_response_attributes,
-            body,
-            endpoint,
-            provider,
-            api_key,
-            base_url,
-            extra_body,
-            extra_headers,
-            max_retries,
+            _RERANK,
+            body=body,
+            endpoint=endpoint,
+            provider=provider,
+            api_key=api_key,
+            base_url=base_url,
+            extra_body=extra_body,
+            extra_headers=extra_headers,
+            max_retries=max_retries,
         )
 
     async def _run_embeddings_or_rerank(
         self,
-        family: str,
-        defaults: Mapping[Any, Any],
-        clients: Mapping[tuple[Any, Any], type[BasePostClient]],
-        native_endpoint: Literal["embeddings", "rerank"],
-        response_attributes: Callable[[Any], MaybeAttributes],
-        body: Any,
-        endpoint: str,
-        provider: str | None,
+        operation: _PostOperation,
+        *,
+        body: BaseEmbeddingsCreateRequest | BaseRerankRequest | dict[str, Any],
+        endpoint: EmbeddingEndpoint | RerankEndpoint,
+        provider: EmbeddingProvider | RerankProvider | None,
         api_key: str | None,
         base_url: str | None,
         extra_body: Mapping[str, Any] | None,
         extra_headers: Mapping[str, str] | None,
         max_retries: int,
-        *,
         organization: str | None = None,
         project: str | None = None,
     ) -> Any:
@@ -487,15 +501,15 @@ class Molto:
         translated endpoint validates it as the client's `REQUEST_MODEL`. The span starts
         before that validation, so a rejected request is traced.
         """
-        if endpoint not in defaults:
-            raise ValueError(f"Unsupported {family} endpoint: {endpoint!r}.")
+        if endpoint not in operation.defaults:
+            raise ValueError(f"Unsupported {operation.family} endpoint: {endpoint!r}.")
         if provider is None:
-            provider = defaults[endpoint]
-        if (provider, endpoint) not in clients:
+            provider = operation.defaults[endpoint]
+        client_type = operation.clients.get((provider, endpoint))
+        if client_type is None:
             raise ValueError(
-                f"Provider {provider!r} does not support {family} endpoint {endpoint!r}."
+                f"Provider {provider!r} does not support {operation.family} endpoint {endpoint!r}."
             )
-        client_type = clients[provider, endpoint]
         if not isinstance(body, dict | client_type.REQUEST_MODEL):
             raise TypeError(f"body must be a dictionary or {client_type.REQUEST_MODEL.__name__}.")
         upstream = client_type(
@@ -511,17 +525,17 @@ class Molto:
 
         async def send(recorder: SpanRecorder) -> Any:
             try:
-                if endpoint == native_endpoint:
+                if endpoint == operation.native_endpoint:
                     response = await upstream.native_response(request_to_dict(body))
                 else:
                     request = client_type.REQUEST_MODEL.model_validate(body)
                     response = await upstream.response(request)
             except Exception as error:
                 raise_openai_error(error)
-            recorder.record_response(response_attributes, response)
+            recorder.record_response(operation.response_attributes, response)
             return response
 
-        route = ResolvedRoute(native_endpoint, endpoint, provider, upstream.base_url)
+        route = ResolvedRoute(operation.native_endpoint, endpoint, provider, upstream.base_url)
         return await _traced(route, body, send)
 
     @staticmethod

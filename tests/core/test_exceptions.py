@@ -37,6 +37,7 @@ from tests.cassette_discovery import (
     discover_conversations,
     route_cases,
 )
+from tests.http_client import no_http
 
 CASSETTE_DIR = Path(__file__).parents[1] / "cassettes" / "conversational" / "errors"
 Protocol = Literal["responses", "chat/completions", "messages"]
@@ -483,11 +484,8 @@ async def test_sdk_environment_cannot_replace_missing_key(endpoint, provider, mo
     monkeypatch.setattr(ENV_CONFIG, "openai_api_key", SecretStr(""))
     monkeypatch.setattr(ENV_CONFIG, "anthropic_api_key", SecretStr(""))
 
-    def unexpected(request):
-        pytest.fail("Request without a resolved API key reached HTTP")
-
     # Omitting the vLLM key intentionally selects the self-hosted placeholder.
-    async with Molto(http_client=AsyncClient(transport=MockTransport(unexpected))) as client:
+    async with Molto(http_client=no_http()) as client:
         with pytest.raises(OpenAIAuthenticationError) as exc_info:
             await client.responses(
                 {"model": "test", "input": "Hello", "max_output_tokens": 16},

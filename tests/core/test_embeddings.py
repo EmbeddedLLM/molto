@@ -29,6 +29,7 @@ from molto.upstream.openai import OpenAIEmbeddingsClient
 from molto.upstream.vllm import VLLMEmbeddingsClient
 from molto.upstream.voyageai import VoyageAIEmbeddingsClient
 from molto.utils.io import read_yaml
+from tests.http_client import no_http
 
 CASSETTE_DIR = Path(__file__).parents[1] / "cassettes/embeddings"
 # The faithful OpenAI captures, keyed by scenario, from both `recorded/` and `errors/`.
@@ -177,9 +178,7 @@ async def test_translated_embeddings_reject_unmodeled_body_fields(
     endpoint: str, field: str
 ) -> None:
     """Ensures a translated route never silently drops a body field it cannot send."""
-    async with Molto(
-        http_client=AsyncClient(transport=MockTransport(lambda _: pytest.fail()))
-    ) as molto:
+    async with Molto(http_client=no_http()) as molto:
         with pytest.raises(ValidationError):
             await molto.embeddings(
                 {"model": "example", "input": "text", **TASK_FIELDS[endpoint], field: True},
@@ -240,9 +239,7 @@ async def test_native_embeddings_reject_other_models(body: Any) -> None:
 
     Validating another Pydantic model through attributes would silently drop its other fields.
     """
-    async with Molto(
-        http_client=AsyncClient(transport=MockTransport(lambda _: pytest.fail()))
-    ) as molto:
+    async with Molto(http_client=no_http()) as molto:
         with pytest.raises(TypeError, match="body must be"):
             await molto.embeddings(body, api_key="key")
 
@@ -270,9 +267,7 @@ async def test_embeddings_rejects_incompatible_routes_before_http(
     An empty provider never selects the default one. The route is checked
     before the body, so an invalid body cannot hide the route error.
     """
-    async with Molto(
-        http_client=AsyncClient(transport=MockTransport(lambda _: pytest.fail()))
-    ) as molto:
+    async with Molto(http_client=no_http()) as molto:
         with pytest.raises(ValueError, match="embedding endpoint") as error:
             await molto.embeddings(
                 {"model": "example", "input": "text", "unknown": True},
@@ -439,9 +434,7 @@ async def test_embeddings_missing_credentials_do_not_fall_back_to_sdk_environmen
     """Ensures a missing resolved key fails locally even when the SDK environment contains a key."""
     monkeypatch.setattr(ENV_CONFIG, "openai_api_key", SecretStr(""))
     monkeypatch.setenv("OPENAI_API_KEY", "unrelated-environment-key")
-    async with Molto(
-        http_client=AsyncClient(transport=MockTransport(lambda _: pytest.fail()))
-    ) as molto:
+    async with Molto(http_client=no_http()) as molto:
         with pytest.raises(AuthenticationError) as error:
             await molto.embeddings(
                 {"model": "example", "input": "text"}, base_url="https://gateway.test/v1/"
@@ -507,9 +500,7 @@ async def test_embedding_routes_select_provider_protocol_client(
         raise SelectedClient
 
     monkeypatch.setattr(client_type, "_make_sdk_client", check_client)
-    async with Molto(
-        http_client=AsyncClient(transport=MockTransport(lambda _: pytest.fail()))
-    ) as molto:
+    async with Molto(http_client=no_http()) as molto:
         with pytest.raises(SelectedClient):
             await molto.embeddings(
                 {"model": "example", "input": "text", **TASK_FIELDS.get(endpoint, {})},

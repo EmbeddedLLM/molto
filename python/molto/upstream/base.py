@@ -65,19 +65,14 @@ class BaseHTTPClient:
     ) -> None:
         self._http_client = http_client
         self._api_key = api_key
-        self.base_url = self.resolve_base_url(base_url)
+        destination = base_url or self.DEFAULT_BASE_URL
+        if not destination:
+            raise ValueError(f"{type(self).__name__} requires an explicit base_url.")
+        self.base_url = destination
         self._extra_body = extra_body
         self._extra_headers = extra_headers
         self._max_retries = max_retries
         self.response_headers = Headers()
-
-    @classmethod
-    def resolve_base_url(cls, base_url: str | None) -> str:
-        """Return the HTTP destination for `base_url`, defaulting to the client's native URL."""
-        destination = base_url or cls.DEFAULT_BASE_URL
-        if not destination:
-            raise ValueError(f"{cls.__name__} requires an explicit base_url.")
-        return destination
 
     def _capture_response_headers(self, headers: Headers) -> None:
         self.response_headers.clear()

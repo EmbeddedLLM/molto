@@ -94,48 +94,6 @@ MOLTO_ERROR_PHASE = "molto.error.phase"
 MOLTO_STREAM_OUTCOME = "molto.stream.outcome"
 FIRST_TOKEN_EVENT = "molto.first_token"
 
-# Every span attribute the contract defines. Spans carry no other keys, so no
-# attribute can hold request or completion content (docs/conversational/observability.md).
-ATTRIBUTE_KEYS = frozenset(
-    {
-        GEN_AI_EMBEDDINGS_DIMENSION_COUNT,
-        GEN_AI_OPERATION_NAME,
-        GEN_AI_PROVIDER_NAME,
-        GEN_AI_REQUEST_CHOICE_COUNT,
-        GEN_AI_REQUEST_ENCODING_FORMATS,
-        GEN_AI_REQUEST_FREQUENCY_PENALTY,
-        GEN_AI_REQUEST_MAX_TOKENS,
-        GEN_AI_REQUEST_MODEL,
-        GEN_AI_REQUEST_PRESENCE_PENALTY,
-        GEN_AI_REQUEST_SEED,
-        GEN_AI_REQUEST_STREAM,
-        GEN_AI_REQUEST_TEMPERATURE,
-        GEN_AI_REQUEST_TOP_K,
-        GEN_AI_REQUEST_TOP_P,
-        SERVER_ADDRESS,
-        SERVER_PORT,
-        MOLTO_DOWNSTREAM_PROTOCOL,
-        MOLTO_RERANK_DOCUMENT_COUNT,
-        MOLTO_RERANK_TOP_N,
-        MOLTO_ROUTE,
-        MOLTO_UPSTREAM_ENDPOINT,
-        GEN_AI_RESPONSE_FINISH_REASONS,
-        GEN_AI_RESPONSE_ID,
-        GEN_AI_RESPONSE_MODEL,
-        GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS,
-        GEN_AI_USAGE_CACHE_WRITE_INPUT_TOKENS,
-        GEN_AI_USAGE_INPUT_TOKENS,
-        GEN_AI_USAGE_OUTPUT_TOKENS,
-        GEN_AI_USAGE_REASONING_OUTPUT_TOKENS,
-        MOLTO_USAGE_WEB_SEARCH_REQUESTS,
-        MOLTO_USAGE_SEARCH_UNITS,
-        ERROR_TYPE,
-        HTTP_RESPONSE_STATUS_CODE,
-        MOLTO_ERROR_PHASE,
-        MOLTO_STREAM_OUTCOME,
-    }
-)
-
 ErrorPhase = Literal["setup", "stream"]
 # How a streaming call ended: the caller consumed it, closed it early, cancelled it, or
 # dropped it without closing it, or it failed. Set on every streaming span, including
