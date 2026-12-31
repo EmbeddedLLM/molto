@@ -18,6 +18,7 @@ from molto.types.anthropic_messages import (
 )
 from molto.types.exceptions import UnsupportedInput
 from molto.types.openai_chat_completions import (
+    OpenAIChatCompletionsCreateRequest,
     OpenAIChatCompletionsResponse,
 )
 from molto.types.openai_responses import OpenAIResponsesCreateRequest, OpenAIResponsesResponse
@@ -1574,13 +1575,11 @@ def _response_history(response: BaseModel, protocol: Protocol) -> list[dict[str,
         assert isinstance(response, OpenAIChatCompletionsResponse)
         assert len(response.choices) == 1 and response.choices[0].index == 0
         message = response.choices[0].message.model_dump(mode="json", exclude_none=True)
-        # The SDK's streaming parser adds these local parsing properties.
-        message.pop("parsed", None)
         if message.get("annotations") == []:
             message.pop("annotations")
+        # The saved requests omit the `index` that collected calls keep.
         for call in message.get("tool_calls", []):
             call.pop("index", None)
-            call["function"].pop("parsed_arguments", None)
         if message.get("content") == "" and message.get("tool_calls"):
             message.pop("content")
         return [message]
@@ -1721,6 +1720,55 @@ async def _assert_matched_non_stream(
             )
             key = "input" if downstream == "responses" else "messages"
             history = request_body[key] + _response_history(response, downstream)
+
+
+@pytest.mark.parametrize(
+    ("stream", "exclude_none"),
+    [(False, False), (False, True), (True, True)],
+    ids=["non-stream-nulls", "non-stream", "stream"],
+)
+@pytest.mark.parametrize("typed", [False, True], ids=["dict", "model"])
+@pytest.mark.parametrize("upstream", ["messages", "responses"])
+async def test_translated_chat_tool_calls_replay_unmodified(
+    upstream: Protocol, typed: bool, stream: bool, exclude_none: bool
+) -> None:
+    """Ensures a returned Chat tool call is valid history on the same route without edits.
+
+    Complete results and streams collected with the SDK keep `index` on each call, so history
+    accepts that field. A plain `model_dump()` of
+    a complete result also writes unset message fields as null.
+    """
+    case = _default_case("tool_call_parallel", "chat/completions", upstream, "stream")
+    bodies = [
+        {**deepcopy(_read_cassette(path)["request"]["body"]), "stream": stream}
+        for path in case.downstream.paths[:2]
+    ]
+    requests: list[Request] = []
+    async with _get_http_client(
+        case.upstream.paths[:2], upstream, translated=True, continued=True, requests=requests
+    ) as http_client:
+        chat = Molto(http_client=http_client).chat_completions
+        result = await chat(body=bodies[0], endpoint=upstream, api_key="test-api-key")
+        if stream:
+            result = collect_sdk_response("chat/completions", [event async for event in result])
+        message = result.choices[0].message.model_dump(exclude_none=exclude_none)
+        calls = message["tool_calls"]
+        assert len(calls) > 1
+        for index, call in enumerate(calls):
+            assert set(call) == {"id", "type", "function", "index"}
+            assert call["index"] == index
+        turn = next(
+            index
+            for index, saved in enumerate(bodies[1]["messages"])
+            if saved["role"] == "assistant"
+        )
+        bodies[1]["messages"][turn] = message
+        body = OpenAIChatCompletionsCreateRequest.model_validate(bodies[1]) if typed else bodies[1]
+        replayed = await chat(body=body, endpoint=upstream, api_key="test-api-key")
+        if stream:
+            assert [event async for event in replayed]
+    # The replay client also compares the second body with the recorded upstream request.
+    assert len(requests) == 2
 
 
 async def test_responses_native_stream_preserves_omitted_cache_write_tokens():

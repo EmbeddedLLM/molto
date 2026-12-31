@@ -18,6 +18,7 @@ from anthropic.types import (
     ThinkingBlockParam,
     ThinkingConfigParam,
     ToolChoiceParam,
+    ToolParam,
     ToolResultBlockParam,
     ToolUnionParam,
     WebSearchResultBlockParam,
@@ -85,6 +86,18 @@ AnthropicContentBlockParam: TypeAlias = Union[
     AnthropicWebSearchToolResultBlockParam,
     *_RETAINED_CONTENT_BLOCKS,  # pyright: ignore[reportInvalidTypeForm]
     ContentBlock,
+]
+
+
+class AnthropicToolParam(ToolParam, total=False):
+    """A custom tool with eagerly validated, repeatable input examples."""
+
+    input_examples: list[dict[str, object]]
+
+
+AnthropicToolUnionParam: TypeAlias = Union[
+    AnthropicToolParam,
+    *(tool for tool in get_args(ToolUnionParam) if tool is not ToolParam),  # pyright: ignore[reportInvalidTypeForm]
 ]
 
 
@@ -159,7 +172,7 @@ class AnthropicMessagesCreateRequest(ExcludeNoneModel):
         Field(description="How the model should select tools."),
     ] = None
     tools: Annotated[
-        list[ToolUnionParam] | None,
+        list[AnthropicToolUnionParam] | None,
         Field(description="Tools available to the model."),
     ] = None
     top_k: Annotated[int | None, Field(description="Top-k sampling cutoff.")] = None

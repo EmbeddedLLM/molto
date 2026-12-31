@@ -20,8 +20,15 @@ from molto.types.openai_responses import OpenAIResponsesCreateRequest
     "call",
     [
         {"id": "call_1", "type": "function", "function": {"name": "add", "arguments": '{"a":2}'}},
+        {
+            "id": "call_1",
+            "type": "function",
+            "function": {"name": "add", "arguments": '{"a":2}'},
+            "index": 0,
+        },
         {"id": "call_2", "type": "custom", "custom": {"name": "code", "input": " x\n"}},
     ],
+    ids=["function", "collected_function", "custom"],
 )
 def test_tool_history_is_eager_and_repeatable(call):
     """Ensures function and custom calls survive repeated serialization without lazy iterators."""
@@ -35,15 +42,13 @@ def test_tool_history_is_eager_and_repeatable(call):
 @pytest.mark.parametrize("kind", ["function", "custom"])
 @pytest.mark.parametrize(
     "corruption",
-    ["index", "missing_id", "missing_name", "missing_payload", "extra", "nested_extra"],
+    ["missing_id", "missing_name", "missing_payload", "extra", "nested_extra"],
 )
 def test_tool_history_rejects_corruption_at_construction(kind, corruption):
     """Ensures malformed call history fails before transport instead of disappearing on dump."""
     payload = "arguments" if kind == "function" else "input"
     call = {"id": "call_1", "type": kind, kind: {"name": "tool", payload: "{}"}}
-    if corruption == "index":
-        call["index"] = 0
-    elif corruption == "missing_id":
+    if corruption == "missing_id":
         del call["id"]
     elif corruption == "missing_name":
         del call[kind]["name"]

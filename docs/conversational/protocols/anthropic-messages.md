@@ -163,7 +163,7 @@ The adapter currently applies these rules:
 
 - A string message becomes one text block.
 - One user message becomes one normalized user input. Ordered text and image blocks remain ordered, and remote URL and base64 image sources remain distinguishable.
-- Top-level system text is placed before conversation input. Each system text block and each mid-conversation system text block becomes a role-less system prompt. The distinction between top-level and inline system instructions is lost.
+- Top-level system text is placed before conversation input. Each system text block and each mid-conversation system text block becomes a role-less system prompt. Citations on user, system, or tool-result text are rejected. The distinction between top-level and inline system instructions is lost.
 - An assistant message becomes one `AssistantInput` with ordered thinking, text, and direct client tool-call parts. Its enclosing boundary and text-part markers are retained.
 - A `tool_result` becomes a tool return with ordered text or image content. `is_error=true` becomes a failed outcome.
 - `tool_use` history preserves its ID, name, and JSON input. Only direct caller metadata is translatable; server or other caller types are rejected. Reconstructed request-history `tool_use` blocks carry only `id`, `name`, and `input`; `caller` is omitted.
@@ -176,6 +176,8 @@ The adapter currently applies these rules:
 Within a user message, tool results must precede ordinary user content for the current normalized path. A failed Messages tool result is representable inside Molto, but OpenAI request histories have no equivalent failed outcome, so a Messages-to-OpenAI route rejects it rather than silently changing its meaning.
 
 `cache_control` on system text, user text/images, assistant text, and nested tool-result text/images becomes a positional `CacheBreakpoint` with optional lifetime. Block-only caching selects normalized explicit mode; top-level `cache_control` selects implicit mode while preserving block markers. Markers on outer `tool_result`, `tool_use`, thinking blocks, and tool definitions are rejected on translated routes because OpenAI has no corresponding content-part marker. Native passthrough preserves these provider-native fields.
+
+Translated routes reject a populated unknown field on a content block, a citation, or `cache_control`. Null fields are accepted, because the Anthropic SDK adds them to the messages that it returns. The SDK helpers for structured output also add `parsed_output` to a text block; Molto omits it, because the SDK derives it from the block's text.
 
 The request wrapper also accepts `container`, `inference_geo`, `metadata`, `service_tier`, `stop_sequences`, `top_k`, and `user_profile_id`. These fields are available in native passthrough but are rejected across the normalized path. Within `output_config`, only `effort` is normalized.
 
@@ -271,7 +273,7 @@ User text and tool-result text are always projected in explicit content-block li
 
 ### Thinking modes and effort
 
-Reasoning effort is the portable control. Incoming Messages requests normalize `thinking` (`disabled`, `adaptive`, or manual `enabled` with `budget_tokens`) and `output_config.effort` into portable reasoning effort and `reasoning.summary="detailed"`. Outgoing Messages requests select adaptive thinking (`output_config.effort`) or manual extended thinking (`budget_tokens`) from the target model ID (stripping any prefix before `claude-` for capability lookup while keeping the wire model ID unchanged) and enforce `budget_tokens < max_tokens` before transport. See [Effort and thinking budgets](../reasoning.md#effort-and-thinking-budgets) for the complete effort-to-budget tables, round-up thresholds, `xhigh` fallback, and capability rules.
+Reasoning effort is the portable control. Incoming Messages requests normalize `thinking` (`disabled`, `adaptive`, or manual `enabled` with `budget_tokens`) and `output_config.effort` into portable reasoning effort. Enabled thinking also sets `reasoning.summary="detailed"`; `output_config.effort` without `thinking` does not request a summary. Outgoing Messages requests select adaptive thinking (`output_config.effort`) or manual extended thinking (`budget_tokens`) from the target model ID (stripping any prefix before `claude-` for capability lookup while keeping the wire model ID unchanged) and enforce `budget_tokens < max_tokens` before transport. See [Effort and thinking budgets](../reasoning.md#effort-and-thinking-budgets) for the complete effort-to-budget tables, round-up thresholds, `xhigh` fallback, and capability rules.
 
 The shared request builder uses raw content when available and otherwise uses the summary. It includes a supplied signature and accepts unsigned history. Official Anthropic continuation may require the original Anthropic-issued signature.
 

@@ -46,11 +46,30 @@ Three rules make this principle concrete:
 - Normalized outputs are open to provider extensions.
 - Retaining unknown output data does not authorize projecting it into another protocol.
 
-"Closed" applies recursively to nested request models, and "lossless-or-rejected" means every populated input field must either affect the normalized or target request or be rejected. The documented omission exceptions are optional Responses output-item IDs on Chat Completions and Messages, caller-defined prompt-cache keys on Messages, the `format="unknown"` label on raw-only Responses reasoning history, and the behavior-neutral Responses settings `include=["reasoning.encrypted_content"]`, `include=["web_search_call.action.sources"]`, and `store=false` on translated routes. Native passthrough forwards all of these fields unchanged, whereas `store=true`, named reasoning formats, and formatted summary/signature state remain rejected on translated routes. Responses still preserves output-item IDs (including on marked assistant history), both OpenAI protocols preserve cache keys, and portable call identities such as `tool_call_id` are never silently dropped. Shared Chat history groups text and tool calls into separate fields, preserving order within each kind and retaining explicit assistant-message boundaries while losing their interleaving.
+"Closed" applies recursively to nested request models, and "lossless-or-rejected" means every populated input field must either affect the normalized or target request or be rejected. Translated routes omit the following inputs without rejecting them:
+
+- On Chat Completions and Messages upstreams:
+  - the optional `id`, `phase`, and `status` of Responses messages and reasoning items. A message with `status="incomplete"` is therefore sent like a complete one, so that a truncated answer can be replayed.
+  - the optional `id` and `status="completed"` of Responses function calls and their outputs. Any other status is rejected.
+  - `logprobs` on Responses `output_text` parts.
+  - the summary of a reasoning item that also has raw text. See [Reasoning](reasoning.md).
+- On Messages upstreams:
+  - caller-defined prompt-cache keys.
+  - Responses `open_page` and `find_in_page` calls. See [Web search](web-search.md#non-url-sources).
+  - `tool_choice="auto"`, `tool_choice="none"`, and `parallel_tool_calls` in a request without tools, and `parallel_tool_calls` next to `tool_choice="none"`.
+- On every translated route:
+  - the `format="unknown"` label on raw-only Responses reasoning history.
+  - the `index` of collected Chat tool calls.
+  - the `parsed_output` that the Anthropic SDK adds to text blocks.
+  - the behavior-neutral Responses settings `include=["reasoning.encrypted_content"]`, `include=["web_search_call.action.sources"]`, and `store=false`.
+
+The [feature guides](#feature-guides) describe approximations that belong to one feature, such as hosted-search metadata and reasoning summaries.
+
+Native passthrough forwards all of these fields unchanged, except that the Anthropic SDK itself removes `parsed_output` from its own block models, whereas `store=true`, named reasoning formats, and formatted summary/signature state remain rejected on translated routes. Responses still preserves output-item IDs (including on marked assistant history), both OpenAI protocols preserve cache keys, and portable call identities such as `tool_call_id` are never silently dropped. Shared Chat history groups text and tool calls into separate fields, preserving order within each kind and retaining explicit assistant-message boundaries while losing their interleaving.
 
 The rule covers the translated request body. `extra_body` is outside it: Molto forwards it unchanged without validating it, and callers who use it take responsibility for its effect on the request and the result.
 
-Cross-protocol semantic input rejections raise `molto.types.exceptions.UnsupportedInput` (a `ValueError` subclass), while schema validation on translated routes surfaces the validation errors from the protocol's Pydantic request model. Molto's local public request models reject unknown top-level fields, and nested fields follow their declared schemas.
+Cross-protocol semantic input rejections raise `molto.types.exceptions.UnsupportedInput` (a `ValueError` subclass), while schema validation on translated routes surfaces the validation errors from the protocol's Pydantic request model. Molto's local public request models reject unknown top-level fields. Nested fields follow their declared schemas, and translation also rejects [unknown fields on Messages content blocks](protocols/anthropic-messages.md).
 
 Native same-protocol routes preserve request dictionaries—including unknown properties, nested extensions, and explicit nulls—without validating them against Molto's protocol models, leaving validation to the SDK and upstream provider. Explicit `extra_body` overrides take precedence over fields supplied in `body`, including Molto's own [Anthropic search metadata extension](web-search.md#preserving-anthropic-search-history).
 

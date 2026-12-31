@@ -178,6 +178,20 @@ _CHAT_TRANSLATABLE_FIELDS = frozenset(
 )
 
 
+# Every message field that `OpenAIChatCompletionsAdapter._normalize_message` reads.
+_CHAT_MESSAGE_FIELDS = frozenset(
+    {
+        "content",
+        "extra_content",
+        "reasoning",
+        "reasoning_content",
+        "role",
+        "tool_call_id",
+        "tool_calls",
+    }
+)
+
+
 def _function_tool(function: dict[str, Any], *, default_strict: bool = False) -> FunctionTool:
     """Normalize one protocol's function definition shape."""
     strict = function.get("strict")
@@ -212,7 +226,12 @@ def _chat_tool_choice(choice: Any) -> ToolChoice | None:
 
 
 def _cache_breakpoint(part: dict[str, Any]) -> CacheBreakpoint | None:
-    return CacheBreakpoint() if part.get("prompt_cache_breakpoint") is not None else None
+    marker = part.get("prompt_cache_breakpoint")
+    if marker is None:
+        return None
+    # The part position already carries `mode="explicit"`, the only mode of a marker.
+    # Passing the other members lets the strict model reject unsupported ones.
+    return CacheBreakpoint(**{key: value for key, value in marker.items() if key != "mode"})
 
 
 def _with_breakpoint_defaults(request: NormalizedRequest) -> NormalizedRequest:
@@ -225,21 +244,31 @@ def _with_breakpoint_defaults(request: NormalizedRequest) -> NormalizedRequest:
     return request
 
 
+def _responses_image(part: dict[str, Any]) -> ImageUrlInput:
+    image_url = part.get("image_url")
+    if image_url is None or part.get("file_id") is not None:
+        raise UnsupportedInput("Responses input_image requires image_url without file_id.")
+    return ImageUrlInput(
+        url=image_url,
+        detail=part.get("detail"),
+        cache_breakpoint=_cache_breakpoint(part),
+    )
+
+
 def _prompt_cache(
     key: str | None,
     options: dict[str, Any] | None,
     retention: str | None,
 ) -> PromptCache | None:
     """Normalize the cache fields that Responses and Chat Completions spell identically."""
-    options = dict(options or {})
+    # `prewarm=false` is the default. Passing every other populated option
+    # lets the strict model reject unsupported ones.
+    options = {
+        name: value for name, value in (options or {}).items() if value not in (None, False)
+    }
     if key is None and retention is None and not options:
         return None
-    return PromptCache(
-        key=key,
-        mode=options.get("mode"),
-        ttl=options.get("ttl"),
-        retention=retention,
-    )
+    return PromptCache(key=key, retention=retention, **options)
 
 
 def _validate_responses_function_metadata(
@@ -252,6 +281,8 @@ def _validate_responses_function_metadata(
         raise UnsupportedInput("Only direct Responses function calls are supported.")
     if item.get("namespace") is not None:
         raise UnsupportedInput("Namespaced Responses function calls are not supported.")
+    if item.get("async"):
+        raise UnsupportedInput("Asynchronous Responses function calls are not supported.")
     if item.get("status") not in statuses:
         raise UnsupportedInput(
             f"Unsupported Responses function call status: {item.get('status')!r}."
@@ -379,6 +410,8 @@ class OpenAIResponsesAdapter(
             )
         if tool.get("defer_loading"):
             raise UnsupportedInput("Deferred Responses function tools are not supported.")
+        if tool.get("async"):
+            raise UnsupportedInput("Asynchronous Responses function tools are not supported.")
         if tool.get("output_schema") is not None:
             raise UnsupportedInput("Responses function output schemas are not supported.")
         # Use a strict default without rewriting schemas or overriding explicit false.
@@ -404,6 +437,10 @@ class OpenAIResponsesAdapter(
         message_type = message.get("type", "message")
         if message_type == "web_search_call":
             call = search_call_from_responses(message)
+            if message.get("results"):
+                raise UnsupportedInput("Responses web search results cannot be translated.")
+            if call.queries and call.query and call.query not in call.queries:
+                raise UnsupportedInput("Responses web search query must be one of its queries.")
             sources = (message.get("action") or {}).get("sources") or []
             # Neither Messages nor Chat can represent a source without a URL.
             if any(source.get("url") is None for source in sources):
@@ -411,6 +448,8 @@ class OpenAIResponsesAdapter(
             parts = [call]
             if call.action == "search" and call.status in {"completed", "failed"}:
                 parts.append(search_result_from_responses(message))
+            elif sources:
+                raise UnsupportedInput("Sources of an unfinished web search cannot be translated.")
             return parts
         if message_type == "reasoning":
             content = message.get("content") or []
@@ -460,16 +499,7 @@ class OpenAIResponsesAdapter(
                             )
                         )
                     elif part_type == "input_image":
-                        image_url = part.get("image_url")
-                        if image_url is None:
-                            raise UnsupportedInput("Responses input_image requires image_url.")
-                        content.append(
-                            ImageUrlInput(
-                                url=image_url,
-                                detail=part.get("detail"),
-                                cache_breakpoint=_cache_breakpoint(part),
-                            )
-                        )
+                        content.append(_responses_image(part))
                     else:
                         raise UnsupportedInput(
                             f"Unsupported Responses function output content: {part_type}."
@@ -479,7 +509,7 @@ class OpenAIResponsesAdapter(
             return [
                 ToolReturn(
                     id=message.get("id"),
-                    tool_call_id=message["call_id"],
+                    tool_call_id=message.get("call_id"),
                     tool_name=message.get("name"),
                     content=content,
                     outcome="success",
@@ -506,16 +536,7 @@ class OpenAIResponsesAdapter(
                             )
                         )
                     elif part_type == "input_image":
-                        image_url = part.get("image_url")
-                        if image_url is None:
-                            raise UnsupportedInput("Responses input_image requires image_url.")
-                        parts.append(
-                            ImageUrlInput(
-                                url=image_url,
-                                detail=part.get("detail"),
-                                cache_breakpoint=_cache_breakpoint(part),
-                            )
-                        )
+                        parts.append(_responses_image(part))
                     else:
                         raise UnsupportedInput(
                             f"Unsupported Responses user content type: {part_type}"
@@ -1199,7 +1220,13 @@ class OpenAIChatCompletionsAdapter(
 
         data = state.current_completion_snapshot.model_dump()
         for choice in data["choices"]:
-            choice["message"]["role"] = "assistant"
+            message = choice["message"]
+            message["role"] = "assistant"
+            # The SDK stream parser adds these fields, and the request schema rejects them
+            # when the caller sends the message back as history.
+            message.pop("parsed", None)
+            for tool_call in message["tool_calls"] or []:
+                tool_call["function"].pop("parsed_arguments", None)
         return OpenAIChatCompletionsResponse.model_validate(data)
 
     def _normalize_message(
@@ -1207,6 +1234,15 @@ class OpenAIChatCompletionsAdapter(
         message: dict[str, Any],
     ) -> Input:
         role = message.get("role")
+        unsupported = {
+            field
+            for field, value in message.items()
+            if value is not None and field not in _CHAT_MESSAGE_FIELDS
+        }
+        if unsupported:
+            raise UnsupportedInput(
+                f"Unsupported Chat Completions {role} message fields: {sorted(unsupported)}."
+            )
         content = message.get("content")
         if role != "assistant":
             attachments = [message, *(content if isinstance(content, list) else [])]

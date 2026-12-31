@@ -20,7 +20,9 @@ Normalized requests represent reasoning controls with `Reasoning.effort` (`none`
 | --- | --- | --- |
 | Responses | `reasoning.effort`, `reasoning.summary` | Preserved directly. Other populated `reasoning` members raise `UnsupportedInput`, including `mode` (such as Pro mode's `"pro"`), `context`, and `experimental` (persistent reasoning). Native Responses requests forward them unchanged. |
 | Chat Completions | `reasoning_effort` | Preserved as `effort`; sets `summary="detailed"` unless `reasoning_effort="none"`, which disables reasoning without a summary. |
-| Messages | `thinking`, `output_config.effort` | `thinking.type="disabled"` becomes `effort="none"`. `thinking.type="adaptive"` or `"enabled"` sets `summary="detailed"` and requires `display="summarized"` (or omitted; other `display` values raise `UnsupportedInput`). |
+| Messages | `thinking`, `output_config.effort` | `thinking.type="disabled"` becomes `effort="none"`. `thinking.type="adaptive"` or `"enabled"` sets `summary="detailed"` and requires `display="summarized"` (or omitted; other `display` values raise `UnsupportedInput`). Without `thinking`, `output_config.effort` sets `effort` and no `summary`. |
+
+Disabled thinking keeps reasoning off even when `output_config.effort` is set. With `thinking` omitted, an effort still selects the target model's reasoning control. The provider rejects an effort that the model does not support, and a model that reasons can return a `thinking` block with empty text before its answer.
 
 When a Messages request enables adaptive or manual thinking:
 

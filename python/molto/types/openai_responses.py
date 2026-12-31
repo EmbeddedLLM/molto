@@ -44,6 +44,7 @@ from openai.types.responses.response_function_web_search_param import (
     ActionSearch,
     ActionSearchSource,
     ResponseFunctionWebSearchParam,
+    Result,
 )
 from openai.types.responses.response_includable import ResponseIncludable
 from openai.types.responses.response_input_file_param import ResponseInputFileParam
@@ -78,12 +79,13 @@ from openai.types.responses.response_user_input_content_param import (
     ResponseUserInputContentParam,
 )
 from openai.types.responses.service_tier import ServiceTier
+from openai.types.responses.tool_choice_allowed_param import ToolChoiceAllowedParam
 from openai.types.responses.tool_param import ToolParam
 from openai.types.shared.metadata import Metadata
 from openai.types.shared.reasoning import Reasoning
 from openai.types.shared.responses_model import ResponsesModel
 from pydantic import BaseModel, Discriminator, Field, TypeAdapter, field_validator
-from typing_extensions import Required, TypedDict
+from typing_extensions import NotRequired, Required, TypedDict
 
 from molto.types.base import ExcludeNoneModel
 
@@ -163,6 +165,7 @@ class ResponseFunctionWebSearchHistoryParam(ResponseFunctionWebSearchParam):
     """Search history carrying original provider state alongside native sources."""
 
     action: Required[ResponseWebSearchActionSearchParam | ActionOpenPage | ActionFind]
+    results: NotRequired[list[Result] | None]
 
 
 class AnthropicCitationMetadataParam(TypedDict):
@@ -304,6 +307,18 @@ OpenAIResponsesToolParam: TypeAlias = Union[
 ]
 
 
+class ResponseToolChoiceAllowedParam(ToolChoiceAllowedParam):
+    """An allowed-tools choice with an eagerly validated, repeatable tool list."""
+
+    tools: Required[list[dict[str, object]]]
+
+
+OpenAIResponsesToolChoice: TypeAlias = Union[
+    ResponseToolChoiceAllowedParam,
+    *(item for item in get_args(ToolChoice) if item is not ToolChoiceAllowedParam),  # pyright: ignore[reportInvalidTypeForm]
+]
+
+
 class OpenAIResponsesCreateRequest(ExcludeNoneModel):
     """The JSON parameters accepted by `AsyncOpenAI.responses.create`.
 
@@ -431,7 +446,7 @@ class OpenAIResponsesCreateRequest(ExcludeNoneModel):
         Field(description="Configuration for a text response."),
     ] = None
     tool_choice: Annotated[
-        ToolChoice | None,
+        OpenAIResponsesToolChoice | None,
         Field(description="How the model should select tools."),
     ] = None
     tools: Annotated[

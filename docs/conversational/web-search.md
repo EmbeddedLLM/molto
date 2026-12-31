@@ -210,6 +210,8 @@ When translating history to Messages, Molto forwards source `encrypted_content` 
 
 Projection to a Messages upstream rejects search-history calls containing more than one query with `UnsupportedInput`. Responses pools results across those queries; expanding that history into separate Messages calls would leave calls without matching results. Single-query history preserves the call/result link.
 
+Translated Responses search history is also rejected when Messages cannot represent it: when a call carries `results`, when an unfinished call carries `sources`, or when `query` is not one of the `queries`.
+
 When projecting Messages history to Responses, a search result updates the preceding call with the same ID even when they occupy separate assistant messages. The call preserves its query metadata while applying the result's status and supplied sources. Assistant text messages and text runs around search blocks retain their boundaries.
 
 For a Messages response named `response`, preserve supported assistant blocks with:

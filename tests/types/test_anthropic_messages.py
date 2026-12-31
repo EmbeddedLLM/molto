@@ -78,6 +78,14 @@ def test_request_citations_remain_repeatable(location):
     assert request.model_dump() == body
 
 
+def test_request_tool_examples_remain_repeatable():
+    """Ensures repeated serialization keeps custom tool input examples."""
+    tool = {"name": "lookup", "input_schema": {"type": "object"}, "input_examples": [{"q": "x"}]}
+    request = AnthropicMessagesCreateRequest(model="m", max_tokens=1, messages=[], tools=[tool])
+    assert request.model_dump()["tools"] == [tool]
+    assert request.model_dump()["tools"] == [tool]
+
+
 @pytest.mark.parametrize("location", ["tool-result", "citations", "system-citations"])
 def test_request_validates_nested_iterables_eagerly(location):
     """Ensures malformed nested content fails before adapters consume the request."""

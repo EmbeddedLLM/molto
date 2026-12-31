@@ -16,6 +16,7 @@ from anthropic import APIStatusError as AnthropicAPIStatusError
 from anthropic import AuthenticationError as AnthropicAuthenticationError
 from anthropic import NotFoundError as AnthropicNotFoundError
 from httpx import Response
+from pydantic import BaseModel
 from pydantic_core import from_json
 
 from molto.adapters.base import BaseAdapter, ReasoningTextStream
@@ -118,6 +119,36 @@ _MESSAGES_TRANSLATABLE_FIELDS = frozenset(
 )
 
 
+_TOOL_USE_FIELDS = {"type", "id", "name", "input", "caller", "cache_control"}
+# Every field that translation handles on the content blocks that Claude returns.
+# The content union accepts these blocks as SDK response models, which allow unknown fields.
+_CONTENT_BLOCK_FIELDS = {
+    # The SDK derives `parsed_output` from `text` and does not send it to the provider either.
+    "text": {"type", "text", "citations", "cache_control", "parsed_output"},
+    "thinking": {"type", "thinking", "signature", "cache_control"},
+    "tool_use": _TOOL_USE_FIELDS,
+    "server_tool_use": _TOOL_USE_FIELDS,
+    "web_search_tool_result": {"type", "tool_use_id", "content", "caller", "cache_control"},
+    "web_search_result_location": {"type", "url", "title", "cited_text", "encrypted_index"},
+    "web_search_tool_result_error": {"type", "error_code"},
+    # The `caller` of a tool use.
+    "direct": {"type"},
+}
+
+
+def _reject_unknown_fields(block: dict[str, Any]) -> None:
+    """Reject populated fields that translation would drop from a block or a citation."""
+    for nested in (block.get("caller"), block.get("content")):
+        if isinstance(nested, dict | BaseModel):
+            _reject_unknown_fields(dict(nested))
+    fields = _CONTENT_BLOCK_FIELDS.get(block.get("type"))
+    if fields is None:
+        return
+    unknown = {key for key, value in block.items() if value is not None and key not in fields}
+    if unknown:
+        raise UnsupportedInput(f"Unsupported Anthropic {block['type']} fields: {sorted(unknown)}.")
+
+
 def _reject_cache_breakpoint(block: dict[str, Any]) -> None:
     """Reject markers on blocks with no corresponding OpenAI content part."""
     if block.get("cache_control") is not None:
@@ -126,9 +157,27 @@ def _reject_cache_breakpoint(block: dict[str, Any]) -> None:
         )
 
 
+def _reject_indirect_search(block: dict[str, Any]) -> None:
+    caller = block.get("caller")
+    if caller is not None and dict(caller).get("type") != "direct":
+        raise UnsupportedInput(
+            "Only directly invoked Anthropic hosted searches can be translated."
+        )
+
+
 def _cache_breakpoint(block: dict[str, Any]) -> CacheBreakpoint | None:
     control = block.get("cache_control")
-    return CacheBreakpoint(ttl=control.get("ttl")) if control is not None else None
+    if control is None:
+        return None
+    # `ephemeral` is the only cache type. Passing every other member
+    # lets the strict model reject unsupported ones.
+    return CacheBreakpoint(
+        **{
+            key: value
+            for key, value in control.items()
+            if value is not None and (key, value) != ("type", "ephemeral")
+        }
+    )
 
 
 def _reasoning_effort_from_budget(budget_tokens: int) -> ReasoningEffort:
@@ -149,12 +198,18 @@ def _validate_search_source(source: dict[str, Any]) -> None:
         )
 
 
+def _reject_input_citations(block: dict[str, Any]) -> None:
+    if block.get("citations"):
+        raise UnsupportedInput("Anthropic citations on input text cannot be translated.")
+
+
 def _citations(citations: list[dict[str, Any]] | None, text: str) -> list[WebCitation]:
     result = []
     for citation in citations or []:
         citation = dict(citation)
         if citation["type"] != "web_search_result_location":
             raise UnsupportedInput(f"Unsupported Anthropic citation: {citation['type']}.")
+        _reject_unknown_fields(citation)
         result.append(citation_from_messages(citation, text=text))
     return result
 
@@ -247,7 +302,7 @@ class AnthropicMessagesAdapter(
     def _translate_tool(tool: dict[str, Any]) -> FunctionTool | WebSearchTool:
         """Translate a Messages tool declaration into its normalized schema."""
         if tool.get("type") == "web_search_20250305":
-            unsupported = set(tool) - {
+            unsupported = {key for key, value in tool.items() if value not in (None, False)} - {
                 "type",
                 "name",
                 "allowed_domains",
@@ -283,6 +338,8 @@ class AnthropicMessagesAdapter(
             )
             if tool.get(field) not in (None, False, [])
         }
+        if tool.get("allowed_callers") == ["direct"]:
+            unsupported_fields.discard("allowed_callers")
         if unsupported_fields:
             raise UnsupportedInput(
                 f"Unsupported Anthropic custom tool fields: {sorted(unsupported_fields)}."
@@ -399,6 +456,7 @@ class AnthropicMessagesAdapter(
     def _normalize_input_block(block: dict[str, Any]) -> TextInput | ImageUrlInput:
         block_type = block.get("type")
         if block_type == "text":
+            _reject_input_citations(block)
             return TextInput(content=block["text"], cache_breakpoint=_cache_breakpoint(block))
         if block_type == "image":
             source = block.get("source") or {}
@@ -420,6 +478,8 @@ class AnthropicMessagesAdapter(
         ]
         if unsupported:
             raise UnsupportedInput(f"Unsupported Anthropic system content blocks: {unsupported}")
+        for block in content_blocks:
+            _reject_input_citations(block)
         return [
             SystemPrompt(content=block["text"], cache_breakpoint=_cache_breakpoint(block))
             for block in content_blocks
@@ -442,7 +502,7 @@ class AnthropicMessagesAdapter(
                     "Anthropic tool results must precede user content in a message."
                 )
             items.append(self._normalize_tool_result(block))
-        if user_parts:
+        if user_parts or not content_blocks:
             items.append(UserInput(content=user_parts))
         return items
 
@@ -480,14 +540,11 @@ class AnthropicMessagesAdapter(
                 )
             elif block_type == "server_tool_use" and block["name"] == "web_search":
                 _reject_cache_breakpoint(block)
-                caller = block.get("caller")
-                if caller is not None and dict(caller).get("type") != "direct":
-                    raise UnsupportedInput(
-                        "Only directly invoked Anthropic hosted searches can be translated."
-                    )
+                _reject_indirect_search(block)
                 items.append(search_call_from_messages(block))
             elif block_type == "web_search_tool_result":
                 _reject_cache_breakpoint(block)
+                _reject_indirect_search(block)
                 content = block["content"]
                 if isinstance(content, list):
                     content = [dict(source) for source in content]
@@ -548,6 +605,8 @@ class AnthropicMessagesAdapter(
                 content_blocks: list[dict[str, Any]] = [{"type": "text", "text": message.content}]
             else:
                 content_blocks = [dict(block) for block in message.content]
+                for block in content_blocks:
+                    _reject_unknown_fields(block)
 
             if message.role == "system":
                 normalized_input.extend(self._normalize_system_blocks(content_blocks))
@@ -607,20 +666,20 @@ class AnthropicMessagesAdapter(
                 raise UnsupportedInput(f"Unsupported Anthropic tool choice: {choice_type!r}.")
             if "disable_parallel_tool_use" in request.tool_choice:
                 data["parallel_tool_calls"] = not request.tool_choice["disable_parallel_tool_use"]
-        if request.thinking is not None:
+        output_effort = (request.output_config or {}).get("effort")
+        if request.thinking is None:
+            if output_effort is not None:
+                # Effort applies without `thinking`, but the caller did not ask for a summary.
+                data["reasoning"] = Reasoning(effort=output_effort)
+        else:
             thinking_type = request.thinking.get("type")
             if thinking_type == "disabled":
                 data["reasoning"] = Reasoning(effort="none")
-            elif request.thinking.get("display", "summarized") != "summarized":
+            elif request.thinking.get("display") not in (None, "summarized"):
                 raise UnsupportedInput(
                     "Only Anthropic thinking with summarized display is currently supported."
                 )
             elif thinking_type in {"adaptive", "enabled"}:
-                output_effort = (
-                    request.output_config.get("effort")
-                    if request.output_config is not None
-                    else None
-                )
                 effort = output_effort or (
                     "high"
                     if thinking_type == "adaptive"
