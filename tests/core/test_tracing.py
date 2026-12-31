@@ -1562,6 +1562,24 @@ async def test_reading_a_closed_stream(exporter: InMemorySpanExporter, finished:
     assert _outcome(exporter) == ("completed" if finished else "closed")
 
 
+async def test_reading_a_failed_stream_after_closing_keeps_the_failure() -> None:
+    """Ensures `StreamClosedError` names the failure that ended the stream before `aclose()`.
+
+    Otherwise retry code would take a network failure for a deliberate stop.
+    """
+    failure = RuntimeError("stream failed")
+    stream = await _traced_stream(_events("a", error=failure))
+    with pytest.raises(RuntimeError, match="stream failed"):
+        async with stream:
+            async for _ in stream:
+                pass
+
+    with pytest.raises(StreamClosedError) as raised:
+        await anext(stream)
+
+    assert raised.value.__cause__ is failure
+
+
 async def test_dropped_stream_swallows_telemetry_failures(
     monkeypatch: pytest.MonkeyPatch,
 ):

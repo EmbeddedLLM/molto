@@ -196,6 +196,7 @@ class MoltoStream[EventT](AsyncIterator[EventT]):
         self._response = response
         self._closed = False
         self._finished = False
+        self._error: BaseException | None = None
         self._span: Span | None = None
         # When the caller last received an event; an abandoned stream's span ends here.
         # The prefetch has just received the first event.
@@ -208,7 +209,7 @@ class MoltoStream[EventT](AsyncIterator[EventT]):
     async def __anext__(self) -> EventT:
         if self._closed:
             # A normal end would let a partial answer pass for a complete one.
-            raise StreamClosedError("The stream was closed before its end.")
+            raise StreamClosedError("The stream was closed before its end.") from self._error
         if self._events:
             self._last_event_ns = time_ns()
             return self._events.pop()
@@ -221,7 +222,8 @@ class MoltoStream[EventT](AsyncIterator[EventT]):
             if self._closed and isinstance(error, Exception):
                 raise StreamClosedError("The stream was closed before its end.") from error
             self._finished = isinstance(error, StopAsyncIteration)
-            self._end_span(None if self._finished else error)
+            self._error = None if self._finished else error
+            self._end_span(self._error)
             raise
 
     async def __aenter__(self) -> Self:

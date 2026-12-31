@@ -63,9 +63,14 @@ To retain the stream response, `native_events()` passes `stream.response` to `_h
 
 ## Reading a closed stream
 
-Reading a stream after `aclose()` stopped it before its end raises `molto.types.exceptions.StreamClosedError`. This also applies to a read that is still waiting when another task calls `aclose()`; the error from that interrupted read is then `error.__cause__`. A partial answer therefore cannot pass for a complete one, and retry code can tell a deliberate stop from a network failure.
+Reading a stream after `aclose()` stopped it before its end raises `molto.types.exceptions.StreamClosedError`. This also applies to a read that is still waiting when another task calls `aclose()`. A partial answer therefore cannot pass for a complete one. `error.__cause__` is the error from the interrupted read, or the failure that had already ended the stream before `aclose()`. It is `None` when the stream was closed between two reads.
 
 A stream already read to its end keeps ending normally after `aclose()`. Leaving `async with` or `async for` early raises nothing, because nothing reads the stream again.
+
+Two limits apply when another task calls `aclose()`:
+
+- If the last event has arrived but the reader has not yet reached the end of the stream, its next read still raises `StreamClosedError`, although the answer is complete.
+- Over HTTP/2, which callers must enable on their own `httpx.AsyncClient`, a waiting read does not wake up. It raises `StreamClosedError` only when its read timeout expires. Cancelling the reading task ends the read at once. Neither tells the provider to stop, so it may keep generating.
 
 ## Missing SDK credentials
 
