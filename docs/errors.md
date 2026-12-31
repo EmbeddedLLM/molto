@@ -49,7 +49,9 @@ For recognized HTTP errors on translated routes, select the outward class from t
 | Downstream SDK | Status `400`      | Status `401`          | Status `404`    | Other statuses   |
 | -------------- | ----------------- | --------------------- | --------------- | ---------------- |
 | OpenAI         | `BadRequestError` | `AuthenticationError` | `NotFoundError` | `APIStatusError` |
-| Anthropic      | `APIStatusError`  | `AuthenticationError` | `NotFoundError` | `APIStatusError` |
+| Anthropic      | `BadRequestError` | `AuthenticationError` | `NotFoundError` | `APIStatusError` |
+
+For example, when Chat Completions rejects a translated Messages request with a context-limit HTTP `400`, `molto.messages()` raises `anthropic.BadRequestError`. Its cause is Molto's `ContextLengthExceededError`, whose cause is the original `openai.BadRequestError`. Code that catches `anthropic.APIStatusError` still catches this subclass. Unrecognized provider errors pass through unchanged.
 
 The normalized category carries portable meaning; the outward class reflects status. Native routes construct a fresh exception of the original SDK class, except for [missing credentials](#missing-sdk-credentials).
 

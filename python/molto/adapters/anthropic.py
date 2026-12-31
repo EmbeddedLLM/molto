@@ -14,6 +14,7 @@ from typing import Any, Literal, NoReturn, TypeAlias
 from anthropic import APIError as AnthropicAPIError
 from anthropic import APIStatusError as AnthropicAPIStatusError
 from anthropic import AuthenticationError as AnthropicAuthenticationError
+from anthropic import BadRequestError as AnthropicBadRequestError
 from anthropic import NotFoundError as AnthropicNotFoundError
 from httpx import Response
 from pydantic_core import from_json
@@ -927,6 +928,7 @@ class AnthropicMessagesAdapter(
                 body=error.body,
             ) from error
         error_map = {
+            400: AnthropicBadRequestError,
             401: AnthropicAuthenticationError,
             404: AnthropicNotFoundError,
         }

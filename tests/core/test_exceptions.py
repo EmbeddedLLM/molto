@@ -62,6 +62,7 @@ DOWNSTREAM_STATUS_ERROR_TYPES: dict[
         404: OpenAINotFoundError,
     },
     "messages": {
+        400: AnthropicBadRequestError,
         401: AnthropicAuthenticationError,
         404: AnthropicNotFoundError,
     },
@@ -517,6 +518,22 @@ async def test_sdk_environment_cannot_replace_missing_key(endpoint, provider, mo
     assert exc_info.value.status_code == 401
     if provider == "vllm":
         assert exc_info.value.message == "Missing credentials. Pass api_key."
+
+
+@pytest.mark.parametrize("upstream", ["responses", "chat/completions"])
+async def test_messages_preserves_unrecognized_openai_bad_request(upstream: Protocol) -> None:
+    """Ensures an unknown HTTP 400 passes through even when Messages is the caller."""
+    body = {"error": {"message": "Invalid parameter.", "code": "invalid_parameter"}}
+    transport = MockTransport(lambda _: Response(400, json=body))
+    async with Molto(http_client=AsyncClient(transport=transport)) as molto:
+        with pytest.raises(OpenAIBadRequestError) as raised:
+            await molto.messages(
+                {"model": "m", "max_tokens": 16, "messages": [{"role": "user", "content": "Hi"}]},
+                endpoint=upstream,
+                api_key="test-api-key",
+            )
+    assert raised.value.__cause__ is None
+    assert raised.value.response.json() == body
 
 
 @pytest.mark.parametrize(("scenario", "case", "turn"), _error_cases("non_stream"))
