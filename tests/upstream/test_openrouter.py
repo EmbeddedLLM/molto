@@ -1,29 +1,23 @@
 """OpenRouter Responses interprets explicit wire reasoning without changing other protocols."""
 
-import httpx
+from itertools import chain
+
 import pytest
 
 from molto.types.normalized import (
-    NormalizedRequest,
     PartDeltaEvent,
     PartEndEvent,
     Thinking,
     ThinkingDelta,
 )
 from molto.upstream.openrouter import OpenRouterResponsesClient
-from tests.upstream.test_openai import _response_completed, _response_event, _unexpected_http
+from tests.upstream.events import collect_events
+from tests.upstream.test_openai import _response_completed, _response_event
 
 
 async def normalized_events(monkeypatch, items):
-    async def native_events(request):
-        for item in items:
-            yield _response_event(item)
-        yield _response_completed()
-
-    async with httpx.AsyncClient(transport=httpx.MockTransport(_unexpected_http)) as transport:
-        client = OpenRouterResponsesClient(transport)
-        monkeypatch.setattr(client, "native_events", native_events)
-        events = [event async for event in client.events(NormalizedRequest(model="m"))]
+    native_events = chain(map(_response_event, items), [_response_completed()])
+    events = await collect_events(monkeypatch, OpenRouterResponsesClient, native_events)
     return events[:-1]
 
 

@@ -1,7 +1,8 @@
 from __future__ import annotations
 
+from collections.abc import AsyncIterator, Iterable
 from itertools import pairwise
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from anthropic import AsyncAnthropic
 from anthropic import AsyncStream as AnthropicAsyncStream
@@ -23,7 +24,11 @@ from molto.types.openai_responses import (
     OpenAIResponsesCreateRequest,
     OpenAIResponsesStreamEventAdapter,
 )
+from molto.upstream.base import BaseLLMClient
 from molto.utils.io import dumps_sse, load_sse, read_yaml
+
+if TYPE_CHECKING:
+    from pytest import MonkeyPatch
 
 _RECONSTRUCTIBLE_RESPONSE_FIELDS = {
     "id",
@@ -433,3 +438,20 @@ async def replayed_outcomes(cases: list[dict[str, Any]]) -> list[dict[str, Any]]
             )
         )
     return outcomes
+
+
+def stub_native_events[RequestT: BaseModel, EventT](
+    monkeypatch: MonkeyPatch,
+    client: BaseLLMClient[RequestT, EventT, Any],
+    events: Iterable[EventT],
+) -> list[RequestT]:
+    """Yield native events for `client.events()` and capture its translated request models."""
+    requests: list[RequestT] = []
+
+    async def native_events(request: RequestT) -> AsyncIterator[EventT]:
+        requests.append(request)
+        for event in events:
+            yield event
+
+    monkeypatch.setattr(client, "native_events", native_events)
+    return requests

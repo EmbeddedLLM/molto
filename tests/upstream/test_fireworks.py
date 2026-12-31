@@ -1,9 +1,8 @@
 """Fireworks reasoning semantics retain native wire labels for continuation."""
 
-import httpx
+from itertools import chain
 
 from molto.types.normalized import (
-    NormalizedRequest,
     PartDeltaEvent,
     PartEndEvent,
     PartStartEvent,
@@ -12,6 +11,7 @@ from molto.types.normalized import (
 )
 from molto.types.openai_responses import OpenAIResponsesStreamEventAdapter
 from molto.upstream.fireworks import FireworksResponsesClient
+from tests.upstream.events import collect_events
 from tests.upstream.test_openai import _response_completed
 
 
@@ -48,17 +48,16 @@ async def test_summary_labeled_lifecycle_retains_wire_labels(monkeypatch):
         },
     ]
 
-    async def native_events(request):
-        for index, item in enumerate(items):
-            yield OpenAIResponsesStreamEventAdapter.validate_python(
-                {"output_index": 0, "sequence_number": index, **item}
-            )
-        yield _response_completed()
+    native_events = (
+        OpenAIResponsesStreamEventAdapter.validate_python(
+            {"output_index": 0, "sequence_number": index, **item}
+        )
+        for index, item in enumerate(items)
+    )
 
-    async with httpx.AsyncClient() as transport:
-        client = FireworksResponsesClient(transport)
-        monkeypatch.setattr(client, "native_events", native_events)
-        events = [event async for event in client.events(NormalizedRequest(model="m"))]
+    events = await collect_events(
+        monkeypatch, FireworksResponsesClient, chain(native_events, [_response_completed()])
+    )
     assert events[:-1] == [
         PartStartEvent(index=0, part=Thinking(id="rs_1", content="", summary="A")),
         PartDeltaEvent(index=0, delta=ThinkingDelta(summary_delta="B")),
