@@ -447,7 +447,7 @@ class ResponsesClient(
             )
             if not isinstance(stream, AsyncStream):
                 raise TypeError("Responses request did not return a stream.")
-            self._capture_response_headers(stream.response.headers)
+            self.stream_response = stream.response
             upstream_response = stream.response
             async with stream:
                 async for event in stream:
@@ -960,7 +960,7 @@ class ChatCompletionsClient(
             )
             if not isinstance(stream, AsyncStream):
                 raise TypeError("Chat Completions request did not return a stream.")
-            self._capture_response_headers(stream.response.headers)
+            self.stream_response = stream.response
             async with stream:
                 async for chunk in stream:
                     # The SDK already constructs ChatCompletionChunk instances. Trust that

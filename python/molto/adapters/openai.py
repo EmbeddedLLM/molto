@@ -98,11 +98,23 @@ _CHAT_FINISH_REASONS: dict[TerminationReason, str] = {
 }
 
 
-def raise_openai_error(error: Exception) -> NoReturn:
-    """Raise a normalized `APIException` as its OpenAI SDK error; re-raise other errors."""
+def raise_openai_error(error: Exception, *, native: bool) -> NoReturn:
+    """Raise a normalized `APIException` as its OpenAI SDK error; re-raise other errors.
+
+    A `native` route keeps the SDK class of the original error. A translated route
+    selects the class from the upstream status.
+    """
     cause = error.__cause__
     if (not isinstance(error, APIException)) or cause is None:
         raise error
+    if native and isinstance(cause, OpenAIAPIStatusError):
+        # Reconstruct a fresh instance rather than re-raise the cause: chaining it
+        # `from error` would make the two exceptions each other's cause.
+        raise type(cause)(
+            cause.message,
+            response=cause.response,
+            body=cause.body,
+        ) from error
     if error.response is None:
         if isinstance(error, AuthenticationError):
             assert error.request is not None
@@ -126,11 +138,14 @@ def raise_openai_error(error: Exception) -> NoReturn:
         404: OpenAINotFoundError,
     }
     error_type = error_map.get(getattr(cause, "status_code", None), OpenAIAPIStatusError)
-    raise error_type(
+    projected = error_type(
         error.message,
         response=error.response,
         body=error.body,
-    ) from error
+    )
+    # Each SDK reads only its own provider's header, so prefer the upstream SDK's ID.
+    projected.request_id = getattr(cause, "request_id", None) or projected.request_id
+    raise projected from error
 
 
 _RESPONSES_TRANSLATABLE_FIELDS = frozenset(
@@ -1150,19 +1165,7 @@ class OpenAIResponsesAdapter(
                 )
 
     def _handle_error(self, error: Exception) -> NoReturn:
-        cause = error.__cause__
-        if self.native_request is None and isinstance(cause, OpenAIAPIStatusError):
-            # Same-protocol passthrough: the upstream exception is already
-            # downstream-native, so preserve its SDK subclass. Reconstruct a
-            # fresh instance rather than re-raise the cause: chaining it
-            # `from error` would make the two exceptions each other's cause.
-            # This only works on errors that have a Normalized exception class in molto
-            raise type(cause)(
-                cause.message,
-                response=cause.response,
-                body=cause.body,
-            ) from error
-        raise_openai_error(error)
+        raise_openai_error(error, native=self.native_request is None)
 
 
 class OpenAIChatCompletionsAdapter(
@@ -1768,11 +1771,4 @@ class OpenAIChatCompletionsAdapter(
                 )
 
     def _handle_error(self, error: Exception) -> NoReturn:
-        cause = error.__cause__
-        if self.native_request is None and isinstance(cause, OpenAIAPIStatusError):
-            raise type(cause)(
-                cause.message,
-                response=cause.response,
-                body=cause.body,
-            ) from error
-        raise_openai_error(error)
+        raise_openai_error(error, native=self.native_request is None)

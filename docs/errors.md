@@ -42,7 +42,7 @@ The current Responses model-not-found recordings return HTTP `404` in both strea
 
 ## HTTP errors
 
-Molto preserves the upstream status, request, response, message, and body. Translated routes select the downstream SDK class from that status, not the normalized category. For example, an Anthropic model-not-found `404` becomes an OpenAI `NotFoundError` with the original Anthropic body.
+Molto preserves the upstream status, request, response, message, body, and `request_id`. Translated routes select the downstream SDK class from that status, not the normalized category. For example, an Anthropic model-not-found `404` becomes an OpenAI `NotFoundError` with the original Anthropic body.
 
 For recognized HTTP errors on translated routes, select the outward class from the preserved upstream status:
 
@@ -61,6 +61,17 @@ Molto exposes the downstream SDK's plain `APIError`, preserving request, message
 
 To retain the stream response, `native_events()` passes `stream.response` to `_handle_error()` even though the SDK's plain `APIError` has no response.
 
+## Reading a closed stream
+
+Reading a stream after `aclose()` stopped it before its end raises `molto.types.exceptions.StreamClosedError`. This also applies to a read that is still waiting when another task calls `aclose()`. A partial answer therefore cannot pass for a complete one. `error.__cause__` is the error from the interrupted read, or the failure that had already ended the stream before `aclose()`. It is `None` when the stream was closed between two reads.
+
+A stream already read to its end keeps ending normally after `aclose()`. Leaving `async with` or `async for` early raises nothing, because nothing reads the stream again.
+
+Two limits apply when another task calls `aclose()`:
+
+- If the last event has arrived but the reader has not yet reached the end of the stream, its next read still raises `StreamClosedError`, although the answer is complete.
+- Over HTTP/2, which callers must enable on their own `httpx.AsyncClient`, a waiting read does not wake up. It raises `StreamClosedError` only when its read timeout expires. Cancelling the reading task ends the read at once. Neither tells the provider to stop, so it may keep generating.
+
 ## Missing SDK credentials
 
 Molto checks the resolved API key before constructing the SDK client. If the key is empty, Molto raises its own `AuthenticationError` and the downstream adapter converts it to the caller's SDK exception. No HTTP call occurs, even if the environment supplies `OPENAI_ADMIN_KEY` or authentication headers through `ANTHROPIC_CUSTOM_HEADERS`.
@@ -74,7 +85,7 @@ Catch `openai.AuthenticationError` for Responses, Chat Completions, embeddings, 
 
 ## Embeddings
 
-Embedding clients reuse OpenAI SDK HTTP transport for all three wire protocols. Errors therefore use OpenAI SDK classes, including native Cohere and VoyageAI responses. The provider status, body, response bytes, and URL remain intact. Codes `model_not_found` and `context_length_exceeded` use their corresponding normalized categories; SDK authentication and not-found classes use `AuthenticationError` and `ResourceNotFoundError`. A Cohere or VoyageAI error whose message contains the provider's recorded context-length phrase uses `ContextLengthExceededError`, whatever its status. The recorded Cohere and VoyageAI context-length errors are `400`. An unknown provider error is not classified by guessed message text. Other SDK errors, including rate limits and transport failures, pass through unchanged.
+Embedding clients reuse OpenAI SDK HTTP transport for all three wire protocols. Errors therefore use OpenAI SDK classes, including native Cohere and VoyageAI responses. The provider status, body, response bytes, and URL remain intact. As with conversational requests, the native `embeddings` and `rerank` routes keep the original SDK class, while translated routes [select it from the status](#http-errors). Codes `model_not_found` and `context_length_exceeded` use their corresponding normalized categories; SDK authentication and not-found classes use `AuthenticationError` and `ResourceNotFoundError`. A Cohere or VoyageAI error whose message contains the provider's recorded context-length phrase uses `ContextLengthExceededError`, whatever its status. The recorded Cohere and VoyageAI context-length errors are `400`. An unknown provider error is not classified by guessed message text. Other SDK errors, including rate limits and transport failures, pass through unchanged.
 
 Missing embedding keys fail locally before the SDK can fall back to an unrelated OpenAI environment key, using the same synthetic-401 convention above. Self-hosted routes require an explicit base URL and use the non-secret `DUMMY_KEY` key when none is supplied. On translated routes, a missing or foreign task field fails request validation, and token-ID input or `user` raises `UnsupportedInput`, both before HTTP. A typed body for another route raises `TypeError`. Malformed output or inconsistent vector correspondence raises output-side validation errors.
 

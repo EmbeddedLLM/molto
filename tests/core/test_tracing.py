@@ -6,6 +6,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from time import time_ns
+from types import SimpleNamespace
 from typing import Any, NamedTuple
 
 import openai
@@ -14,8 +15,8 @@ from httpx import (
     AsyncByteStream,
     AsyncClient,
     AsyncHTTPTransport,
-    Headers,
     MockTransport,
+    ReadError,
     Request,
     Response,
 )
@@ -30,7 +31,11 @@ from pydantic import SecretStr, ValidationError
 
 from molto.configs import ENV_CONFIG
 from molto.core import Molto, MoltoStream, _prefetch_stream, _streams, _traced
-from molto.types.exceptions import ContextLengthExceededError, UnsupportedInput
+from molto.types.exceptions import (
+    ContextLengthExceededError,
+    StreamClosedError,
+    UnsupportedInput,
+)
 from molto.upstream.registry import EMBEDDING_CLIENTS, RERANK_CLIENTS
 from molto.utils.io import json_dumps, json_loads, read_yaml
 from molto.utils.telemetry import ATTRIBUTE_KEYS, ResolvedRoute
@@ -105,7 +110,7 @@ async def _trace[ResultT](call: Callable[[], Awaitable[ResultT]]) -> ResultT:
 
 
 async def _traced_stream(events: AsyncIterator[str]) -> MoltoStream[str]:
-    return await _trace(lambda: _prefetch_stream(events, Headers()))
+    return await _trace(lambda: _prefetch_stream(events, SimpleNamespace(stream_response=None)))
 
 
 def _cassette(name: str) -> dict[str, Any]:
@@ -1082,12 +1087,22 @@ class _StalledStream(AsyncByteStream):
     def __init__(self, head: bytes, sent: asyncio.Event) -> None:
         self._head = head
         self._sent = sent
+        self._closing = asyncio.Event()
+        self.released = False
 
     async def __aiter__(self) -> AsyncIterator[bytes]:
         if self._head:
             yield self._head
         self._sent.set()
-        await asyncio.Event().wait()
+        await self._closing.wait()
+        raise ReadError("The connection was closed during a read.")
+
+    async def aclose(self) -> None:
+        self._closing.set()
+        # A connection may need several event loop turns to close.
+        for _ in range(3):
+            await asyncio.sleep(0)
+        self.released = True
 
 
 SIMPLE_STREAM = "matched/simple_text/openai-responses-stream-00"
@@ -1148,6 +1163,31 @@ async def test_cancelling_a_coordinator_stream_ends_its_span_without_error(
         stream = await molto.responses(body=_request_body(SIMPLE_STREAM), api_key="test-key")
         consumer = asyncio.create_task(_consume(stream))
         await sent.wait()
+        consumer.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await consumer
+
+    assert _outcome(exporter) == "cancelled"
+    _assert_cancelled(_molto_span(exporter))
+
+
+async def test_cancelling_between_events_reports_cancelled(exporter: InMemorySpanExporter):
+    """Ensures a cancellation inside `async with`, away from a read, reports `cancelled`.
+
+    A server that forwards events is mostly writing to its client when that client hangs up.
+    """
+    received = asyncio.Event()
+
+    async def forward() -> None:
+        async with stream:
+            async for _ in stream:
+                received.set()
+                await asyncio.Event().wait()
+
+    async with Molto(http_client=_replay(SIMPLE_STREAM)) as molto:
+        stream = await molto.responses(body=_request_body(SIMPLE_STREAM), api_key="test-key")
+        consumer = asyncio.create_task(forward())
+        await received.wait()
         consumer.cancel()
         with pytest.raises(asyncio.CancelledError):
             await consumer
@@ -1442,6 +1482,104 @@ async def test_dropped_stream_releases_its_upstream_response(
     assert closed == [True]
 
 
+@pytest.mark.parametrize("cancel_reader", [False, True], ids=["close", "cancel_and_close"])
+@pytest.mark.parametrize(
+    ("method", "endpoint", "cassette"),
+    [
+        ("responses", "responses", SIMPLE_STREAM),
+        ("chat_completions", "messages", "matched/simple_text/anthropic-messages-stream-00"),
+    ],
+    ids=["native", "translated"],
+)
+async def test_closing_during_a_pending_read_releases_the_response(
+    exporter: InMemorySpanExporter,
+    method: str,
+    endpoint: str,
+    cassette: str,
+    cancel_reader: bool,
+) -> None:
+    """Ensures `aclose()` from another task ends a pending read and releases its response.
+
+    A stop button closes the stream this way. The reading task gets `StreamClosedError`,
+    so it cannot mistake the partial answer for a complete one, unless its own caller
+    cancelled it just before.
+    """
+    recorded = _cassette(cassette)
+    stalled = asyncio.Event()
+    # A translated stream may produce no output for the first upstream event alone.
+    events = "".join(recorded["response"]["sse"]).split("\n\n")[:5]
+    body = _StalledStream(("\n\n".join(events) + "\n\n").encode(), stalled)
+    http_client = AsyncClient(
+        transport=MockTransport(
+            lambda _: Response(200, stream=body, headers={"content-type": "text/event-stream"})
+        )
+    )
+    async with Molto(http_client=http_client) as molto, asyncio.timeout(5):
+        stream = await getattr(molto, method)(
+            body=recorded["request"]["body"], endpoint=endpoint, api_key="test-key"
+        )
+        reader = asyncio.create_task(_consume(stream))
+        await stalled.wait()
+        if cancel_reader:
+            reader.cancel()
+            await asyncio.sleep(0)
+        await stream.aclose()
+        if cancel_reader:
+            # The cancelled reader releases the response, possibly after `aclose()` returns.
+            with pytest.raises(asyncio.CancelledError):
+                await reader
+        else:
+            assert body.released
+            with pytest.raises(StreamClosedError) as raised:
+                await reader
+            # The failed read stays visible, in case it was a genuine upstream error.
+            assert raised.value.__cause__ is not None
+        await stream.aclose()
+
+    assert body.released
+    # `_molto_span` also asserts that exactly one Molto span was exported.
+    assert _molto_span(exporter).status.status_code is StatusCode.UNSET
+    if not cancel_reader:
+        assert _outcome(exporter) == "closed"
+
+
+@pytest.mark.parametrize("finished", [False, True], ids=["partial", "finished"])
+async def test_reading_a_closed_stream(exporter: InMemorySpanExporter, finished: bool) -> None:
+    """Ensures a read after `aclose()` ends normally only if the stream had already ended.
+
+    Otherwise a reader that was between two events when another task closed the stream
+    would take the partial answer for a complete one.
+    """
+    stream = await _traced_stream(_events("a", "b"))
+    assert await anext(stream) == "a"
+    if finished:
+        assert [event async for event in stream] == ["b"]
+    await stream.aclose()
+
+    with pytest.raises(StopAsyncIteration if finished else StreamClosedError):
+        await anext(stream)
+
+    assert _outcome(exporter) == ("completed" if finished else "closed")
+
+
+async def test_reading_a_failed_stream_after_closing_keeps_the_failure() -> None:
+    """Ensures `StreamClosedError` names the failure that ended the stream before `aclose()`.
+
+    Otherwise retry code would take a network failure for a deliberate stop.
+    """
+    failure = RuntimeError("stream failed")
+    stream = await _traced_stream(_events("a", error=failure))
+    with pytest.raises(RuntimeError, match="stream failed"):
+        async with stream:
+            async for _ in stream:
+                pass
+
+    with pytest.raises(StreamClosedError) as raised:
+        await anext(stream)
+
+    assert raised.value.__cause__ is failure
+
+
 async def test_dropped_stream_swallows_telemetry_failures(
     monkeypatch: pytest.MonkeyPatch,
 ):
@@ -1460,7 +1598,7 @@ async def test_dropped_stream_swallows_telemetry_failures(
         def set_attribute(self, key: str, value: object) -> None:
             raise RuntimeError("exporter already shut down")
 
-    stream = MoltoStream([], _events(), Headers())
+    stream = MoltoStream([], _events(), None)
     stream.attach_span(BrokenSpan())
     del stream
     gc.collect()
