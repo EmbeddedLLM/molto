@@ -52,6 +52,7 @@ from molto.types.normalized import (
 )
 from molto.types.openai_chat_completions import (
     OpenAIChatCompletionsCreateRequest,
+    OpenAIChatCompletionsCreateResult,
     OpenAIChatCompletionsResponse,
     OpenAIChatCompletionsStreamChunk,
     chat_reasoning_text,
@@ -423,6 +424,7 @@ class ResponsesClient(
 
     PATH = "/responses"
     REQUEST_MODEL = OpenAIResponsesCreateRequest
+    PROTOCOL_NAME = "Responses"
     THINKING = "summary"
 
     def _reasoning_part(self, item: Any) -> Thinking:
@@ -436,38 +438,11 @@ class ResponsesClient(
             signature=item.encrypted_content or None,
         )
 
-    async def native_events(
+    async def _send_native_request(
         self, request: OpenAIResponsesCreateRequest | dict[str, Any]
-    ) -> AsyncIterator[ResponseStreamEvent]:
-        upstream_response = None
-        try:
-            sdk_client = self._make_sdk_client()
-            stream = await sdk_client.responses.create(
-                **self._request_kwargs(request),
-            )
-            if not isinstance(stream, AsyncStream):
-                raise TypeError("Responses request did not return a stream.")
-            self._capture_response_headers(stream.response.headers)
-            upstream_response = stream.response
-            async with stream:
-                async for event in stream:
-                    yield event
-        except Exception as error:
-            self._handle_error(error, response=upstream_response)
-
-    async def native_response(
-        self, request: OpenAIResponsesCreateRequest | dict[str, Any]
-    ) -> OpenAIResponsesResponse:
-        try:
-            sdk_client = self._make_sdk_client()
-            response = await sdk_client.responses.create(
-                **self._request_kwargs(request),
-            )
-            if isinstance(response, AsyncStream):
-                raise TypeError("Responses request did not return a non-streaming response.")
-            return response
-        except Exception as error:
-            self._handle_error(error)
+    ) -> OpenAIResponsesResponse | AsyncStream[ResponseStreamEvent]:
+        sdk_client = self._make_sdk_client()
+        return await sdk_client.responses.create(**self._request_kwargs(request))
 
     @staticmethod
     def _append_assistant_items(
@@ -926,6 +901,7 @@ class ChatCompletionsClient(
 
     PATH = "/chat/completions"
     REQUEST_MODEL = OpenAIChatCompletionsCreateRequest
+    PROTOCOL_NAME = "Chat Completions"
     # History nulls are wire values and are forwarded as sent. A provider whose
     # input endpoint rejects them, although its own SDK output carries them, opts in.
     OMIT_NULL_MESSAGE_FIELDS = False
@@ -950,40 +926,11 @@ class ChatCompletionsClient(
             }
         return body
 
-    async def native_events(
+    async def _send_native_request(
         self, request: OpenAIChatCompletionsCreateRequest | dict[str, Any]
-    ) -> AsyncIterator[OpenAIChatCompletionsStreamChunk]:
-        try:
-            sdk_client = self._make_sdk_client()
-            stream = await sdk_client.chat.completions.create(
-                **self._request_kwargs(request),
-            )
-            if not isinstance(stream, AsyncStream):
-                raise TypeError("Chat Completions request did not return a stream.")
-            self._capture_response_headers(stream.response.headers)
-            async with stream:
-                async for chunk in stream:
-                    # The SDK already constructs ChatCompletionChunk instances. Trust that
-                    # boundary to avoid serializing and validating every streaming chunk twice.
-                    yield chunk
-        except Exception as error:
-            self._handle_error(error)
-
-    async def native_response(
-        self, request: OpenAIChatCompletionsCreateRequest | dict[str, Any]
-    ) -> OpenAIChatCompletionsResponse:
-        try:
-            sdk_client = self._make_sdk_client()
-            response = await sdk_client.chat.completions.create(
-                **self._request_kwargs(request),
-            )
-            if isinstance(response, AsyncStream):
-                raise TypeError(
-                    "Chat Completions request did not return a non-streaming response."
-                )
-            return response
-        except Exception as error:
-            self._handle_error(error)
+    ) -> OpenAIChatCompletionsCreateResult:
+        sdk_client = self._make_sdk_client()
+        return await sdk_client.chat.completions.create(**self._request_kwargs(request))
 
     @staticmethod
     def _assistant_messages(
@@ -1388,8 +1335,12 @@ class ChatCompletionsClient(
             events.append(PartEndEvent(index=active_part_index, part=part))
             return events
 
-        def end_tool_call(tool_call_index: int) -> list[ModelResponseStreamEvent]:
-            state = tool_calls[tool_call_index]
+        def end_active_tool_call() -> list[ModelResponseStreamEvent]:
+            nonlocal active_tool_call_index
+            if active_tool_call_index is None:
+                return []
+            state = tool_calls[active_tool_call_index]
+            active_tool_call_index = None
             return [
                 PartEndEvent(
                     index=state.part_index,
@@ -1431,10 +1382,8 @@ class ChatCompletionsClient(
                 # ends an active text part and starts a new thinking part. Empty
                 # reasoning chunks carry nothing and never start or switch parts.
                 if reasoning_delta or signature:
-                    if active_tool_call_index is not None:
-                        for event in end_tool_call(active_tool_call_index):
-                            yield event
-                        active_tool_call_index = None
+                    for event in end_active_tool_call():
+                        yield event
                     if active_part == "text":
                         for event in end_active_part():
                             yield event
@@ -1450,10 +1399,8 @@ class ChatCompletionsClient(
                         pending_signature = signature
 
                 if visible_text:
-                    if active_tool_call_index is not None:
-                        for event in end_tool_call(active_tool_call_index):
-                            yield event
-                        active_tool_call_index = None
+                    for event in end_active_tool_call():
+                        yield event
                     if active_part == "thinking":
                         for event in end_active_part():
                             yield event
@@ -1486,9 +1433,8 @@ class ChatCompletionsClient(
                                     "The first Chat Completions chunk for a tool call must "
                                     "include its ID and function name."
                                 )
-                            if active_tool_call_index is not None:
-                                for event in end_tool_call(active_tool_call_index):
-                                    yield event
+                            for event in end_active_tool_call():
+                                yield event
                             if tool_signature:
                                 part = Thinking(content="", summary="", signature=tool_signature)
                                 yield PartStartEvent(index=next_part_index, part=part)
@@ -1552,11 +1498,9 @@ class ChatCompletionsClient(
                     )
                     for event in end_active_part():
                         yield event
-                    if active_tool_call_index is not None:
-                        for event in end_tool_call(active_tool_call_index):
-                            yield event
+                    for event in end_active_tool_call():
+                        yield event
                     tool_calls.clear()
-                    active_tool_call_index = None
 
             if chunk.usage is not None:
                 usage = _chat_usage(chunk.usage)

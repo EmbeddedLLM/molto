@@ -8,25 +8,16 @@ compatibility mappings.
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
-from typing import Any, NoReturn
+from typing import Any, Literal, NoReturn
 from uuid import uuid4
 
-from httpx import Response
-from openai import APIError as OpenAIAPIError
-from openai import APIStatusError as OpenAIAPIStatusError
-from openai import AuthenticationError as OpenAIAuthenticationError
-from openai import BadRequestError as OpenAIBadRequestError
-from openai import NotFoundError as OpenAINotFoundError
+import openai
 from openai.lib.streaming.chat import ChatCompletionStreamState
 from pydantic import BaseModel
 
-from molto.adapters.base import BaseAdapter, ReasoningTextStream
-from molto.providers import ClientCapabilities, ReasoningRepresentation
-from molto.types.exceptions import (
-    APIException,
-    AuthenticationError,
-    UnsupportedInput,
-)
+from molto.adapters.base import BaseAdapter, ReasoningTextStream, raise_sdk_error
+from molto.providers import ReasoningRepresentation
+from molto.types.exceptions import UnsupportedInput
 from molto.types.normalized import (
     AssistantInput,
     CacheBreakpoint,
@@ -98,39 +89,9 @@ _CHAT_FINISH_REASONS: dict[TerminationReason, str] = {
 }
 
 
-def raise_openai_error(error: Exception) -> NoReturn:
-    """Raise a normalized `APIException` as its OpenAI SDK error; re-raise other errors."""
-    cause = error.__cause__
-    if (not isinstance(error, APIException)) or cause is None:
-        raise error
-    if error.response is None:
-        if isinstance(error, AuthenticationError):
-            assert error.request is not None
-            # SDK auth errors require HTTP metadata even for local credential failures.
-            # Keep the synthetic response out of the normalized upstream evidence.
-            raise OpenAIAuthenticationError(
-                error.message,
-                response=Response(401, request=error.request),
-                body=error.body,
-            ) from error
-        raise error
-    if getattr(cause, "status_code", None) is None:
-        raise OpenAIAPIError(
-            error.message,
-            request=error.response.request,
-            body=error.body,
-        ) from error
-    error_map = {
-        400: OpenAIBadRequestError,
-        401: OpenAIAuthenticationError,
-        404: OpenAINotFoundError,
-    }
-    error_type = error_map.get(getattr(cause, "status_code", None), OpenAIAPIStatusError)
-    raise error_type(
-        error.message,
-        response=error.response,
-        body=error.body,
-    ) from error
+def raise_openai_error(error: Exception, *, native: bool = False) -> NoReturn:
+    """Project failures for conversational, embedding and rerank clients using OpenAI types."""
+    raise_sdk_error(error, sdk=openai, native=native)
 
 
 _RESPONSES_TRANSLATABLE_FIELDS = frozenset(
@@ -342,12 +303,6 @@ class OpenAIResponsesAdapter(
     ]
 ):
     """Translate the downstream OpenAI Responses protocol to and from normalized IR."""
-
-    def __init__(
-        self,
-        capabilities: ClientCapabilities,
-    ) -> None:
-        super().__init__(capabilities)
 
     @staticmethod
     def _translate_tool(tool: dict[str, Any]) -> FunctionTool | WebSearchTool:
@@ -653,6 +608,17 @@ class OpenAIResponsesAdapter(
             event = OpenAIResponsesStreamEventAdapter.validate_python(data)
             return event
 
+        def item_event(
+            kind: Literal["added", "done"], item: dict[str, Any], output_index: int
+        ) -> BaseModel:
+            return event(
+                {
+                    "type": f"response.output_item.{kind}",
+                    "item": item,
+                    "output_index": output_index,
+                }
+            )
+
         def response_data(
             metadata: ResponseStartEvent | ResponseEndEvent,
             *,
@@ -725,13 +691,7 @@ class OpenAIResponsesAdapter(
                     item = {**search_call_to_responses(part), "status": "in_progress"}
                     item_ids[output_index] = part.id
                     search_calls[part.id] = (output_index, item)
-                    yield event(
-                        {
-                            "type": "response.output_item.added",
-                            "item": item,
-                            "output_index": output_index,
-                        }
-                    )
+                    yield item_event("added", item, output_index)
                     yield event(
                         {
                             "type": "response.web_search_call.in_progress",
@@ -786,13 +746,7 @@ class OpenAIResponsesAdapter(
                 else:
                     raise ValueError(f"Unsupported output part: {type(part)}")
                 item_ids[output_index] = item_id
-                yield event(
-                    {
-                        "type": "response.output_item.added",
-                        "item": item,
-                        "output_index": output_index,
-                    }
-                )
+                yield item_event("added", item, output_index)
                 # Seed the part lifecycle from a non-empty start snapshot so the
                 # streamed text stays consistent with the completed item.
                 if isinstance(part, Thinking):
@@ -944,13 +898,7 @@ class OpenAIResponsesAdapter(
                             }
                         )
                     output_items[output_index] = item
-                    yield event(
-                        {
-                            "type": "response.output_item.done",
-                            "item": item,
-                            "output_index": output_index,
-                        }
-                    )
+                    yield item_event("done", item, output_index)
                     continue
                 if isinstance(part, SearchCall):
                     output_index, initial = search_calls[part.id]
@@ -959,13 +907,7 @@ class OpenAIResponsesAdapter(
                         item = {**initial, "status": part.status}
                         output_items[output_index] = item
                         search_calls.pop(part.id)
-                        yield event(
-                            {
-                                "type": "response.output_item.done",
-                                "item": item,
-                                "output_index": output_index,
-                            }
-                        )
+                        yield item_event("done", item, output_index)
                     continue
                 if not isinstance(part, (TextOutput, Thinking, ToolCall)):
                     raise ValueError(f"Unsupported output part: {type(part)}")
@@ -1098,13 +1040,7 @@ class OpenAIResponsesAdapter(
                 for part_event in part_events:
                     yield event(part_event)
                 output_items[output_index] = completed_item
-                yield event(
-                    {
-                        "type": "response.output_item.done",
-                        "item": completed_item,
-                        "output_index": output_index,
-                    }
-                )
+                yield item_event("done", completed_item, output_index)
 
             elif isinstance(normalized_event, ResponseEndEvent):
                 if response_start is None:
@@ -1112,13 +1048,7 @@ class OpenAIResponsesAdapter(
                 termination_reason = normalized_event.termination_reason
                 for output_index, item in search_calls.values():
                     output_items[output_index] = item
-                    yield event(
-                        {
-                            "type": "response.output_item.done",
-                            "item": item,
-                            "output_index": output_index,
-                        }
-                    )
+                    yield item_event("done", item, output_index)
                 search_calls.clear()
                 if termination_reason in {
                     "content_filter",
@@ -1150,19 +1080,7 @@ class OpenAIResponsesAdapter(
                 )
 
     def _handle_error(self, error: Exception) -> NoReturn:
-        cause = error.__cause__
-        if self.native_request is None and isinstance(cause, OpenAIAPIStatusError):
-            # Same-protocol passthrough: the upstream exception is already
-            # downstream-native, so preserve its SDK subclass. Reconstruct a
-            # fresh instance rather than re-raise the cause: chaining it
-            # `from error` would make the two exceptions each other's cause.
-            # This only works on errors that have a Normalized exception class in molto
-            raise type(cause)(
-                cause.message,
-                response=cause.response,
-                body=cause.body,
-            ) from error
-        raise_openai_error(error)
+        raise_openai_error(error, native=self.native_request is None)
 
 
 class OpenAIChatCompletionsAdapter(
@@ -1768,11 +1686,4 @@ class OpenAIChatCompletionsAdapter(
                 )
 
     def _handle_error(self, error: Exception) -> NoReturn:
-        cause = error.__cause__
-        if self.native_request is None and isinstance(cause, OpenAIAPIStatusError):
-            raise type(cause)(
-                cause.message,
-                response=cause.response,
-                body=cause.body,
-            ) from error
-        raise_openai_error(error)
+        raise_openai_error(error, native=self.native_request is None)

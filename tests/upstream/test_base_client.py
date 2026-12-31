@@ -16,14 +16,13 @@ from molto.upstream.openai import (
 
 
 def test_base_client_defines_abstract_native_contract():
-    """Ensures protocol clients implement the SDK factory and native request lifecycle."""
+    """Ensures each protocol supplies the SDK call for the shared native lifecycle."""
     assert inspect.isabstract(BaseLLMClient)
     assert BaseLLMClient.__abstractmethods__ == {
         "_events",
         "_handle_error",
         "_make_sdk_client",
-        "native_events",
-        "native_response",
+        "_send_native_request",
     }
     assert not inspect.isabstract(OpenAIResponsesClient)
     assert not inspect.isabstract(OpenAIChatCompletionsClient)
